@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { ball, cupOnCards, deskDoors, holesAre, type Ball, type Cup, type Who } from "./cup-on-cards";
 
 /**
  * A DESK THAT DOES AS IT IS TOLD GIVES THE POINT TO THE SIDE THAT WON ON THE CARDS (#1603; golf's ruling of 2 Jan 2027, Q3).
@@ -37,6 +38,8 @@ import { PrismaClient } from "@prisma/client";
  * THE CONTROLS: the same cards with Bea gone BEFORE the last card is saved. That save works the match with her gone, so
  * it ends Aces 1 up by the cards alone, and Team cup's concession is refused on it.
  *
+ * The cup itself is `cup-on-cards.ts`, shared with the other rows of the same change.
+ *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-desk-that-concedes-as-it-is-told.audit.test.ts
  */
 const TAG = "zz-cup-concede-as-told";
@@ -51,106 +54,18 @@ const { disqualifyPlayer } = await import("@/app/actions/disqualify");
 const { cupBoard } = await import("@/lib/services/cup");
 
 const prisma = new PrismaClient();
+const club = cupOnCards(prisma, { addCupMatch, publishCupLineup, saveTeamScorecard, cupBoard }, session, TAG);
+const doors = deskDoors({ removeSignup, disqualifyPlayer });
 
-type Won = "A" | "B" | "H" | null;
-type Card = (number | null)[];
-type Who = "Ann" | "Bea" | "Cal" | "Dee";
-const HOLES = 18;
-const TWELFTH = 11;
-const every = (strokes: number): Card => new Array(HOLES).fill(strokes);
-const NO_PICKS: boolean[] = new Array(HOLES).fill(false);
-const CARDS: Record<Who, { strokes: Card; pickedUp: boolean[] }> = {
-  Ann: { strokes: every(4).map((s, h) => (h < 2 ? 3 : h === TWELFTH ? null : s)), pickedUp: NO_PICKS.map((_, h) => h === TWELFTH) },
-  Bea: { strokes: every(5).map((s, h) => (h === TWELFTH ? null : s)), pickedUp: NO_PICKS },
-  Cal: { strokes: every(4), pickedUp: NO_PICKS },
-  Dee: { strokes: every(5), pickedUp: NO_PICKS },
+const CARDS: Record<Who, Ball> = {
+  Ann: ball(4, { 1: 3, 2: 3, 12: "P" }),
+  Bea: ball(5, { 12: null }),
+  Cal: ball(4),
+  Dee: ball(5),
 };
-/** The match with the 12th as given: the Aces' first two, and fifteen halves. */
-const withTwelfth = (twelfth: Won): Won[] => Array.from({ length: HOLES }, (_, h): Won => (h < 2 ? "A" : h === TWELFTH ? twelfth : "H"));
-const TWO_UP_TWELFTH_OPEN = withTwelfth(null);
-const ONE_UP_AFTER_EIGHTEEN = withTwelfth("B");
-
-let organizationId = "";
-let made = 0;
-
-async function cleanup() {
-  await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
-  await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
-}
-
-/** A live cup of two teams of two and one four-ball session on cards; its one match added and announced on Team cup. */
-async function makeCup() {
-  const pars = JSON.stringify(new Array(HOLES).fill(4));
-  const { id: eventId } = await prisma.event.create({
-    data: {
-      organizationId, name: `${TAG} ${++made}`, status: "live", shape: "tournament", format: "match", dates: "", course: "Home", city: "", address: "", regDeadline: "",
-      capacity: 0, shareToken: `${TAG}-${process.pid}-${made}-${Date.now()}`, scoreEntryBy: "players", scoreEntryWindow: "during",
-      customPars: pars, customYards: JSON.stringify(new Array(HOLES).fill(400)), customStrokeIndex: JSON.stringify(Array.from({ length: HOLES }, (_, i) => i + 1)),
-    },
-  });
-  session.eventId = eventId;
-  const p = {} as Record<Who, string>;
-  for (const [position, [team, pair]] of ([["Aces", ["Ann", "Bea"]], ["Blues", ["Cal", "Dee"]]] as [string, Who[]][]).entries()) {
-    const flight = await prisma.group.create({ data: { eventId, name: team, position } });
-    for (const [i, who] of pair.entries()) {
-      p[who] = (
-        await prisma.player.create({
-          data: { eventId, name: `${TAG} ${who}`, email: `${TAG}.${made}.${who}@example.invalid`.toLowerCase(), handicap: 0, seed: position * 2 + i + 1, status: "confirmed", groupId: flight.id },
-        })
-      ).id;
-    }
-  }
-  const stage = await prisma.stage.create({
-    data: { eventId, position: 0, type: "Team Session", format: "Four-Ball", description: "fourball", holes: HOLES, scoringBasis: "gross", matchKeptBy: "cards" },
-  });
-  expect(await addCupMatch(stage.id, [p.Ann, p.Bea], [p.Cal, p.Dee]), "STAGING: Team cup adds the match").toEqual({ ok: true });
-  expect(await publishCupLineup(stage.id), "STAGING: Team cup announces the lineup").toEqual({ ok: true });
-  const match = await prisma.match.findFirstOrThrow({ where: { eventId, stageId: stage.id }, select: { id: true, teamAId: true, teamBId: true } });
-  return { eventId, p, match };
-}
-type Cup = Awaited<ReturnType<typeof makeCup>>;
-
-/** Score entry saves one player's card, as the desk types it. */
-async function cardIn(c: Cup, who: Who) {
-  const side = who === "Ann" || who === "Bea" ? c.match.teamAId : c.match.teamBId;
-  expect(await saveTeamScorecard(side, c.p[who], c.match.id, CARDS[who].strokes, CARDS[who].pickedUp), `STAGING: ${who}'s card is saved`).toMatchObject({ ok: true });
-}
-
-/** The match as the staff's cup board shows it, with the holes it is stored with. */
-async function asItStands(c: Cup) {
-  const read = await cupBoard(c.eventId, { staff: true });
-  if (!read.ok) throw new Error(`STAGING: the cup board did not read (${read.reason})`);
-  const shown = read.board.sessions[0];
-  const m = shown.matches[0];
-  const row = await prisma.match.findUniqueOrThrow({ where: { id: c.match.id }, select: { holes: true } });
-  return {
-    m,
-    announced: shown.published,
-    holes: JSON.parse(row.holes) as Won[],
-    point: { aces: m.state.points[0], blues: m.state.points[1], result: m.state.label, status: m.state.status, concededBy: m.conceded },
-    cup: { aces: read.board.tally.a, blues: read.board.tally.b },
-  };
-}
-
-/** The two ways the desk takes somebody out of the field; each answers what the desk is told. */
-const doors: { gone: string; leave: (playerId: string) => Promise<string> }[] = [
-  {
-    gone: "withdrawn",
-    leave: async (playerId) => {
-      const res = await removeSignup(playerId);
-      expect(res, "STAGING: the withdrawal").toMatchObject({ ok: true, outcome: "withdrawn" });
-      return (res as { said?: string }).said ?? "";
-    },
-  },
-  {
-    gone: "disqualified",
-    leave: async (playerId) => {
-      const res = await disqualifyPlayer(playerId, "zz did not come back for the afternoon singles");
-      expect(res, "STAGING: the disqualification").toMatchObject({ ok: true });
-      return (res as { said?: string }).said ?? "";
-    },
-  },
-];
+/** The Aces' first two, fifteen halves, and the 12th as given. */
+const TWO_UP_TWELFTH_OPEN = holesAre("H", { 1: "A", 2: "A", 12: null });
+const ONE_UP_AFTER_EIGHTEEN = holesAre("H", { 1: "A", 2: "A", 12: "B" });
 
 /**
  * What a desk does with the words it was given. "Concede it on Team cup." with no condition: it goes to Team cup and, where
@@ -160,19 +75,16 @@ const doors: { gone: string; leave: (playerId: string) => Promise<string> }[] = 
  */
 async function deskDoesAsTold(c: Cup, said: string): Promise<string> {
   if (!/Concede it on Team cup\./.test(said)) return "was not told to concede anything";
-  const { m, announced } = await asItStands(c);
+  const { m, announced } = await club.asItStands(c);
   if (!announced || m.conceded || m.state.status === "final") return "was told to concede it, and Team cup has no press on that match";
   const res = await forfeitMatch(m.id, m.aSideId, m.sides);
   return res.ok ? "recorded Ann & Bea as conceding, as it was told" : `was told to concede it, and the press was refused: ${res.error}`;
 }
 
-beforeAll(async () => {
-  await cleanup();
-  organizationId = (await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club", timeZone: "UTC" } })).id;
-}, 120_000);
+beforeAll(() => club.openClub(), 120_000);
 afterAll(async () => {
   try {
-    await cleanup();
+    await club.cleanup();
   } finally {
     await prisma.$disconnect();
   }
@@ -180,15 +92,15 @@ afterAll(async () => {
 
 describe("every card is in, then Bea leaves the field, and the desk does what it is told", () => {
   it.each(doors)("Bea is $gone: Ann and Bea hold the point, 1 up", async ({ leave }) => {
-    const c = await makeCup();
-    for (const who of ["Ann", "Bea", "Cal", "Dee"] as Who[]) await cardIn(c, who);
-    const before = await asItStands(c);
+    const c = await club.makeCup();
+    for (const who of ["Ann", "Bea", "Cal", "Dee"] as Who[]) await club.cardIn(c, who, CARDS[who]);
+    const before = await club.asItStands(c);
     expect(before.holes, "STAGING: on the cards, with Bea in the field, the Aces are 2 up and the 12th is open").toEqual(TWO_UP_TWELFTH_OPEN);
 
     const said = await leave(c.p.Bea);
     const did = await deskDoesAsTold(c, said);
 
-    const after = await asItStands(c);
+    const after = await club.asItStands(c);
     const how = `The desk was told "${said}" and ${did}.`;
     // The absolute row: two holes to one, so 1 UP, one point to nought, and nobody conceded.
     expect(after.point, how).toEqual({ aces: 1, blues: 0, result: "1 UP", status: "final", concededBy: null });
@@ -199,12 +111,12 @@ describe("every card is in, then Bea leaves the field, and the desk does what it
 
 describe("CONTROL: Bea leaves before the last card is saved", () => {
   it.each(doors)("Bea is $gone, then Dee's card comes in: 1 up to Ann and Bea on the cards, and it cannot be conceded", async ({ leave }) => {
-    const c = await makeCup();
-    for (const who of ["Ann", "Bea", "Cal"] as Who[]) await cardIn(c, who);
+    const c = await club.makeCup();
+    for (const who of ["Ann", "Bea", "Cal"] as Who[]) await club.cardIn(c, who, CARDS[who]);
     await leave(c.p.Bea);
-    await cardIn(c, "Dee");
+    await club.cardIn(c, "Dee", CARDS.Dee);
 
-    const worked = await asItStands(c);
+    const worked = await club.asItStands(c);
     expect(worked.holes).toEqual(ONE_UP_AFTER_EIGHTEEN);
     expect(worked.point).toEqual({ aces: 1, blues: 0, result: "1 UP", status: "final", concededBy: null });
     expect(worked.cup).toEqual({ aces: 1, blues: 0 });
@@ -213,6 +125,6 @@ describe("CONTROL: Bea leaves before the last card is saved", () => {
     const pressed = await forfeitMatch(worked.m.id, worked.m.aSideId, worked.m.sides);
     expect(pressed.ok, "a concession was taken on a match already won on its card").toBe(false);
     expect(pressed.error).toMatch(/already won on its card/);
-    expect((await asItStands(c)).point).toEqual(worked.point);
+    expect((await club.asItStands(c)).point).toEqual(worked.point);
   }, 120_000);
 });
