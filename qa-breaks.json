@@ -1,0 +1,136 @@
+[
+ {
+  "what": "the organizer's ledger holds nothing",
+  "file": "src/components/OrganizerLedger.tsx",
+  "from": "                {...moved}",
+  "to": "                {...(moved && {})}",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "organizer's ledger",
+  "project": "phone"
+ },
+ {
+  "what": "a player's Money holds nothing",
+  "file": "src/components/MoneyClient.tsx",
+  "from": "              {...moved}",
+  "to": "              {...(moved && {})}",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "player's own Money",
+  "project": "phone"
+ },
+ {
+  "what": "the entries waiting hold nothing",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "<tr key={p.id} {...moved}>",
+  "to": "<tr key={p.id} {...(moved && {})}>",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "an entry on Players",
+  "project": "phone"
+ },
+ {
+  "what": "the guests waiting hold nothing",
+  "file": "src/components/GuestEntryStaff.tsx",
+  "from": "<div key={r.id} {...moved}>",
+  "to": "<div key={r.id} {...(moved && {})}>",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "Approve a guest",
+  "project": "phone"
+ },
+ {
+  "what": "those who asked to join the staff hold nothing",
+  "file": "src/components/OrganizationAccess.tsx",
+  "from": "useSecondTap([...asks, ...namesakes].map((a) => a.id))",
+  "to": "useSecondTap(namesakes.map((a) => a.id))",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "Staff & access",
+  "project": "phone"
+ },
+ {
+  "what": "the bracket's results hold nothing",
+  "file": "src/components/BracketReports.tsx",
+  "from": "            {...moved}",
+  "to": "            {...(moved && {})}",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "on the Bracket",
+  "project": "phone"
+ },
+ {
+  "what": "a card leaving the approval list is not told",
+  "file": "src/components/RoundApproval.tsx",
+  "from": "useSecondTap([...attention.map((e) => e.id), ...approved.map((e) => e.id), note, refusal])",
+  "to": "useSecondTap([refusal])",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "Approve anyway",
+  "project": "phone"
+ },
+ {
+  "what": "a question's yes takes a tap at once",
+  "file": "src/components/ConfirmButton.tsx",
+  "from": "          {...unread}",
+  "to": "          {...(unread && {})}",
+  "spec": "e2e/a-double-tap-never-answers-the-question.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "held for a tenth of a second only",
+  "file": "src/components/useSecondTap.ts",
+  "from": "export const SECOND_TAP_MS = 600;",
+  "to": "export const SECOND_TAP_MS = 100;",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "organizer's ledger",
+  "project": "phone"
+ },
+ {
+  "what": "a key on the keyboard is held too",
+  "file": "src/components/useSecondTap.ts",
+  "from": "    if (e.detail === 0) return;",
+  "to": "    if (e.detail > 9) return;",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "pressed by the keyboard",
+  "project": "phone"
+ },
+ {
+  "what": "held for ever: a press that is meant is lost",
+  "file": "src/components/useSecondTap.ts",
+  "from": "    const over = setTimeout(() => setHeld(false), SECOND_TAP_MS);",
+  "to": "    const over = setTimeout(() => setHeld(true), SECOND_TAP_MS);",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "organizer's ledger",
+  "project": "phone"
+ },
+ {
+  "what": "a second change inside the time does not start it again",
+  "file": "src/components/useSecondTap.ts",
+  "from": "  }, [held, now]);",
+  "to": "  }, [held]);",
+  "unit": [
+   "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+  ]
+ },
+ {
+  "what": "the members' bin removes on one press",
+  "file": "src/components/ConfirmButton.tsx",
+  "from": "      onClick={() => setArmed(true)}",
+  "to": "      onClick={() => (armed ? setArmed(true) : onConfirm())}",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "Remove a member",
+  "project": "phone"
+ },
+ {
+  "what": "a guest leaving is not told to the entrants' list",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "useSecondTap([...pendingEntries.map((p) => p.id), ...guestRows.map((g) => g.id), String(approved), rowError])",
+  "to": "useSecondTap([...pendingEntries.map((p) => p.id), String(guestRows.length && approved), rowError].slice(0, pendingEntries.length))",
+  "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  "grep": "the last guest approved brings up",
+  "project": "phone"
+ },
+ {
+  "what": "the member list holds nothing",
+  "file": "src/components/RosterClient.tsx",
+  "from": "<tr style={{ opacity: m.status === \"active\" ? 1 : 0.55 }} {...moved}>",
+  "to": "<tr style={{ opacity: m.status === \"active\" ? 1 : 0.55 }} {...(moved && {})}>",
+  "unit": [
+   "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+  ]
+ }
+]
