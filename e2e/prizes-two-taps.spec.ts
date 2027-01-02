@@ -224,6 +224,8 @@ async function removeTheFirstAndTapAgain(page: Page): Promise<{ removed: string;
   await page.mouse.click(bin.x, bin.y);
   const sure = main.getByRole("button", { name: "Remove it" }).locator("visible=true");
   await expect(sure, "CONTROL: the bin did not ask before removing").toHaveCount(1);
+  // A question's yes takes no tap in its first 0.6 s (`useSecondTap`): this one is meant.
+  await expect(sure).not.toHaveAttribute("aria-disabled", "true");
   const spot = await middleOf(sure);
   await page.mouse.click(spot.x, spot.y);
   await expect
