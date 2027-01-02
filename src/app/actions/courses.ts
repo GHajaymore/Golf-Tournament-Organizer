@@ -333,9 +333,8 @@ export interface ClubCourseInput {
  * play time from a full card, so storing halves would make "back nine"
  * meaningless and force the same course to be entered twice.
  */
-/** A course as a screen sends it: an edit may leave out the rows nobody typed in (rule 1); a new course sends all three. */
-export type ClubCourseEdit = Omit<ClubCourseInput, "pars" | "yards" | "strokeIndex"> &
-  Partial<Pick<ClubCourseInput, "pars" | "yards" | "strokeIndex">> & { saw?: Record<string, unknown> };
+/** A course as a screen sends it: an edit may leave out whatever nobody typed in (rule 1); a new course sends its name and all three rows. */
+export type ClubCourseEdit = Partial<ClubCourseInput> & { saw?: Record<string, unknown> };
 
 export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult> {
   // An edit's rows not sent are filled from what is held before anything reads them; a new course's are refused by `courseInputProblem`.
@@ -888,11 +887,10 @@ const GENDERS = ["any", "men", "women"] as const;
 const cleanGender = (g: string) => (GENDERS.includes(g as (typeof GENDERS)[number]) ? g : "any");
 
 /**
- * A set of tees as a screen sends it: an edit may leave out the rating, the slope and the par nobody typed in (rule 1; the second
- * read of 23 Dec, B and C1), each filled from what is held; a new set sends all three.
+ * A set of tees as a screen sends it: an edit may leave out every box nobody typed in (rule 1; the second
+ * read of 23 Dec, B and C1), each filled from what is held; a new set sends them all.
  */
-export type TeeEdit = Omit<TeeInput, "courseRating" | "slopeRating" | "par"> &
-  Partial<Pick<TeeInput, "courseRating" | "slopeRating" | "par">> & { saw?: Record<string, unknown> };
+export type TeeEdit = Partial<TeeInput> & { saw?: Record<string, unknown> };
 
 /**
  * A set's rating and slope refused, naming what moved since it was seen (rule 2, in the look-again words: "The slope of White was

@@ -274,7 +274,7 @@ export function CourseLibrary({
    * sends a row only then, so a rename sends no pars and no stroke indexes, on the first press or after a refusal, and a set another
    * screen saved is kept and said, never put back by boxes nobody typed in.
    */
-  const typedRows = useRef(new Set<"pars" | "yards" | "strokeIndex">());
+  const typedRows = useRef(new Set<"pars" | "yards" | "strokeIndex" | "name" | "city" | "unit">());
   /**
    * AND THE HOLES TYPED IN, ROW BY ROW (the second read of 23 Dec, B): after a look-again refusal a hole nobody typed in shows the
    * club's figure, and the ones typed keep the typing. A paste fills every hole of the rows it read, so it marks them all.
@@ -418,17 +418,17 @@ export function CourseLibrary({
     setBlocked(false);
     const played = answered ?? playedAnswer.current;
     // A new course sends its whole card; an edit sends only the rows typed in or pasted.
-    const sends = (row: "pars" | "yards" | "strokeIndex") => !editing || typedRows.current.has(row);
+    const sends = (row: "pars" | "yards" | "strokeIndex" | "name" | "city" | "unit") => !editing || typedRows.current.has(row);
     startTransition(async () => {
       // A press that throws (no signal, a lost answer) is said in words and the form is kept, as every press of this file is.
       const res: CourseResult & { failed?: PressFailure } = await inWords(() => saveClubCourse({
         id: editing ?? undefined,
-        name,
-        city,
+        ...(sends("name") ? { name } : {}),
+        ...(sends("city") ? { city } : {}),
         ...(sends("pars") ? { pars: nums(pars) } : {}),
         ...(sends("yards") ? { yards: nums(yards) } : {}),
         ...(sends("strokeIndex") ? { strokeIndex: nums(si) } : {}),
-        distanceUnit: unit,
+        ...(sends("unit") ? { distanceUnit: unit } : {}),
         played,
         ...(editing && seenCard.current ? { saw: seenCard.current } : {}),
       }), lost);
@@ -651,11 +651,11 @@ export function CourseLibrary({
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
         <div className="field" style={{ minWidth: 220, flex: 1 }}>
           <label htmlFor="course-name">Course name</label>
-          <input id="course-name" className="input" value={name} disabled={pending} onChange={(e) => setName(e.target.value)} />
+          <input id="course-name" className="input" value={name} disabled={pending} onChange={(e) => { typedRows.current.add("name"); setName(e.target.value); }} />
         </div>
         <div className="field" style={{ minWidth: 180, flex: 1 }}>
           <label htmlFor="course-city">City</label>
-          <input id="course-city" className="input" value={city} disabled={pending} onChange={(e) => setCity(e.target.value)} />
+          <input id="course-city" className="input" value={city} disabled={pending} onChange={(e) => { typedRows.current.add("city"); setCity(e.target.value); }} />
         </div>
       </div>
 
@@ -710,7 +710,7 @@ export function CourseLibrary({
                 name="course-distance-unit"
                 checked={unit === u}
                 disabled={pending}
-                onChange={() => setUnit(u)}
+                onChange={() => { typedRows.current.add("unit"); setUnit(u); }}
               />
               {distanceWords(u).row}
             </label>
