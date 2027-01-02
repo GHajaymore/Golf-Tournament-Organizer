@@ -394,6 +394,7 @@ export function ContestsClient(props: Parameters<typeof RoundGames>[0]) {
       state={asked > 0 ? askedToJoinLine(asked) : `${props.contests.length + on.length || "None"} on`}
       needsYou={false}
       arrives={asked > 0 ? "open" : "shut"}
+      atHash="side-games"
     >
       {games}
     </SectionFold>

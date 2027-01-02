@@ -17,7 +17,8 @@ import { Icon } from "../Icon";
  * line that opens (the one `room/Customise` wears) at its end.
  *
  * WITH `atHash` A LINK THAT NAMES THE SECTION OPENS IT (`/organization#plan`): once, as the page wakes, and never after a press. The
- * server cannot see the address after `#`, so this is the one thing about arriving it cannot say.
+ * server cannot see the address after `#`, so this is the one thing about arriving it cannot say. Given a NAME, a link to the part of
+ * the page that holds the section opens it too (`/prizes#side-games`, "Open the pots and contests": every pot, and Side games).
  */
 const PHONE = "(max-width: 767px)";
 
@@ -38,7 +39,7 @@ export function SectionFold({
   needsYou: boolean;
   openOnPhone?: boolean;
   arrives?: "open" | "shut";
-  atHash?: boolean;
+  atHash?: boolean | string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(arrives !== "shut");
@@ -48,7 +49,8 @@ export function SectionFold({
   useEffect(() => {
     if (decided.current) return;
     decided.current = true;
-    if (atHash && window.location?.hash === `#${id}`) setOpen(true);
+    const named = window.location?.hash.slice(1);
+    if (atHash && (named === id || named === atHash)) setOpen(true);
     try {
       if (!arrives && window.matchMedia(PHONE).matches && !openOnPhone) setOpen(false);
     } catch {

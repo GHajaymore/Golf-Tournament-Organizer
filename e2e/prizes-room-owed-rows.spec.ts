@@ -13,10 +13,11 @@ import { MoneyScreen } from "./console/money";
  *      (`a-sides-money-waits-for-the-close.spec.ts` walks the same rule in today's look)
  *   b. an assistant on a finished tournament reads the figures, is offered no press the club would refuse (no way to Reopen:
  *      that is the Organizer's), and the one press she IS offered, who has paid, is taken
- *   c. "Open the pots and contests" on Winners & money: where it lands. EXPECTED TO FAIL today, see SHUT_LINES
+ *   c. "Open the pots and contests" on Winners & money lands on the pots with their lines open (cured 2 Jan 2027: the lines
+ *      read the link's `#side-games`, `SectionFold atHash`)
  *   d. a refusal given while its fold is shut can still be seen. EXPECTED TO FAIL today, see SHUT_FOLD
  *
- * c and d say the wish just before the step that is wrong today (`test.fail(true, …)`), so a CONTROL that fails is still a red
+ * d says the wish just before the step that is wrong today (`test.fail(true, …)`), so a CONTROL that fails is still a red
  * row, and so is a row that begins to pass: take its `test.fail` line out then.
  *
  * THE FIGURES OF a, WORKED BY HAND. Gross skins, $5.00 a head, four in: the pot is $20.00. Everybody has par on every hole but
@@ -29,12 +30,6 @@ import { MoneyScreen } from "./console/money";
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: "block" });
 
 const WALKED = ["phone", "desktop"];
-/**
- * c, as it is today (read in `SkinsPotClient`, `ContestsClient` and `SectionFold`, 2 Jan 2027): the link goes to `#side-games`,
- * where each pot and "Side games" is a line that is shut unless somebody has asked to join, and no line or heading there says
- * "pots and contests". Owner: whoever builds the Winners & money room; QA grades it.
- */
-const SHUT_LINES = "Winners & money's link to the pots lands on shut lines, none of them named as the link names them (found by reading, 2 Jan 2027)";
 /**
  * d, as it is today (read in `SectionFold`: the body of a shut line is `hidden`, and the pot's refusal is drawn inside it, beside
  * its Save): nothing outside the fold says a Save was refused. Owner: the Prizes room; QA grades it.
@@ -176,7 +171,7 @@ test.describe("@redesign the Prizes & side games room, the rows it owed", () => 
   });
 
   // ── c ────────────────────────────────────────────────────────────────────
-  walk("Winners & money's link to the pots lands on a line that is open, or is the one named", { status: "live", stages: [{}], players: 4, event: { launchedAt: new Date(), moneyMode: "split" } }, async ({ page, screen, ...at }) => {
+  walk("Winners & money's link to the pots lands on the pots, their lines open", { status: "live", stages: [{}], players: 4, event: { launchedAt: new Date(), moneyMode: "split" } }, async ({ page, screen, ...at }) => {
     await pot(at, false, 2);
     const money = new MoneyScreen(page);
     await money.open(at.stages[0].id);
@@ -195,10 +190,8 @@ test.describe("@redesign the Prizes & side games room, the rows it owed", () => 
     const top = await page.locator("#side-games").evaluate((el) => Math.round(el.getBoundingClientRect().top));
     test.info().annotations.push({ type: "tries", description: `Open the pots and contests: she landed with the games ${top} px down a screen ${page.viewportSize()?.height ?? 0} px high` });
 
-    // What it does today is written in SHUT_LINES. The wish: a line there is open, or one is plainly what the link named.
-    const named = await page.locator("#side-games").getByText(/pots and contests/i).count();
-    test.fail(named === 0, SHUT_LINES);
-    if (named === 0) await expect(line, "she asked for the pots and was shown shut lines, none of them called that").toHaveAttribute("aria-expanded", "true", { timeout: 5_000 });
+    // She asked for the pots and contests: the pot's line is open, with nobody having pressed it.
+    await expect(line, "she asked for the pots and was shown a shut line").toHaveAttribute("aria-expanded", "true", { timeout: 5_000 });
   });
 
   // ── d ────────────────────────────────────────────────────────────────────
