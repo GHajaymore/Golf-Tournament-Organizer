@@ -18,6 +18,9 @@ import { prisma, makeClub, dropClub, sessionOf, signInWith, type Club } from "./
  *   2. THREE PRESSES: a hole is taken back, the other side is pressed near the foot of its answer, and pressed again where the
  *      card did not take it. The result is the first hole's, and the second hole has none.
  *   3. SIGNED OFF UNDER THE CARD: at the page's end Confirm result and Reopen are clear of a phone's own bar, and do what they say.
+ *   4. SHOTS THAT COME AND GO: in a net match a hole says who has a shot on it, as a dot on an answer (one against one) or in
+ *      words over the answers (two against two). Stepped from a hole with none to one with a shot and back, and saved, the
+ *      answers, Previous and Next stay within 1 px, and so does the name on each answer.
  *
  * SCROLL ANCHORING IS OFF HERE: where a browser has it, it hides a card that moves at some places of a page and not at others.
  */
@@ -28,17 +31,37 @@ const HOLES = 18;
 type Kept = { event: string; round: string; match: string };
 const card = (letters: string) => JSON.stringify(Array.from({ length: HOLES }, (_, i) => (letters[i] ?? "-").replace("-", "") || null));
 
+/**
+ * THE TWO NET MATCHES OF PART 4, AND THEIR SHOTS WORKED BY HAND (Rules of Handicapping 6.1, 6.2a and Appendix C).
+ * No tees are rated here, so a Course Handicap is the Handicap Index itself; the allowance is taken of that, unrounded, and
+ * rounded once; stroke index 1 to 18 is holes 1 to 18 in order, so somebody given n shots has them on holes 1 to n.
+ *
+ *   ONE AGAINST ONE, match play, 100%: 2.4 plays off 2 and 9.6 off 10. The higher is given the difference, 8: a shot on
+ *   holes 1 to 8 and none from the 9th. (At a medal's 95% it would be 2 and 9, and the 8th would have none.)
+ *
+ *   TWO AGAINST TWO, four-ball match play, 90%, each off the lowest of the four:
+ *       3.4 x 0.9 =  3.06 ->  3     gives, and gets none
+ *      12.9 x 0.9 = 11.61 -> 12     9 shots
+ *      13.3 x 0.9 = 11.97 -> 12     9 shots
+ *      13.8 x 0.9 = 12.42 -> 12     9 shots    (rounded before the allowance it is 14 x 0.9 = 12.6 -> 13, and a shot on the 10th)
+ *   So all three have a shot on holes 1 to 9, and nobody has one from the 10th.
+ *
+ * NO HOLE HAS TWO: somebody given 19 or more has a shot on every hole, so a hole with two never stands beside a hole with none.
+ */
+const SHOT_INDEXES = { dots: [2.4, 9.6], words: [3.4, 12.9, 13.3, 13.8] };
+const SHOT_FOUR = ["Zz Ailsa Muir", "Zz Bartholomew Hale", "Zz Evangeline Tarn", "Zz Fitzwilliam Reed"];
+
 let club: Club;
 let mark = "";
 /** The player whose own cards these are. */
 let player = "";
 let code = "";
 const users: string[] = [];
-const made = {} as Record<"own" | "code" | "cup" | "league", Kept>;
+const made = {} as Record<"own" | "code" | "cup" | "league" | "dots" | "words", Kept>;
 const mail = (i: number) => `${mark}-p${i}@example.invalid`;
 
 /** A tournament of this club with one round and one match of it, kept by tapping: two players, or two pairs. */
-async function kept(name: string, names: string[], event: object, stage: object): Promise<Kept> {
+async function kept(name: string, names: string[], event: object, stage: object, indexes: number[] = [2, 9, 14, 21]): Promise<Kept> {
   const e = await prisma.event.create({
     data: {
       organizationId: club.orgId, name: `${mark} ${name}`, status: "live", shape: "single", format: "match", dates: "", course: "Home", city: "",
@@ -60,7 +83,7 @@ async function kept(name: string, names: string[], event: object, stage: object)
   for (const [i, g] of (pairs ? ["Zz Heron", "Zz Plover"] : ["Group A"]).entries()) groups.push(await prisma.group.create({ data: { eventId: e.id, name: g, position: i } }));
   const field: string[] = [];
   for (const [i, n] of names.entries()) {
-    const data = { eventId: e.id, groupId: groups[pairs && i > 1 ? 1 : 0].id, name: n, email: mail(i), status: "confirmed", seed: i + 1, handicap: [2, 9, 14, 21][i] };
+    const data = { eventId: e.id, groupId: groups[pairs && i > 1 ? 1 : 0].id, name: n, email: mail(i), status: "confirmed", seed: i + 1, handicap: indexes[i] };
     field.push((await prisma.player.create({ data })).id);
   }
   await prisma.account.create({ data: { eventId: e.id, email: mail(0), name: names[0], role: "player" } });
@@ -96,6 +119,9 @@ test.beforeAll(async ({}, testInfo) => {
   made.cup = await kept("cup", four, {}, { type: "Team Session" });
   // Net, so a hole names who has a shot there: a line that is longer on one hole than on the next.
   made.league = await kept("league", four, { shape: "series", format: "stroke" }, { scoringBasis: "net" });
+  // The two matches of part 4: their handicap indexes are worked into shots where SHOT_INDEXES is written.
+  made.dots = await kept("dots", two, {}, { scoringBasis: "net" }, SHOT_INDEXES.dots);
+  made.words = await kept("words", SHOT_FOUR, { shape: "series", format: "stroke" }, { scoringBasis: "net" }, SHOT_INDEXES.words);
 });
 
 test.afterAll(async () => {
@@ -119,6 +145,12 @@ const CARDS = {
   "a league match on the player's own screen": ["league", "player"],
 } as const;
 type Card = keyof typeof CARDS;
+/** Part 4's two: not among the six above, so the moments of part 1 are not walked on them as well. */
+const SHOT_CARDS = {
+  "a net match on the player's own screen": ["dots", "player"],
+  "a net four-ball on the player's own screen": ["words", "player"],
+} as const;
+type ShotCard = keyof typeof SHOT_CARDS;
 
 const row = (page: Page, n: number) => page.getByRole("group", { name: `Who won hole ${n}`, exact: true });
 const answer = (page: Page, n: number, side: "A" | "B") => row(page, n).locator(`[data-result="${side}"]`);
@@ -127,8 +159,8 @@ const held = async (m: Kept) => JSON.parse((await prisma.match.findUniqueOrThrow
 
 type Saves = { sent: number; out: number; heard: number };
 /** The match opened as the club holds it, at one hole, its answers well down the screen. Each save's answer takes half a second more. */
-async function opened(page: Page, baseURL: string, c: Card, letters: string, hole: number): Promise<Saves> {
-  const [which, door] = CARDS[c];
+async function opened(page: Page, baseURL: string, c: Card | ShotCard, letters: string, hole: number): Promise<Saves> {
+  const [which, door]: readonly [keyof typeof made, "player" | "code" | "desk"] = { ...CARDS, ...SHOT_CARDS }[c];
   const m = made[which];
   const begun = letters !== "";
   await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -185,26 +217,33 @@ const pressAt = (page: Page, at: { x: number; y: number }, touch: boolean) => (t
 /**
  * Every frame from now: the furthest an answer, Previous or Next has been from where it stands now, and how many of them there are.
  * Measured from the phone's tabs where they are shown: a phone's own bar grows and shrinks the window, and carries the tabs with it.
+ * `names`: the name written on each answer is watched too, line by line. A dot that comes beside it must not push it along.
  */
-const watched = (page: Page) =>
-  page.evaluate(() => {
+const watched = (page: Page, names = false) =>
+  page.evaluate((withNames) => {
     const read = () => {
       const tabs = document.querySelector(".sp-foot")?.getBoundingClientRect();
       const from = tabs && tabs.height > 0 ? tabs.top : 0;
       const presses = [...document.querySelectorAll('.sc-pick-row button, [role="group"][aria-label="Holes"] button')].map((b) => b.getBoundingClientRect());
-      return presses.flatMap((r) => [r.left, r.right, r.top - from, r.bottom - from]);
+      const lines = [...document.querySelectorAll(".sc-pick-row button")].flatMap((b) => {
+        if (!withNames || !b.firstChild) return [];
+        const words = document.createRange();
+        words.selectNode(b.firstChild);
+        return [...words.getClientRects()];
+      });
+      return { presses: presses.length, at: [...presses, ...lines].flatMap((r) => [r.left, r.right, r.top - from, r.bottom - from]) };
     };
     const was = read();
-    const seen = { presses: was.length / 4, moved: 0, frames: 0 };
+    const seen = { presses: was.presses, moved: 0, frames: 0 };
     (window as unknown as { zzSeen: typeof seen }).zzSeen = seen;
     const look = () => {
-      const now = read();
+      const now = read().at;
       seen.frames++;
-      seen.moved = Math.max(seen.moved, now.length === was.length ? Math.max(...now.map((v, i) => Math.abs(v - was[i]))) : 9999);
+      seen.moved = Math.max(seen.moved, now.length === was.at.length ? Math.max(...now.map((v, i) => Math.abs(v - was.at[i]))) : 9999);
       requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
-  });
+  }, names);
 const seenBy = (page: Page) => page.evaluate(() => (window as unknown as { zzSeen: { presses: number; moved: number; frames: number } }).zzSeen);
 
 /* ── 1. The card stands still ──────────────────────────────────────────────────────────────────────────────────────── */
@@ -292,3 +331,63 @@ for (const c of ["a cup match at the desk", "a league match at the desk"] as con
     }
   });
 }
+
+/* ── 4. Shots that come and go ─────────────────────────────────────────────────────────────────────────────────────── */
+
+/** The last hole with a shot, the hole after it, which has none, and the halves the club holds before them (`SHOT_INDEXES`). */
+const SHOT_HOLES = {
+  "a net match on the player's own screen": { shot: 8, none: 9, halved: "HHHHHHH" },
+  "a net four-ball on the player's own screen": { shot: 9, none: 10, halved: "HHHHHHHH" },
+} as const;
+const THREE_WITH_A_SHOT = "Shots here: Zz Bartholomew Hale, Zz Evangeline Tarn, Zz Fitzwilliam Reed";
+const NOBODY_HAS_ONE = "No shots on this hole";
+
+test("a net match's shots come and go and the card stands still", async ({ page, baseURL, hasTouch }, testInfo) => {
+  test.setTimeout(120_000);
+  for (const c of Object.keys(SHOT_CARDS) as ShotCard[]) {
+    await test.step(c, async () => {
+      const { shot, none, halved } = SHOT_HOLES[c];
+      /** The card a hole is drawn on: the words about its shots stand on it, over the answers. */
+      const cardOf = (n: number) => row(page, n).locator("xpath=..");
+      /** CONTROL: what a hole says about shots is there where the Rules give one, and is not there on the hole after. */
+      const says = async (n: number) => {
+        await expect(row(page, n)).toBeVisible();
+        if (c === "a net match on the player's own screen") {
+          await expect(answer(page, n, "B")).toHaveAttribute("aria-label", `Hole ${n} to Zz Bram Hale${n === shot ? ", who gets a shot" : ""}`);
+          if (n === shot) await expect(answer(page, n, "B"), "the dot of a shot").toContainText("•");
+          else await expect(answer(page, n, "B"), "a dot on a hole with no shot").not.toContainText("•");
+          await expect(answer(page, n, "A")).toHaveAttribute("aria-label", `Hole ${n} to Zz Ailsa Muir`);
+          await expect(answer(page, n, "A"), "a dot for the player who gives the shots").not.toContainText("•");
+        } else {
+          await expect(cardOf(n).getByText(n === shot ? THREE_WITH_A_SHOT : NOBODY_HAS_ONE, { exact: true })).toBeVisible();
+          await expect(cardOf(n).getByText(n === shot ? NOBODY_HAS_ONE : "Shots here")).toHaveCount(0);
+        }
+      };
+      const stepped = async (name: "Previous" | "Next", to: number) => {
+        const r = (await page.getByRole("group", { name: "Holes", exact: true }).getByRole("button", { name }).boundingBox())!;
+        await pressAt(page, { x: r.x + r.width / 2, y: r.y + r.height / 2 }, !!hasTouch);
+        await says(to);
+      };
+
+      const saves = await opened(page, baseURL!, c, halved, none);
+      // Higher up than the other parts have it: Previous and Next are pressed here too, clear of a phone's tabs.
+      await scrolledTo(page, none, 0.45);
+      await says(none);
+      await watched(page, true);
+      await stepped("Previous", shot);
+      await stepped("Next", none);
+      await stepped("Previous", shot);
+      // The hole with a shot is saved, and the card goes on by itself to the hole with none.
+      await pressAt(page, await middleOf(page, shot, "A"), !!hasTouch);
+      await expect.poll(() => saves.sent > 0 && saves.out === 0, { timeout: 20_000, message: `${c}: the press was not sent and answered` }).toBe(true);
+      await says(none);
+      await page.waitForTimeout(1_000);
+      const seen = await seenBy(page);
+      testInfo.annotations.push({ type: "moved", description: `${c}: ${seen.moved.toFixed(1)} px in ${seen.frames} frames` });
+      expect(JSON.stringify(await held(made[SHOT_CARDS[c][0]])), "the club holds the hole that was saved").toBe(card(`${halved}A`));
+      expect(seen.presses, "three answers, Previous and Next").toBe(5);
+      expect(seen.frames, "nothing was watched").toBeGreaterThan(20);
+      expect.soft(seen.moved, `${c}: px an answer, its name, Previous or Next moved between a hole with a shot and one with none`).toBeLessThanOrEqual(1);
+    });
+  }
+});
