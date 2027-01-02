@@ -1,0 +1,47 @@
+[
+  {
+    "what": "S1 Forget me on this phone: the yes is not held in the new look, so the repeat of the asking tap forgets the guest",
+    "file": "src/components/GuestLinkControls.tsx",
+    "from": "{...(frame ? unread : undefined)}",
+    "to": "{...(frame && !frame ? unread : undefined)}",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ]
+  },
+  {
+    "what": "S11 the yes of the player's own Sign out is not held in the new look",
+    "file": "src/components/PlayerSignOut.tsx",
+    "from": "{...(frame ? unread : undefined)}",
+    "to": "{...(frame && !frame ? unread : undefined)}",
+    "unit": [
+      "src/lib/__tests__/a-second-tap-takes-nobody-else.test.tsx"
+    ]
+  },
+  {
+    "what": "S1 Forget me on this phone: the yes is not held in the new look, so the repeat of the asking tap forgets the guest (seen in the browser alone)",
+    "file": "src/components/GuestLinkControls.tsx",
+    "from": "{...(frame ? unread : undefined)}",
+    "to": "{...(frame && !frame ? unread : undefined)}",
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "phone",
+    "grep": "Forget me on this phone, under the name"
+  },
+  {
+    "what": "S3 Sign out on a round code's card leaves at once in the new look, as today's does (seen in the browser alone)",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "const signOut = props.frame ? (",
+    "to": "const signOut = props.frame === undefined ? (",
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "phone",
+    "grep": "Sign out on a round code's card asks first"
+  },
+  {
+    "what": "S5 Change my card opens the signed card at one tap in the new look, as today's does (seen in the browser alone)",
+    "file": "src/components/CertifiedCard.tsx",
+    "from": "{itOpens(opens) && (frame ? (",
+    "to": "{itOpens(opens) && (frame === undefined ? (",
+    "spec": "e2e/player-frame-second-taps.spec.ts",
+    "project": "phone",
+    "grep": "Certify my card by round code"
+  }
+]
