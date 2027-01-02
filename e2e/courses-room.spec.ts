@@ -158,12 +158,11 @@ test.describe("@redesign the Courses room", () => {
       await page.mouse.click(spot.x, spot.y);
       await settled(page, saves, "the two taps on Remove");
       expect(await kept(club), "two taps on Remove removed the course").toEqual(three);
-      // The confirmation took the second tap and went: had the tap missed it, it would still be asking, and this row would prove nothing.
-      await expect(bin, "the second tap did not come down on the confirmation: at this size the row proves nothing").toBeVisible();
+      // The question is still asked, and what stands where the two taps came down is its yes: had it come up elsewhere, this row would prove nothing.
+      expect(saidOf(await standsAt(page, spot)), "the second tap did not come down on the confirmation: at this size the row proves nothing").toContain("Remove the course");
       await expect(courseLine(page, three[0]).getByRole("button"), "the course's line is no longer a course's line").toHaveCount(1);
 
-      // CONTROL: asked again and read for a second, it removes.
-      await bin.click();
+      // CONTROL: read, and then pressed, it removes.
       await confirmRemove(page);
       await expect.poll(() => kept(club), { timeout: 20_000, message: "CONTROL: Remove, read and confirmed, did not remove the course" }).toEqual(three.slice(1));
       await expect(courseLine(page, three[0]), "the removed course does not keep its line").toContainText("Removed", { timeout: 20_000 });

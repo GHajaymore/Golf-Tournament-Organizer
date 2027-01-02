@@ -259,7 +259,6 @@ export function CourseLibrary({
   const openedAt = useRef(0);
   /** The lines opened since the page was: each stays drawn, out of sight, so tees being typed in one are there when it is opened again. */
   const wasOpen = useRef(new Set(openId ? [openId] : []));
-  const askedAt = useRef(0);
   const [blocked, setBlocked] = useState(false);
   /** What a press that threw says: the club's own screen needs no event open, the event's does. */
   const lost = { anyEventOpen: !eventPick };
@@ -877,9 +876,8 @@ export function CourseLibrary({
         {answered && checkBox}
         {canEdit && !answered && (
           <div className="r-course-foot">
-            {/* "Remove the course" comes up where Remove stood, so for a second it takes nothing: two taps on Remove remove no course. */}
-            <ConfirmButton confirmLabel="Remove the course" note={REMOVE_NOTE} disabled={pending} onConfirm={() => { if (Date.now() - askedAt.current >= NEW_ACT_MS) remove(c); }}
-              rest={(ask) => <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => { askedAt.current = Date.now(); ask(); }}><Icon name="trash" /> Remove</button>} />
+            <ConfirmButton confirmLabel="Remove the course" note={REMOVE_NOTE} disabled={pending} onConfirm={() => remove(c)}
+              rest={(ask) => <button type="button" className="btn btn-secondary" disabled={pending} onClick={ask}><Icon name="trash" /> Remove</button>} />
             {c.verified && <button type="button" className="btn btn-ghost" disabled={pending} onClick={() => verify(c, false)}>Mark as unverified</button>}
           </div>
         )}
