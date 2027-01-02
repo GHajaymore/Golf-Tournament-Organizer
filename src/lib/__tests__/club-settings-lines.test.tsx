@@ -48,7 +48,11 @@ afterEach(() => {
 
 describe("Club settings as lines, in the room", () => {
   it("every section is one shut line that says what is set now, and there is no row of tabs", async () => {
+    // A tab's panel watches what is inside it: given here, so that tabs drawn in the room are told as tabs.
+    vi.stubGlobal("MutationObserver", class { observe() {} disconnect() {} });
     await draw(room());
+    const tabs = on.box.all().filter((n) => n.props.role === "tab" || n.props.role === "tablist");
+    expect(tabs.length, "the room draws a row of tabs where its lines should be").toBe(0);
     expect(open()).toEqual([]);
     for (const s of SECTIONS) {
       expect(line(s.id).textContent).toContain(s.label);
@@ -56,7 +60,6 @@ describe("Club settings as lines, in the room", () => {
       expect(line(s.id).textContent).not.toContain("Needs you");
       expect(line(s.id).props["data-fold-ready"], `${s.id}: the line never says it has settled`).toBe("true");
     }
-    expect(on.box.all().filter((n) => n.props.role === "tab" || n.props.role === "tablist")).toEqual([]);
     // Nothing is taken out of the page: a draft typed in a shut line is still there.
     for (const s of SECTIONS) expect(on.text()).toContain(`inside ${s.id}`);
   });
