@@ -1,7 +1,8 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { keepCardOf } from "./keep-on-play";
 import { live } from "./live";
+import { overflowing, pageSidewaysPx } from "./overflow";
 import { prisma, makeClub, dropClub, sessionOf, signInWith, type Club } from "./rounds-fixture";
 
 /**
@@ -21,6 +22,16 @@ import { prisma, makeClub, dropClub, sessionOf, signInWith, type Club } from "./
  *   4. SHOTS THAT COME AND GO: in a net match a hole says who has a shot on it, as a dot on an answer (one against one) or in
  *      words over the answers (two against two). Stepped from a hole with none to one with a shot and back, and saved, the
  *      answers, Previous and Next stay within 1 px, and so does the name on each answer.
+ *
+ * AND WHAT THE CHANGE MOVED, LOOKED AT ONCE (2 Jan 2027; the three points the Principal Engineer's read left for a browser):
+ *   5. THE DESK'S LIST AT 320: eight four-balls with names as long as a pair's may be. Every match is reached and pressed, nothing
+ *      is wider than the screen, a match is as tall after its first score as before it, and the room held for what a match may
+ *      come to say is no more than one empty line. The heights are in the annotations, with a picture.
+ *   6. CONFIRM RESULT FROM THE DASHBOARD'S REVIEW AT 320: it stands under the card now. No design says where it must be when the
+ *      screen opens, so the rule held here is: in sight as the screen opens, or one plain scroll (a screen's height) brings it there.
+ *   7. SUSPEND PLAY AT 821 AND WIDER: it takes no height, lies over no words and nothing lies over it, in today's frame (the
+ *      strip folded) and in the new one (the rail in the strip's place). The stepper is drawn open on the event's home only,
+ *      which has no list of matches: Score entry has no open state to walk.
  *
  * SCROLL ANCHORING IS OFF HERE: where a browser has it, it hides a card that moves at some places of a page and not at others.
  */
@@ -57,8 +68,33 @@ let mark = "";
 let player = "";
 let code = "";
 const users: string[] = [];
-const made = {} as Record<"own" | "code" | "cup" | "league" | "dots" | "words", Kept>;
+const made = {} as Record<"own" | "code" | "cup" | "league" | "dots" | "words" | "review" | "suspend", Kept>;
 const mail = (i: number) => `${mark}-p${i}@example.invalid`;
+
+/**
+ * Part 5's sixteen pairs, each within a letter or four of the longest name a pair may have (40, `TEAM_NAME_MAX`): the first eight
+ * play the last eight. Invented, every one.
+ */
+const LONG_PAIRS = [
+  "Zz Featherstone-Ravenscroft & Zz Yarrow",
+  "Zz Fitzgerald-Montgomery & Zz Kinnaird",
+  "Zz Cholmondeley-Warburton & Zz Lochhead",
+  "Zz Haverford-Pennington & Zz Penhallow",
+  "Zz Willoughby-Carrington & Zz Trevelyan",
+  "Zz Ashworth-Greenhalgh & Zz Underhill",
+  "Zz Macallister-Drummond & Zz Vanstone",
+  "Zz Pemberton-Hargreaves & Zz Whitlock",
+  "Zz Thistlewood-Marchbank & Zz Ashdown",
+  "Zz Oglethorpe-Winterton & Zz Brackley",
+  "Zz Kirkpatrick-Lennoxlove & Zz Coverdale",
+  "Zz Blenkinsop-Rutherford & Zz Dunmore",
+  "Zz Abercrombie-Sinclair & Zz Eastlake",
+  "Zz Hetherington-Valance & Zz Fenwick",
+  "Zz Wolstenholme-Bairdmore & Zz Garside",
+  "Zz Carruthers-Dalrymple & Zz Hartwell",
+];
+type Eight = { event: string; round: string; matches: string[] };
+let eight: Eight = { event: "", round: "", matches: [] };
 
 /** A tournament of this club with one round and one match of it, kept by tapping: two players, or two pairs. */
 async function kept(name: string, names: string[], event: object, stage: object, indexes: number[] = [2, 9, 14, 21]): Promise<Kept> {
@@ -104,6 +140,34 @@ async function kept(name: string, names: string[], event: object, stage: object,
   return { event: e.id, round: s.id, match: m.id };
 }
 
+/** Part 5's round: a cup session of eight four-balls kept by tapping, none begun, every pair under one of `LONG_PAIRS`. */
+async function eightFourBalls(): Promise<Eight> {
+  const tooLong = LONG_PAIRS.filter((n) => n.length > 40);
+  if (LONG_PAIRS.length !== 16 || tooLong.length) throw new Error(`CONTROL: sixteen pairs of 40 letters at most, not ${LONG_PAIRS.length} with ${tooLong.join(", ") || "none"} too long`);
+  const k = await kept("eight", ["Zz Ailsa Muir", "Zz Bram Hale", "Zz Edda Holt", "Zz Finn Reed"], {}, { type: "Team Session" });
+  const first = await prisma.match.findUniqueOrThrow({ where: { id: k.match } });
+  await prisma.team.update({ where: { id: first.teamAId }, data: { name: LONG_PAIRS[0] } });
+  await prisma.team.update({ where: { id: first.teamBId }, data: { name: LONG_PAIRS[8] } });
+  const clubs = await prisma.group.findMany({ where: { eventId: k.event, isCarrier: false }, orderBy: { position: "asc" } });
+  const matches = [k.match];
+  for (let i = 1; i < 8; i++) {
+    const sides: string[] = [];
+    for (const [s, clubGroup] of clubs.slice(0, 2).entries()) {
+      const name = LONG_PAIRS[i + s * 8];
+      const members: { playerId: string; position: number }[] = [];
+      for (const [position, surname] of name.replace(/^Zz /, "").split(" & Zz ").entries()) {
+        const n = i * 4 + s * 2 + position;
+        const data = { eventId: k.event, groupId: clubGroup.id, name: `Zz ${["Ada", "Ben"][position]} ${surname}`, email: `${mark}-e${n}@example.invalid`, status: "confirmed", seed: n + 1, handicap: 6 + n };
+        members.push({ playerId: (await prisma.player.create({ data })).id, position });
+      }
+      sides.push((await prisma.team.create({ data: { eventId: k.event, stageId: k.round, name, clubGroupId: clubGroup.id, members: { create: members } } })).id);
+    }
+    const data = { eventId: k.event, stageId: k.round, round: 1, playerAId: "", playerBId: "", groupId: first.groupId, teamAId: sides[0], teamBId: sides[1], holes: card("") };
+    matches.push((await prisma.match.create({ data })).id);
+  }
+  return { event: k.event, round: k.round, matches };
+}
+
 test.beforeAll(async ({}, testInfo) => {
   mark = `zz-still-${testInfo.project.name}-${testInfo.workerIndex}`;
   await dropClub(mark);
@@ -122,6 +186,10 @@ test.beforeAll(async ({}, testInfo) => {
   // The two matches of part 4: their handicap indexes are worked into shots where SHOT_INDEXES is written.
   made.dots = await kept("dots", two, {}, { scoringBasis: "net" }, SHOT_INDEXES.dots);
   made.words = await kept("words", SHOT_FOUR, { shape: "series", format: "stroke" }, { scoringBasis: "net" }, SHOT_INDEXES.words);
+  // Parts 5 to 7, each a cup session of its own: nothing the parts above do to a match is theirs, or the other way round.
+  made.review = await kept("review", four, {}, { type: "Team Session" });
+  made.suspend = await kept("suspend", four, {}, { type: "Team Session" });
+  eight = await eightFourBalls();
 });
 
 test.afterAll(async () => {
@@ -389,5 +457,294 @@ test("a net match's shots come and go and the card stands still", async ({ page,
       expect(seen.frames, "nothing was watched").toBeGreaterThan(20);
       expect.soft(seen.moved, `${c}: px an answer, its name, Previous or Next moved between a hole with a shot and one with none`).toBeLessThanOrEqual(1);
     });
+  }
+});
+
+/* ── 5. The desk's list at 320 ─────────────────────────────────────────────────────────────────────────────────────── */
+
+/** The secretary's own session, in one tournament of this club. */
+async function atTheDesk(page: Page, baseURL: string, event: string): Promise<void> {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.context().clearCookies();
+  await signInWith(page.context(), baseURL, club.session, event);
+}
+
+/**
+ * The desk's list as it is drawn, in px down the page: each match's line, how many lines of words it says (`said`), how many it
+ * holds room for (`held`), the px left empty under its words, and where the card's first answer starts.
+ */
+const listed = (page: Page) =>
+  page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Matches in this round"]');
+    if (!nav) return null;
+    const lines = [...nav.querySelectorAll("a")].map((link) => {
+      const r = link.getBoundingClientRect();
+      const at = { top: Math.round(r.top + scrollY), height: Math.round(r.height), left: r.left, right: r.right };
+      const room = link.querySelector(".keeps-room");
+      const words = room?.querySelector(":scope > span:not([data-room])");
+      if (!room || !words) return { ...at, said: 0, held: 0, empty: 0 };
+      const range = document.createRange();
+      range.selectNodeContents(words);
+      const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
+      const tops = [...new Set(rects.map((rect) => Math.round(rect.top)))].sort((x, y) => x - y);
+      const pitch = tops.length > 1 ? tops[1] - tops[0] : parseFloat(getComputedStyle(words).lineHeight) || (rects[0]?.height ?? 0) * 1.2;
+      const held = pitch > 0 ? Math.round(room.getBoundingClientRect().height / pitch) : 0;
+      return { ...at, said: tops.length, held, empty: Math.round((held - tops.length) * pitch) };
+    });
+    const box = nav.getBoundingClientRect();
+    const first = document.querySelector(".sc-pick-row button")?.getBoundingClientRect();
+    return { top: Math.round(box.top + scrollY), height: Math.round(box.height), lines, card: first ? Math.round(first.top + scrollY) : -1, screen: innerHeight, width: innerWidth };
+  });
+
+/** The eight, opened at the desk on the first of them, and the list as it stands before any score. */
+async function eightOpened(page: Page, baseURL: string) {
+  await prisma.match.updateMany({ where: { id: { in: eight.matches } }, data: { holes: card(""), scoreStatus: "pending", scoredAt: null, enteredBy: "" } });
+  await atTheDesk(page, baseURL, eight.event);
+  await page.goto(`/entry?round=${eight.round}&m=${eight.matches[0]}`);
+  const lines = page.getByRole("main").getByRole("navigation", { name: "Matches in this round" }).getByRole("link");
+  await expect(lines, "CONTROL: the list does not hold the eight").toHaveCount(8, { timeout: 30_000 });
+  await live(lines.first());
+  await expect(lines.first(), "CONTROL: a match does not say its two pairs").toContainText(/Zz .+ & Zz .+ v Zz .+ & Zz .+/);
+  const list = await listed(page);
+  if (!list) throw new Error("CONTROL: the list could not be measured");
+  expect(page.viewportSize()?.width, "CONTROL: this is not a 320px screen").toBe(320);
+  expect(list.lines.map((l) => l.said > 0 && l.held >= l.said), "CONTROL: a match's words or its room were not measured").toEqual(list.lines.map(() => true));
+  return { lines, list };
+}
+
+test("the desk's list of eight four-balls at 320: every match is reached and pressed, and nothing is wider than the screen", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "the point is a 320px phone's");
+  test.setTimeout(240_000);
+  const { lines, list } = await eightOpened(page, baseURL!);
+  const empty = list.lines.reduce((sum, l) => sum + l.empty, 0);
+  testInfo.annotations.push({
+    type: "heights",
+    description:
+      `the list is ${list.height} px, ${(list.height / list.screen).toFixed(1)} screens of ${list.screen}; with its words alone it would be ${list.height - empty}; ` +
+      `each match ${list.lines.map((l) => `${l.height} (${l.said} lines said, room for ${l.held})`).join(", ")}; ` +
+      `the list starts ${list.top} px down and the card's first answer ${list.card} px down, ${(list.card / list.screen).toFixed(1)} screens`,
+  });
+  await testInfo.attach("the desk's list at 320, eight four-balls, none begun", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+
+  expect.soft(await pageSidewaysPx(page), "the page scrolls sideways, px").toBeLessThanOrEqual(0);
+  expect.soft(await overflowing(page), "something runs past the edge of the screen").toEqual([]);
+  expect.soft(list.lines.filter((l) => l.left < 0 || l.right > 321).map((l) => `${Math.round(l.left)} to ${Math.round(l.right)}`), "a match of the list is wider than the screen").toEqual([]);
+
+  // Every one of them, by its place in the list: the press lands, and the list says it is the one open.
+  const pressed = new Set<string>();
+  let open = "";
+  for (let i = 0; i < 8; i++) {
+    await test.step(`match ${i + 1} of 8 is pressed`, async () => {
+      const line = lines.nth(i);
+      const id = new URL((await line.getAttribute("href")) ?? "", baseURL).searchParams.get("m") ?? "";
+      expect(eight.matches, `match ${i + 1} leads to no match of this round`).toContain(id);
+      await live(line);
+      await line.click({ timeout: 20_000 });
+      await expect(lines.nth(i), `match ${i + 1} was pressed and is not the one open`).toHaveAttribute("aria-current", "page", { timeout: 20_000 });
+      await expect(lines.and(page.locator('[aria-current="page"]')), "two matches say they are open").toHaveCount(1);
+      await expect(page).toHaveURL(new RegExp(`[?&]m=${id}(&|$)`));
+      pressed.add(id);
+      open = id;
+    });
+  }
+  expect(pressed.size, "eight different matches were not opened").toBe(8);
+
+  // The card under the list is the match pressed: its first hole is tapped, and that match holds it. Its line says more, in the room it had.
+  const was = (await listed(page))!.lines[7];
+  await live(chip(page, 1));
+  if (!(await row(page, 1).count())) await chip(page, 1).click();
+  await answer(page, 1, "A").click();
+  await expect.poll(async () => JSON.stringify(await held({ event: eight.event, round: eight.round, match: open })), { timeout: 20_000, message: "the tap is not the pressed match's" }).toBe(card("A"));
+  await expect(lines.nth(7), "the match's line does not say where it stands").toContainText(" · ", { timeout: 20_000 });
+  const now = (await listed(page))!.lines[7];
+  testInfo.annotations.push({ type: "heights", description: `the eighth match: ${was.height} px and ${was.said} lines before its first score, ${now.height} px and ${now.said} lines after` });
+  expect(now.said, "CONTROL: where it stands took no more room than its names").toBeGreaterThanOrEqual(was.said);
+  expect.soft(Math.abs(now.height - was.height), "px a match of the list grew or shrank with its first score").toBeLessThanOrEqual(1);
+  expect.soft(await overflowing(page), "with a score in, something runs past the edge of the screen").toEqual([]);
+});
+
+/**
+ * THE RULE HELD HERE IS THIS ROW'S OWN, since no design gives one: under a match's words, ONE empty line reads as the button's own
+ * space, and two or more read as a line that did not load. The room is for "… 10 & 8 · Awaiting approval", which says the
+ * winning pair's name a second time, so with long names it is the names that set it.
+ */
+test("the desk's list at 320 holds no more than one empty line under a match's words", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "the point is a 320px phone's");
+  test.setTimeout(120_000);
+  const { list } = await eightOpened(page, baseURL!);
+  testInfo.annotations.push({ type: "heights", description: `lines said and held, and px empty, match by match: ${list.lines.map((l) => `${l.said}/${l.held} (${l.empty} px)`).join(", ")}` });
+  await testInfo.attach("the room held in the desk's list at 320", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+  const holes = list.lines.flatMap((l, i) => (l.held - l.said > 1 ? [`match ${i + 1}: ${l.said} lines of words in room for ${l.held}, ${l.empty} px empty`] : []));
+  expect(holes, "an empty place in the list that reads as something missing").toEqual([]);
+});
+
+/* ── 6. Confirm result, from the Dashboard's Review ────────────────────────────────────────────────────────────────── */
+
+const FIVE = [[0.5, 0.5], [0.05, 0.1], [0.95, 0.1], [0.05, 0.9], [0.95, 0.9]];
+/** Is the whole of a button on the screen, with nothing fixed to the screen lying over its middle or its corners? */
+async function inSight(page: Page, button: Locator, name: string) {
+  const r = (await button.boundingBox())!;
+  const points = FIVE.map(([x, y]) => [r.x + r.width * x, r.y + r.height * y]);
+  const seen = await page.evaluate(
+    (ask) => ({
+      screen: innerHeight,
+      down: scrollY,
+      whole: document.documentElement.scrollHeight,
+      met: ask.map(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent?.trim() ?? "not a button"),
+    }),
+    points,
+  );
+  return { top: Math.round(r.y + seen.down), screen: seen.screen, whole: seen.whole, met: seen.met, clear: r.y >= 0 && r.y + r.height <= seen.screen && seen.met.every((w) => w === name) };
+}
+
+test("a result to approve, opened by the Dashboard's Review at 320: Confirm result is in sight, or one plain scroll brings it there", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "the point is a 320px phone's");
+  test.setTimeout(180_000);
+  const m = made.review;
+  // Zz Muir & Zz Hale took the first ten holes: 10 & 8, finished, and nobody has signed it off.
+  await prisma.match.update({ where: { id: m.match }, data: { holes: card("AAAAAAAAAA"), scoreStatus: "pending", scoredAt: new Date(), enteredBy: "Zz Edda Holt" } });
+  const status = async () => (await prisma.match.findUniqueOrThrow({ where: { id: m.match } })).scoreStatus;
+  await atTheDesk(page, baseURL!, m.event);
+  await page.goto("/dashboard");
+  const needs = page.getByRole("main").getByRole("region", { name: "Needs you now" });
+  await expect(needs, "CONTROL: the Dashboard does not ask for the result to be approved").toContainText("1 match result to approve", { timeout: 30_000 });
+  const review = needs.getByRole("link", { name: /^Review/ });
+  await live(review);
+  await review.click();
+  await expect(page).toHaveURL(/\/entry/, { timeout: 30_000 });
+  const signOff = page.getByRole("main").getByRole("group", { name: "Sign off this result" });
+  const confirm = signOff.getByRole("button", { name: "Confirm result", exact: true });
+  await expect(confirm).toBeVisible({ timeout: 30_000 });
+  await live(confirm);
+  // The screen opens where it opens: nothing is scrolled for it here.
+  await page.waitForTimeout(500);
+
+  const asOpened = await inSight(page, confirm, "Confirm result");
+  let scrolled = asOpened;
+  if (!asOpened.clear) {
+    await page.evaluate(() => window.scrollBy({ top: innerHeight, behavior: "instant" }));
+    await page.waitForTimeout(250);
+    scrolled = await inSight(page, confirm, "Confirm result");
+  }
+  const where =
+    `Confirm result starts ${asOpened.top} px down a page of ${asOpened.whole}, ${(asOpened.top / asOpened.screen).toFixed(1)} screens of ${asOpened.screen}; ` +
+    `in sight as the screen opens: ${asOpened.clear ? "yes" : "no"}; after one plain scroll: ${scrolled.clear ? "yes" : `no (a finger there meets ${scrolled.met.join(", ")})`}`;
+  testInfo.annotations.push({ type: "in sight", description: where });
+  await testInfo.attach("Score entry as the Dashboard's Review opens it at 320", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+  expect.soft(scrolled.clear, `Confirm result is neither in sight as the screen opens nor after one plain scroll. ${where}`).toBe(true);
+
+  // And it is hers to press, wherever it stands: the result is signed off, and the Dashboard stops asking.
+  await confirm.click();
+  await expect.poll(status, { timeout: 20_000, message: "the result was not signed off" }).toBe("confirmed");
+  await expect(signOff, "signed off, and still asked for").toHaveCount(0, { timeout: 20_000 });
+  await page.goto("/dashboard");
+  await expect(page.getByRole("main").getByRole("heading", { level: 1 }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("main").getByText("match result to approve")).toHaveCount(0);
+});
+
+/* ── 7. Suspend play, 821 and wider ────────────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Suspend play as it stands on Score entry, in px down the page: its own box, the right edge of the column the screen is drawn
+ * in, what a pointer meets at its middle and corners, the words it lies over (each cut to what its own box shows of it, so a
+ * line shortened with an ellipsis is not counted for the part nobody sees), and the tops of the heading, the list and the card.
+ */
+const suspendAt = (page: Page) =>
+  page.evaluate(() => {
+    const main = document.querySelector("main.app-main");
+    const frame = main?.querySelector(".suspend-compact");
+    const button = frame?.querySelector("button");
+    if (!main || !frame || !button) return null;
+    const s = button.getBoundingClientRect();
+    const style = getComputedStyle(main);
+    const edge = main.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+    const met = [[0.5, 0.5], [0.05, 0.1], [0.95, 0.1], [0.05, 0.9], [0.95, 0.9]].map(
+      ([x, y]) => document.elementFromPoint(s.left + s.width * x, s.top + s.height * y)?.closest("button")?.textContent?.trim() ?? "not a button",
+    );
+    const under: string[] = [];
+    const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const said = (node.textContent ?? "").trim();
+      const parent = node.parentElement;
+      if (!said || !parent || frame.contains(node) || !parent.checkVisibility()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of [...range.getClientRects()]) {
+        let shown = { x0: rect.left, y0: rect.top, x1: rect.right, y1: rect.bottom };
+        for (let up: Element | null = parent; up && up !== main; up = up.parentElement) {
+          const cs = getComputedStyle(up);
+          if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+          const clip = up.getBoundingClientRect();
+          shown = { x0: Math.max(shown.x0, clip.left), y0: Math.max(shown.y0, clip.top), x1: Math.min(shown.x1, clip.right), y1: Math.min(shown.y1, clip.bottom) };
+        }
+        if (Math.min(shown.x1, s.right) - Math.max(shown.x0, s.left) > 1 && Math.min(shown.y1, s.bottom) - Math.max(shown.y0, s.top) > 1) under.push(said.slice(0, 40));
+      }
+    }
+    const tops = ["h1", "nav.tap-round", ".sc-pick-row button"].map((q) => {
+      const el = main.querySelector(q);
+      return el ? Math.round(el.getBoundingClientRect().top + scrollY) : -1;
+    });
+    return { left: Math.round(s.left), right: s.right, top: Math.round(s.top + scrollY), bottom: Math.round(s.bottom + scrollY), edge, met, under, tops };
+  });
+
+test("Suspend play on Score entry at 821 and wider takes no height, lies over no words and is under nothing, in both frames", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the point is a screen wider than 820px");
+  test.setTimeout(240_000);
+  const m = made.suspend;
+  const wide = page.viewportSize()!;
+  const suspend = page.getByRole("main").getByRole("button", { name: "Suspend play", exact: true });
+  await prisma.match.update({ where: { id: m.match }, data: { holes: card(""), scoreStatus: "pending", scoredAt: null, enteredBy: "" } });
+  await atTheDesk(page, baseURL!, m.event);
+
+  // It comes to the desk with the day's first score, on the screen that score was tapped on.
+  await page.goto(`/entry?round=${m.round}&m=${m.match}`);
+  await live(chip(page, 1));
+  if (!(await row(page, 1).count())) await chip(page, 1).click();
+  await answer(page, 1, "A").click();
+  await expect.poll(async () => JSON.stringify(await held(m)), { timeout: 20_000, message: "the first score was not kept" }).toBe(card("A"));
+  await expect(suspend, "CONTROL: the day's first score did not bring Suspend play to the desk").toBeVisible({ timeout: 20_000 });
+
+  const FRAMES = [
+    ["today's frame, the strip folded", ""],
+    ["the new frame, the rail in the strip's place", "&stepper=1&build=1"],
+  ] as const;
+  for (const [frame, query] of FRAMES) {
+    for (const width of [821, wide.width]) {
+      await test.step(`${frame}, ${width} wide`, async () => {
+        const here = `${frame}, ${width} wide`;
+        await page.setViewportSize({ width, height: wide.height });
+        await page.goto(`/entry?round=${m.round}&m=${m.match}${query}`);
+        await expect(suspend).toBeVisible({ timeout: 30_000 });
+        await live(suspend);
+        // CONTROL: the frame is the one named. The new one has its bar, and the strip stands aside for the rail.
+        const strip = page.getByRole("main").getByRole("region", { name: "Where this tournament is" });
+        await expect(page.locator(".sh-bar"), `${here}: the frame's own bar`).toHaveCount(query ? 1 : 0);
+        if (query) await expect(strip, `${here}: the strip is drawn beside the rail`).toBeHidden();
+        else await expect(strip, `${here}: no strip`).toBeVisible();
+
+        const seen = await suspendAt(page);
+        if (!seen) throw new Error(`CONTROL, ${here}: Suspend play could not be measured`);
+        expect(seen.tops.every((t) => t >= 0), `CONTROL, ${here}: no heading, list or card (${seen.tops.join(", ")})`).toBe(true);
+        // The same page with no Suspend play on it: what stood where, had it never come.
+        await page.addStyleTag({ content: ".suspend-compact { display: none !important }" });
+        await expect(suspend).toBeHidden();
+        const bare = await page.evaluate(() =>
+          ["h1", "nav.tap-round", ".sc-pick-row button"].map((q) => {
+            const el = document.querySelector(`main.app-main ${q}`);
+            return el ? Math.round(el.getBoundingClientRect().top + scrollY) : -1;
+          }),
+        );
+        const lower = seen.tops.map((t, i) => t - bare[i]);
+        testInfo.annotations.push({
+          type: "suspend",
+          description: `${here}: Suspend play ${seen.left} to ${Math.round(seen.right)} across (the column ends at ${Math.round(seen.edge)}), ${seen.top} to ${seen.bottom} down; heading, list and first answer at ${seen.tops.join(", ")}, and ${bare.join(", ")} without it`,
+        });
+        expect.soft(seen.met, `${here}: what a pointer meets on Suspend play`).toEqual(seen.met.map(() => "Suspend play"));
+        expect.soft(seen.under, `${here}: words Suspend play lies over`).toEqual([]);
+        expect.soft(Math.max(...lower.map((px) => Math.abs(px))), `${here}: px the heading, the list or the card stands lower for Suspend play (${lower.join(", ")})`).toBeLessThanOrEqual(1);
+        expect.soft(Math.abs(seen.right - seen.edge), `${here}: px between Suspend play and the right edge of the screen's column`).toBeLessThanOrEqual(1);
+        expect.soft(seen.bottom, `${here}: Suspend play reaches down beside the list of matches, which starts ${seen.tops[1]} px down`).toBeLessThanOrEqual(seen.tops[1]);
+      });
+    }
   }
 });
