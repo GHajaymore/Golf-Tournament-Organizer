@@ -176,3 +176,65 @@ test("the season stands through its medal week, and the medal has its own winner
   }
   expect(errors, "a screen threw").toEqual([]);
 });
+
+/**
+ * A MEDAL NIGHT STILL BEING PLAYED, AS A SECRETARY READS IT ON /week (old draft #1493; QA's gate 102.2, 2 Jan 2027).
+ *
+ * One card is in and one is six holes round. The winner of stroke play completes the round in the fewest strokes (Rule
+ * 3.3a), and nobody six holes in has a total for the round: the card that is in is 1st, and the card in play is listed
+ * beneath it with a dash and "thru 6". The sheet used to place both on the raw total, so the six holes read "1st".
+ *
+ * BY HAND, on the fixture's card (4 5 3 4 4 4 3 4 5 out, 4 4 3 4 5 4 3 4 4 in: par 71), gross, every hole in par:
+ *   the first entry    eighteen holes: 36 + 35 = 71, in
+ *   the second entry   six holes: 4 + 5 + 3 + 4 + 4 + 4 = 24, twelve still to play
+ *   the third entry    no card: not on the night's table
+ * A league of its own in the same throwaway club, dropped with it. The cards are written as rows, as above. Nothing is
+ * pressed. Walked at every size, as the test above is.
+ */
+test("an open medal night places the card that is in, and lists the card in play with a dash and its holes", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const made = await makeEvent(club, "Thursday Medal", {
+    status: "live",
+    stages: [{ format: "Stroke Play", scoringBasis: "gross" }],
+    players: 3,
+    event: { shape: "series" },
+  });
+  const night = made.stages[0].id;
+  const [inNow, stillOut] = made.players;
+  const sixHoles = CARD_PARS.map((par, hole) => (hole < 6 ? par : null));
+  await prisma.scorecard.create({ data: { eventId: made.event.id, stageId: night, playerId: inNow.id, strokes: JSON.stringify(CARD_PARS), status: "entered" } });
+  await prisma.scorecard.create({ data: { eventId: made.event.id, stageId: night, playerId: stillOut.id, strokes: JSON.stringify(sixHoles), status: "entered" } });
+  const stage = await prisma.stage.findUniqueOrThrow({ where: { id: night }, select: { closedAt: true, holes: true } });
+  expect([stage.closedAt, stage.holes], "CONTROL: the night is open and is eighteen holes").toEqual([null, 18]);
+  expect(CARD_PARS.reduce((sum, par) => sum + par, 0), "CONTROL: the fixture's card is par 71").toBe(71);
+
+  const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
+  await signIn(context, baseURL!, club, made.event.id);
+  try {
+    const page = await context.newPage();
+    watchPageErrors(page, errors, "secretary");
+    await page.goto(`/week?round=${night}&bust=${Date.now()}`);
+    const results = page.locator("main .card", { has: page.locator(".card-title", { hasText: /^Results$/ }) });
+    await expect(results, "the week sheet has not drawn the night's results").toBeVisible({ timeout: 30_000 });
+    const rows = results.locator("table tbody tr");
+    // Drawn first: both cards are on the table (the entry with no card is not), so the absence below is read off a whole table.
+    await expect(rows, "the night's table is not the two cards").toHaveCount(2);
+
+    const first = rows.nth(0);
+    await expect(first, "the card that is in is not listed first").toContainText(inNow.name);
+    await expect(first.locator("td").first(), "the card that is in (71 thru 18) is not 1st").toHaveText("1st");
+    await expect(first.locator("td").last(), "the gross of the card that is in").toHaveText("71");
+    await expect(first, "a finished card says it is still out").not.toContainText("thru");
+
+    const beneath = rows.nth(1);
+    await expect(beneath, "the card in play is not listed beneath the card that is in").toContainText(stillOut.name);
+    await expect(beneath, "the card in play does not say how far round it is").toContainText("thru 6");
+    await expect(beneath.locator("td").first(), "the card in play (24 thru 6) is given a place").toHaveText("—");
+    await expect(beneath.locator("td").last(), "the strokes of the card in play").toHaveText("24");
+    await expect(results.getByRole("cell", { name: "1st", exact: true }), "more than one card reads 1st").toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+  expect(errors, "a screen threw").toEqual([]);
+});
