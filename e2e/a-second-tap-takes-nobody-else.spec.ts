@@ -40,6 +40,8 @@ import { openSettingsTab } from "./settings-tabs";
  *
  * THE OTHER WAY ROUND, after the table: "Remove member" pressed by the keyboard at once after the bin has asked is taken (a key is
  * never held). A mouse's click by name waits by itself: a press that is not yet taking taps says `aria-disabled` (`useSecondTap`).
+ *
+ * AND THE NEXT LIST UP: the last guest approved on Players takes the guests' card away, and an entrant's Accept stands where it was.
  */
 
 // A save's answer is held back here: the service worker is kept out of its way.
@@ -219,7 +221,8 @@ const ROWS: Row[] = [
         presses: (page) => page.getByRole("main").getByRole("button", { name: /^Remove .+ from the roster$/ }),
         whose: async (press) => (await press.getAttribute("aria-label")) ?? "",
         stored: async () => {
-          const left = (await prisma.member.findMany({ where: { organizationId: club.orgId, name: { in: people } } })).map((x) => x.name);
+          // Gone, or set inactive: that press stands beside the bin, a tap wide of its question's yes.
+          const left = (await prisma.member.findMany({ where: { organizationId: club.orgId, name: { in: people }, status: "active" } })).map((x) => x.name);
           return sorted(people.filter((p) => !left.includes(p)));
         },
         again: async () => {
@@ -577,4 +580,39 @@ test("Remove member pressed by the keyboard at once after the bin has asked is t
   await page.getByRole("main").getByRole("button", { name: "Remove member", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect.poll(m.stored, { timeout: 20_000, message: "the keyboard's yes, straight after the question, removed nobody or somebody else" }).toEqual([first]);
+});
+
+test("Players: the last guest approved brings up an entrant's Accept, and a tap as it comes accepts nobody; a press that is meant does", async ({ page, context, baseURL }) => {
+  test.setTimeout(90_000);
+  const m = await makeEvent(club, "Both lists", { stages: [{ scoringBasis: "gross" }], players: 1 });
+  const [guest, entrant] = ["Acorn Lisle", "Birch Lisle"].map((n) => `${mark} ${n}`);
+  for (const [i, name] of [guest, entrant].entries()) {
+    await prisma.player.create({ data: { eventId: m.event.id, name, email: "", handicap: 9.4 + i, seed: i + 2, status: "pending", ...(i === 0 ? { standing: "guest" } : {}) } });
+  }
+  const waiting = async () => (await prisma.player.findMany({ where: { eventId: m.event.id, status: "pending" } })).map((p) => p.name).sort();
+  await signIn(context, baseURL!, club, m.event.id);
+  const saves = savesOf(page);
+  await page.goto("/registration");
+  const approve = page.getByRole("main").getByTestId("guests-waiting").getByRole("button", { name: "Approve", exact: true });
+  const accept = page.getByRole("main").getByRole("button", { name: "Accept", exact: true });
+  await expect(accept, "CONTROL: the entrant is not on the screen").toBeVisible({ timeout: 20_000 });
+  await live(approve);
+  await approve.click();
+  // In the first frame without the guests' card the page itself taps Accept (detail 1, a finger's): no machine is too slow for it.
+  const tapped = await page.waitForFunction(
+    () => {
+      if (document.querySelector("main [data-testid='guests-waiting']")) return "";
+      const b = [...document.querySelectorAll("main button")].find((x) => x.textContent?.trim() === "Accept");
+      b?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+      return b ? (b.closest("tr")?.textContent ?? "") : "";
+    },
+    undefined,
+    { polling: "raf", timeout: 30_000 },
+  );
+  expect(await tapped.jsonValue(), "CONTROL: the tap came down on somebody else's line").toContain(entrant);
+  await page.waitForTimeout(700);
+  await settled(saves, "the guest approved");
+  expect(await waiting(), "a tap as the entrants came up under the finger accepted somebody nobody chose").toEqual([entrant]);
+  await accept.click();
+  await expect.poll(waiting, { timeout: 20_000, message: "a press that was meant was not taken" }).toEqual([]);
 });
