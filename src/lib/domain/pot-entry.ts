@@ -188,6 +188,8 @@ export const STAKE_IS_SETTLED = "This game has started, so only the organizer ca
 export const GAME_IS_SETTLED = "This game has started, so only the organizer can change it. Ask them.";
 /** A stake box's, a note's and Remove's refusal while a stake of somebody who has left the field is in a players' own game (Golf, 30 Dec 2026): the name, then these words. */
 export const STAKE_OF_A_LEAVER = " has paid into this game and has left the tournament, so its stake cannot be changed and it cannot be removed while their stake is in it. Take them out of the game first, which hands the stake back, or ask the organizer.";
+/** Setting a game to everyone in, where its name gives it no people of its own (Golf, 30 Dec 2026): only the field's game takes in the field. */
+export const NAMED_GAME_IS_ITS_PLAYERS = "This game is between the players in it, so it cannot take in the whole field. Tick in who is playing, or start a game for the field.";
 export const stakeOfALeaver = (name: string): string => `${name}${STAKE_OF_A_LEAVER}`;
 
 /** What the mode is called on screen, and what it promises. */

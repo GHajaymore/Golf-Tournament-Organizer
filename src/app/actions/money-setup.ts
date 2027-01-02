@@ -7,7 +7,8 @@ import { formattingForEvent } from "@/lib/services/organization";
 import { minorUnitsFrom, money } from "@/lib/domain/money-format";
 import { revalidatePath } from "next/cache";
 import { isMoneyMode } from "@/lib/domain/money-mode";
-import { isPotEntryMode } from "@/lib/domain/pot-entry";
+import { isPotEntryMode, NAMED_GAME_IS_ITS_PLAYERS } from "@/lib/domain/pot-entry";
+import { groupOfGame } from "@/lib/domain/pot-audience";
 import { isExpenseEntry, resolveExpenseEntry } from "@/lib/domain/expense-entry";
 import { isValidAmount, MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { isIsoDate } from "@/lib/deadline";
@@ -176,6 +177,10 @@ export async function setPotEntryMode(
   const locked = await refuseIfLocked(eventId, "money", "change how a pot is entered");
   if (locked) return locked;
   if (!isPotEntryMode(mode)) return { ok: false, error: "Unknown entry setting." };
+  // "Everyone" is everybody a game is between (`groupOfGame`): a game under a name that gives it no people has only those ticked into it.
+  const named = potType === "sideGame" && mode === "opt-out" ? await prisma.sideGame.findFirst({ where: { id: potId, eventId, groupKey: { not: "" } }, select: { stageId: true, groupKey: true, agreedWith: true } }) : null;
+  const sheet = named && (await prisma.stage.findUnique({ where: { id: named.stageId }, select: { teeSheet: true } }))?.teeSheet;
+  if (named && !groupOfGame(named, sheet ?? "")) return { ok: false, error: NAMED_GAME_IS_ITS_PLAYERS };
 
   if (potType === "contest") {
     const r = await prisma.contest.updateMany({
