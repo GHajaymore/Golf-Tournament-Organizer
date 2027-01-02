@@ -31,8 +31,8 @@ export function AbsentPair({
 }) {
   const caughtUp = useCaughtUp();
   const [asking, setAsking] = useState(false);
-  // A double tap must not say who was missing, nor put back what it has just said.
-  const unread = useSecondTap([String(asking), String(recorded)]);
+  // A double tap must not say who was missing.
+  const unread = useSecondTap(String(asking));
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -51,7 +51,7 @@ export function AbsentPair({
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {locked && <ScopeLockMark />}
         {recorded ? (
-          <button type="button" className="btn btn-ghost" aria-label={`${PUT_IT_BACK}: ${match}`} disabled={pending || locked} {...unread} onClick={() => say("")}>
+          <button type="button" className="btn btn-ghost" aria-label={`${PUT_IT_BACK}: ${match}`} disabled={pending || locked} onClick={() => say("")}>
             {PUT_IT_BACK}
           </button>
         ) : !asking ? (

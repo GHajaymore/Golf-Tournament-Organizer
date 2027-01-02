@@ -32,8 +32,7 @@ import { prisma, makeClub, makeEvent, dropClub, addDays, dayIn, signIn, type Clu
  * least on every screen, and the question opens with its own words, which are wider than the asking press. So a SHORT name
  * stands to the right of where the press stood, at every width: that row passes, and says so. The app names a pair by its
  * two players, and a press is never folded: a LONG first name has no room beside the words and goes on the line under
- * them, under the lower part of the asking press. That is the second row. And the other way: a pair's name pressed, the
- * sentence that says who did not turn up is drawn above, and "Put it back" comes down to where the name was. The third row.
+ * them, under the lower part of the asking press. That is the second row.
  *
  * NOTHING HERE WAITS ON A SLOW OR A FAST MACHINE. The first tap is a real one (`page.mouse`, on a pixel). The repeat is made by
  * the page itself, in the FIRST FRAME in which something else that can be pressed stands on that pixel: a click of a finger's
@@ -441,38 +440,6 @@ const PLACES: Place[] = [
         after: () => STILL_TO_PLAY,
         again: w.again,
         sends: false,
-      };
-    },
-  },
-  {
-    key: "absent-put-back",
-    says: "a pair's name under Who did not turn up, on a league match",
-    harm: "put the match back as though the pair had come, and nobody pressed Put it back",
-    comes: /^the press "Put it back/,
-    make: async (club) => {
-      const w = await leagueWeek(club, LONG_PAIRS);
-      let who = "CONTROL: the question was not opened";
-      return {
-        enter: w.enter,
-        open: async (page) => {
-          await w.openWeek(page);
-          const ask = page.getByRole("main").getByRole("button", { name: /^Didn.t turn up: / }).first();
-          await expect(ask, "CONTROL: no match of the week has Didn't turn up").toBeVisible({ timeout: 30_000 });
-          await live(ask, "Didn't turn up");
-          // "Didn't turn up: <the home pair> v <the other>": the home pair is the first answer of the question.
-          who = ((await ask.getAttribute("aria-label")) ?? "").replace(/^Didn.t turn up: /, "").split(" v ")[0];
-          await ask.click();
-          const press = page.getByRole("main").locator("td").filter({ hasText: "Who did not turn up?" }).getByRole("button", { name: who, exact: true });
-          await expect(press, `CONTROL: the question does not offer "${who}"`).toBeVisible({ timeout: 20_000 });
-          // The answers take no tap for 0.6 s after the question opens: this tap is one that was read and meant.
-          await page.waitForTimeout(900);
-          return press;
-        },
-        stored: w.stored,
-        // One match, and the pair that was pressed.
-        after: () => new RegExp(`^the week's matches: [^;]*: ${who.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} DID NOT TURN UP$`),
-        again: w.again,
-        sends: true,
       };
     },
   },
