@@ -122,6 +122,9 @@ test.describe("@redesign the card scores are entered on", () => {
     const reopen = foot(page).getByRole("button", { name: "Reopen this card", exact: true });
     // It has only just come there (another player was chosen), so it takes nothing for a second.
     await expect(reopen).not.toHaveAttribute("aria-disabled", "true");
+    // Rolled as a thumb would first: where a tall card stands over the room, the foot of a 568 px phone is half under the tabs until the room is up.
+    await page.evaluate(() => window.scrollBy(0, innerHeight / 2));
+    await page.waitForTimeout(250);
     const at = await standsAt(reopen);
     const thumb = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
     await page.mouse.click(thumb.x, thumb.y);
