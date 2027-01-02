@@ -1,0 +1,336 @@
+[
+ {
+  "what": "8 a player gives her group's skins game a name of its own while a name put down by somebody drawn out of the group is still on it",
+  "file": "src/app/actions/bet-name.ts",
+  "from": "await prisma.skinsEntry.count({ where: { ...outside, pot: { stageId, groupKey: from } } })) +",
+  "to": "await prisma.skinsEntry.count({ where: { ...outside, pot: { stageId, groupKey: to } } })) +",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "9 a player gives a side game that goes by the sheet a name of its own while a name put down from outside the group is still on it",
+  "file": "src/app/actions/bet-name.ts",
+  "from": "sideGame: { stageId, groupKey: from, agreedWith: { isEmpty: true } } } }));",
+  "to": "sideGame: { stageId, groupKey: to, agreedWith: { isEmpty: true } } } }));",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10 the desk is told, as a player is, that a group's game keeps its name while a name from outside the group is on it",
+  "file": "src/app/actions/bet-name.ts",
+  "from": "  const asks = mine.isStaff || group.length === 0 ? 0",
+  "to": "  const asks = group.length === 0 ? 0",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "11 a decided tie begins no everyone-in contest on a knockout round: a player goes out of it, and one who went out comes back, after the first tie",
+  "file": "src/app/actions/contests.ts",
+  "from": "type: { in: [...KNOCKOUT_STAGE_TYPES] } } } } } })) > 0 ||",
+  "to": "type: { in: [...KNOCKOUT_STAGE_TYPES] } } } } } })) < 0 ||",
+  "audit": [
+   "src/lib/__tests__/an-everyone-in-game-is-settled-once-it-has-started.audit.test.ts"
+  ]
+ },
+ {
+  "what": "12 the only player of a flight recorded as its winner, with no tie played, begins a contest on the knockout round: nobody goes out of it any more",
+  "file": "src/app/actions/contests.ts",
+  "from": "NOT: { players: { endsWith: \"|\" } }, event: { stages:",
+  "to": "NOT: { players: { endsWith: \"| \" } }, event: { stages:",
+  "audit": [
+   "src/lib/__tests__/an-everyone-in-game-is-settled-once-it-has-started.audit.test.ts"
+  ]
+ },
+ {
+  "what": "13 a game under a name of its own is set to everyone in, and takes in the whole field",
+  "file": "src/app/actions/money-setup.ts",
+  "from": "  if (named && !groupOfGame(named, sheet ?? \"\")) return { ok: false, error: NAMED_GAME_IS_ITS_PLAYERS };",
+  "to": "  if (named && !named.groupKey && !groupOfGame(named, sheet ?? \"\")) return { ok: false, error: NAMED_GAME_IS_ITS_PLAYERS };",
+  "audit": [
+   "src/lib/__tests__/opt-out-pots.audit.test.ts"
+  ]
+ },
+ {
+  "what": "14 a group's game given a name of its own while the desk's press for everyone in is on its way is set to everyone in all the same",
+  "file": "src/app/actions/money-setup.ts",
+  "from": "      where: { id: potId, eventId: who.eventId, ...(named && { groupKey: named.groupKey }) },",
+  "to": "      where: { id: potId, eventId: who.eventId, ...(named && { id: potId }) },",
+  "audit": [
+   "src/lib/__tests__/opt-out-pots.audit.test.ts"
+  ]
+ },
+ {
+  "what": "15 a named game that is everyone in already cannot be set back to ticked in: the desk is told it is between the players in it",
+  "file": "src/app/actions/money-setup.ts",
+  "from": "const named = potType === \"sideGame\" && mode === \"opt-out\" ? await",
+  "to": "const named = potType === \"sideGame\" && mode.length > 0 ? await",
+  "audit": [
+   "src/lib/__tests__/opt-out-pots.audit.test.ts"
+  ]
+ },
+ {
+  "what": "16 a game a player starts under a group's name is written down between nobody: the next sheet the desk saves writes the sheet's people on it",
+  "file": "src/app/actions/side-games.ts",
+  "from": "          agreedWith: (await agreedPeopleUnder(eventId, stageId, groupKey)).written,",
+  "to": "          agreedWith: (await agreedPeopleUnder(eventId, stageId, groupKey)).written.slice(0, 0),",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "17 a game started under a group's name after one of its people has left is written down without her, so the name holds two agreements",
+  "file": "src/lib/services/game-access.ts",
+  "from": "written: [...new Set(games.flatMap((g) => g.agreedWith))] };",
+  "to": "written: [...new Set(games.flatMap((g) => g.agreedWith))].filter((id) => field.some((p) => p.id === id)) };",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "18 the desk cannot tick somebody drawn into a group since into its side game",
+  "file": "src/app/actions/side-games.ts",
+  "from": "...drawnIn.filter((id) => fieldIds.includes(id))]);",
+  "to": "...drawnIn.filter((id) => fieldIds.includes(id) && !id)]);",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "19 a player of the group ticks somebody drawn in since into its side game herself, with no word from the newcomer or the desk",
+  "file": "src/app/actions/side-games.ts",
+  "from": "  const drawnIn = found.isStaff ? (groupOfGame(",
+  "to": "  const drawnIn = found.isStaff || found.group ? (groupOfGame(",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "20 with two agreements under one name, a player ticks somebody of the other agreement into her side game before that person has asked in",
+  "file": "src/app/actions/side-games.ts",
+  "from": "(await agreedPeopleUnder(eventId, game.stageId, game.groupKey)).sets <= 1;",
+  "to": "(await agreedPeopleUnder(eventId, game.stageId, game.groupKey)).sets >= 0;",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "21 somebody outside the group cannot take her own name off a side game she put it down on",
+  "file": "src/app/actions/side-games.ts",
+  "from": "  if (!audience.includes(me.id) && (join || !existing)) {",
+  "to": "  if (!audience.includes(me.id) && (join || !existing || !!me.id)) {",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "22 a group's own everyone-in game is begun by the round's first score, anybody's: the afternoon group cannot go out of, or come back into, its own game once the morning group has a score",
+  "file": "src/app/actions/side-games.ts",
+  "from": "(game.groupKey ? await gameHasStarted(session.eventId, game.stageId,",
+  "to": "(game.groupKey && !game.id ? await gameHasStarted(session.eventId, game.stageId,",
+  "audit": [
+   "src/lib/__tests__/an-everyone-in-game-is-settled-once-it-has-started.audit.test.ts"
+  ]
+ },
+ {
+  "what": "23 a group's everyone-in game begun by somebody who has withdrawn since is open again: a player goes out of it after its first score",
+  "file": "src/app/actions/side-games.ts",
+  "from": "[...(groupOfGame(game, stage?.teeSheet ?? \"\") ?? audience), ...game.entrants.map(",
+  "to": "[...audience, ...game.entrants.map(",
+  "audit": [
+   "src/lib/__tests__/an-everyone-in-game-is-settled-once-it-has-started.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24 the first score of somebody the desk ticked into a group's everyone-in game does not begin it: a player goes out of it afterwards",
+  "file": "src/app/actions/side-games.ts",
+  "from": "...game.entrants.map((e) => e.playerId)]) :",
+  "to": "...game.entrants.map((e) => e.playerId).slice(0, 0)]) :",
+  "audit": [
+   "src/lib/__tests__/an-everyone-in-game-is-settled-once-it-has-started.audit.test.ts"
+  ]
+ },
+ {
+  "what": "25 a player's screen says a group's everyone-in game has not begun when somebody the desk ticked in has a score, though her press is answered that it has",
+  "file": "src/lib/services/game-access.ts",
+  "from": "people: [...(holds.length > 0 ? holds : unasked ? groups : []).flat(), ...staked], staked,",
+  "to": "people: [...(holds.length > 0 ? holds : unasked ? groups : []).flat()], staked,",
+  "audit": [
+   "src/lib/__tests__/an-everyone-in-game-is-settled-once-it-has-started.audit.test.ts"
+  ]
+ },
+ {
+  "what": "26 a player's screen says a group's everyone-in game has not begun when one of its own group has a score, once the desk has ticked somebody else in",
+  "file": "src/lib/services/game-access.ts",
+  "from": "people: [...(holds.length > 0 ? holds : unasked ? groups : []).flat(), ...staked], staked,",
+  "to": "people: [...(holds.length > 0 ? holds : []).flat(), ...staked], staked,",
+  "audit": [
+   "src/lib/__tests__/an-everyone-in-game-is-settled-once-it-has-started.audit.test.ts"
+  ]
+ },
+ {
+  "what": "27 the desk cannot tick somebody drawn into a group since into its skins game",
+  "file": "src/app/actions/skins.ts",
+  "from": "      const inGroup = new Set([...group, ...(access.isStaff ? (onSheet ?? []) : [])]);",
+  "to": "      const inGroup = new Set([...group, ...(access.isStaff ? (onSheet ?? []).slice(0, 0) : [])]);",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "28 a player of the group ticks somebody drawn in since into its skins game herself, with no word from the newcomer or the desk",
+  "file": "src/app/actions/skins.ts",
+  "from": "      const inGroup = new Set([...group, ...(access.isStaff ? (onSheet ?? []) : [])]);",
+  "to": "      const inGroup = new Set([...group, ...(onSheet ?? [])]);",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "29 the record of a skins game taken off does not say how many had paid into it",
+  "file": "src/app/actions/skins.ts",
+  "from": " (${paidIn} had paid in)`);",
+  "to": "${paidIn < 0 ? \" \" : \"\"}`);",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-is-settled-before-its-first-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "30 somebody drawn out of a group cannot take her own name off its skins game",
+  "file": "src/app/actions/skins.ts",
+  "from": "  if (!audience.includes(me.id) && (join || !existing)) {",
+  "to": "  if (!audience.includes(me.id) && (join || !existing || !!me.id)) {",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "31 on the skins card a buy-in typed after somebody who paid it has left stays in the box, though the club still holds the old one",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "res.error?.endsWith(STAKE_OF_A_LEAVER))) {",
+  "to": "res.error?.endsWith(STAKE_OF_A_LEAVER + \" \"))) {",
+  "spec": "e2e/a-groups-game-is-settled-before-its-first-score.spec.ts",
+  "project": "phone",
+  "grep": "a buy-in typed on the skins card"
+ },
+ {
+  "what": "32 somebody who agreed a group's games and now tees off elsewhere cannot start the next side game under the name",
+  "file": "src/lib/services/game-access.ts",
+  "from": "  const under = side || (box && \"kind\" in asked) ? [side] :",
+  "to": "  const under = side || ((box || !box) && \"kind\" in asked) ? [side] :",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "33 after a redraw a player prices a new game, from an empty stake box, under the name of the group she has been drawn out of",
+  "file": "src/lib/services/game-access.ts",
+  "from": "  const under = side || (box && \"kind\" in asked) ? [side] :",
+  "to": "  const under = side || (box && !box) ? [side] :",
+  "audit": [
+   "src/lib/__tests__/a-side-game-is-run-by-its-own-people.audit.test.ts"
+  ]
+ },
+ {
+  "what": "34 a game's players change its stake, or take it off, while a stake of somebody who has left the tournament is in it",
+  "file": "src/lib/services/game-access.ts",
+  "from": "    if (left) return { ...no(stakeOfALeaver(left.name)), changed: whose.held };",
+  "to": "    if (left && !left.name) return { ...no(stakeOfALeaver(left.name)), changed: whose.held };",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-is-settled-before-its-first-score.audit.test.ts",
+   "src/lib/__tests__/a-side-game-is-run-by-its-own-people.audit.test.ts"
+  ]
+ },
+ {
+  "what": "35 while a stake of somebody who has left is in a game, its players cannot tick anybody in or hand the leaver's stake back either",
+  "file": "src/lib/services/game-access.ts",
+  "from": "const left = ask.changes === \"stake\" && whose.held ?",
+  "to": "const left = ask.changes && whose.held ?",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-is-settled-before-its-first-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "36 a player starts a game under her group's name with somebody drawn in since in it, and cannot name somebody who agreed the group's games and tees off elsewhere",
+  "file": "src/lib/services/game-people.ts",
+  "from": "new Set([...among(agreed.people), ",
+  "to": "new Set([...among([]), ",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "37 the desk cannot start a game under a group's name for somebody drawn into the group since",
+  "file": "src/lib/services/game-people.ts",
+  "from": "...(p.isStaff ? among([]) : [])]);",
+  "to": "...(p.isStaff ? among(agreed.people) : [])]);",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "38 with two agreements under one name, a player starts a game with somebody of the other agreement in it before that person has asked",
+  "file": "src/lib/services/game-people.ts",
+  "from": "  if (!p.groupKey || (onSheet && agreed.sets <= 1)) return null;",
+  "to": "  if (!p.groupKey || (onSheet && agreed.sets >= 0)) return null;",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "39 two games under one name that differ only by somebody who has left the field count as two agreements (the rule on its own)",
+  "file": "src/lib/domain/pot-audience.ts",
+  "from": "  const sets = new Set(agreed.map((g) => g.agreedWith.filter((id) => inField.has(id)).sort().join(\" \")));",
+  "to": "  const sets = new Set(agreed.map((g) => [...g.agreedWith].sort().join(\" \")));",
+  "unit": [
+   "src/lib/domain/__tests__/agreed-under-the-name.test.ts"
+  ]
+ },
+ {
+  "what": "40 two games under one name that differ only by somebody who has left the field count as two agreements: the people still playing are asked again before a new game starts",
+  "file": "src/lib/domain/pot-audience.ts",
+  "from": "  const sets = new Set(agreed.map((g) => g.agreedWith.filter((id) => inField.has(id)).sort().join(\" \")));",
+  "to": "  const sets = new Set(agreed.map((g) => [...g.agreedWith].sort().join(\" \")));",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "41 an agreement everybody has left counts as a second agreement under the name",
+  "file": "src/lib/domain/pot-audience.ts",
+  "from": "  if (sets.size > 1) sets.delete(\"\");",
+  "to": "  if (sets.size < 0) sets.delete(\"\");",
+  "unit": [
+   "src/lib/domain/__tests__/agreed-under-the-name.test.ts"
+  ]
+ },
+ {
+  "what": "42 a side game written down with somebody among its people keeps its name from its players while her own name is put down on it",
+  "file": "src/app/actions/bet-name.ts",
+  "from": "sideGame: { stageId, groupKey: from, agreedWith: { isEmpty: true } } } }));",
+  "to": "sideGame: { stageId, groupKey: from } } }));",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "43 a group's skins game with a side game agreed under the same name keeps its name from its players while one of the agreed people, drawn out of the group since, has her name put down on it",
+  "file": "src/app/actions/bet-name.ts",
+  "from": "(await agreedPeopleUnder(eventId, stageId, from)).sets > 0 ? 0 : await prisma.skinsEntry.count(",
+  "to": "(await agreedPeopleUnder(eventId, stageId, from)).sets < 0 ? 0 : await prisma.skinsEntry.count(",
+  "audit": [
+   "src/lib/__tests__/a-groups-game-stays-with-its-people-at-every-door.audit.test.ts"
+  ]
+ },
+ {
+  "what": "44 a decided tie begins an everyone-in contest on any round of the tournament, not only a knockout round: nobody goes out of a stroke round's contest before its first card",
+  "file": "src/app/actions/contests.ts",
+  "from": "type: { in: [...KNOCKOUT_STAGE_TYPES] } } } } } })) > 0 ||",
+  "to": "type: { notIn: [...KNOCKOUT_STAGE_TYPES].slice(9) } } } } } })) > 0 ||",
+  "audit": [
+   "src/lib/__tests__/an-everyone-in-game-is-settled-once-it-has-started.audit.test.ts"
+  ]
+ }
+]
