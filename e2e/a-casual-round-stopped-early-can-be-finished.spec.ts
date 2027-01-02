@@ -425,7 +425,8 @@ test("THE WAY ROUND: a casual host who types the event's Rounds and Score entry 
     if (!(await tick.isVisible()) && (await fold.count()) > 0) await openFold(fold);
     await expect(tick, `${offeredAt} holds the tick, and the host cannot bring it into view`).toBeVisible({ timeout: 20_000 });
     await live(tick, "This round is finished");
-    const ask = page.getByRole("group", { name: "Close the round anyway?" });
+    // A casual round asks in its own words (UI/UX Lead, 2 Jan 2027); a tournament's are kept for the way round that reaches one.
+    const ask = page.getByRole("group", { name: /^(Finish|Close) the round anyway\?$/ });
     const refusal = page.locator('p.form-error[role="alert"]');
     const isClosed = async (): Promise<boolean> => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { closedAt: true } })).closedAt !== null;
     const answer = async (): Promise<"closed" | "asked" | "refused" | ""> => ((await isClosed()) ? "closed" : (await ask.count()) > 0 ? "asked" : (await refusal.count()) > 0 ? "refused" : "");
@@ -433,9 +434,9 @@ test("THE WAY ROUND: a casual host who types the event's Rounds and Score entry 
     await expect.poll(answer, { timeout: 30_000, message: `the tick at ${offeredAt} was pressed and nothing answered: not closed, not asked, not refused` }).not.toBe("");
     if ((await answer()) === "asked") {
       console.log(`[typed] the press asked first: ${(await ask.innerText()).replace(/\s+/g, " ").trim()}`);
-      await ask.getByRole("button", { name: /Close anyway/ }).click();
+      await ask.getByRole("button", { name: /^(Finish|Close) anyway$/ }).click();
       await expect
-        .poll(async () => ((await answer()) === "asked" ? "" : await answer()), { timeout: 30_000, message: "Close anyway was pressed and nothing answered" })
+        .poll(async () => ((await answer()) === "asked" ? "" : await answer()), { timeout: 30_000, message: "the question's yes was pressed and nothing answered" })
         .not.toBe("");
     }
     const ended = await answer();
