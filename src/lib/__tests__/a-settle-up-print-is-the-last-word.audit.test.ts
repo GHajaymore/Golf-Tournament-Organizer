@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  *
  * WHAT A PRINT SAYS IS NOT FINAL
  *   the round's screen   `final` false (it prints "Who pays whom shows here when ..." and no figure), or the sentence about
- *                        net skins that cannot be worked out (`gamesNotWorkedOut`). Nothing else on it says so.
+ *                        a game that waits (`gamesNotWorkedOut`: net skins that cannot be worked out, or `stillToSettle`).
  *   the report           `moneyPending`: "Side games settle when the last card is in.", or the contests still to be decided.
  *
  * WHICH SITUATIONS THE APP'S OWN DOORS MAKE (read from the code, 2 Jan 2027)
@@ -57,6 +57,7 @@ vi.mock("next/headers", () => ({ cookies: vi.fn(async () => ({ get: () => undefi
 vi.mock("@/lib/auth", () => ({ getSession: async () => null }));
 
 import { PrismaClient } from "@prisma/client";
+import { stillToSettle } from "@/lib/domain/money-layout";
 import { casualMoney } from "@/lib/services/casual-round";
 import { eventReport } from "@/lib/services/event-report";
 import { moneyFor, roundMoneyFor } from "@/lib/services/expenses";
@@ -99,6 +100,9 @@ async function onTheRound(e: MoneyEvent): Promise<Print> {
     stands: Object.fromEntries(cash.positions.map((p) => [bare(p.name), p.text])),
   };
 }
+
+/** What it says over the payments of a round that is final while a game of it is not. */
+const saysItWaits = async (e: MoneyEvent) => (await casualMoney(e.eventId, e.email("Ann"))).gamesNotWorkedOut;
 
 /** The report, in the organizer's copy. */
 async function inTheReport(e: MoneyEvent): Promise<Print> {
@@ -208,8 +212,10 @@ describe("1. the casual round's screen, with a game of the round still waiting",
     const { e, stageId, playIn } = await theMatch({ andTheMatchBet: false });
     await theSkinsReallyWait(e, stageId);
     const before = await onTheRound(e);
+    expect(await saysItWaits(e), "the round does not say that a game can still change it").toBe(stillToSettle([], true));
     await playIn();
     const after = await onTheRound(e);
+    expect(await saysItWaits(e), "every hole is in, and the round says a game waits").toBe("");
     expect(after, "fixture: the three holes moved the money, by hand").toEqual({ final: true, lines: ["Bea pays Ann $1.00"], stands: { Ann: "+$1.00", Bea: `${MINUS}$1.00` } });
     expect(printedThenChanged(before, after)).toEqual([]);
   }, LONG);
@@ -218,8 +224,10 @@ describe("1. the casual round's screen, with a game of the round still waiting",
     const { e, stageId, playIn } = await theMatch({ andTheMatchBet: true });
     await theSkinsReallyWait(e, stageId);
     const before = await onTheRound(e);
+    expect(await saysItWaits(e), "the round does not say that a game can still change it").toBe(stillToSettle([], true));
     await playIn();
     const after = await onTheRound(e);
+    expect(await saysItWaits(e), "every hole is in, and the round says a game waits").toBe("");
     expect(after, "fixture: the skins moved the money, by hand").toEqual({ final: true, lines: ["Bea pays Ann $11.00"], stands: { Ann: "+$11.00", Bea: `${MINUS}$11.00` } });
     expect(printedThenChanged(before, after)).toEqual([]);
   }, LONG);
