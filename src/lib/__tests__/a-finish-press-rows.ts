@@ -3,8 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { PrismaClient } from "@prisma/client";
 import { recordSettlement } from "@/app/actions/expenses";
 import { savePlayMatchCard, savePlayMatchHoles } from "@/app/actions/play";
-import { setRoundClosed } from "@/app/actions/tournament";
+import { forfeitMatch, setRoundClosed } from "@/app/actions/tournament";
 import { MoneyClient } from "@/components/MoneyClient";
+import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { casualMoney } from "@/lib/services/casual-round";
 import { moneyFor, roundMoneyFor } from "@/lib/services/expenses";
 import { moneyShownTo, roundMoneyShownTo, type MoneyViewer } from "@/lib/services/money-shown";
@@ -92,9 +93,9 @@ export function finishPressRows(prisma: PrismaClient, club: ReturnType<typeof mo
 
   /**
    * A CASUAL MATCH of two with $9 skins, and $10 on the match where asked. `cards`: kept on gross stroke cards, each side's
-   * as given. No `cards`: kept by who won each hole, with no stroke anywhere.
+   * as given. No `cards`: kept by who won each hole, with no stroke anywhere. `skins: false`: the stake on the match is the only money.
    */
-  async function casualMatch(o: { holes: string; cards?: { Ann: string; Bea: string }; matchBet?: boolean; nine?: "back" }): Promise<FinishRound> {
+  async function casualMatch(o: { holes: string; cards?: { Ann: string; Bea: string }; matchBet?: boolean; nine?: "back"; skins?: false }): Promise<FinishRound> {
     const e = await club.event({ shape: "match", scoreEntryBy: "players", scoreEntryWindow: "during" });
     const inIt: Who[] = ["Ann", "Bea"];
     await onlyThese(e, inIt);
@@ -103,9 +104,33 @@ export function finishPressRows(prisma: PrismaClient, club: ReturnType<typeof mo
     const { stageId, matchIds } = await e.singles([["Ann", "Bea", o.holes]], { ...(o.cards ? { scoreInput: "gross-cards" } : {}), ...(o.nine ? { holes: 9, nine: o.nine } : {}) });
     const { cards } = o;
     if (cards) await setCards(e, matchIds[0], cards);
-    await skins(e, stageId, inIt);
+    if (o.skins !== false) await skins(e, stageId, inIt);
     if (o.matchBet) await e.game(stageId, "match");
     return { e, stageId, casual: true, matchId: matchIds[0], inIt, holesAre: async () => undefined, close: closes(stageId) };
+  }
+
+  /** TWO CASUAL MATCHES IN ONE ROUND, Ann v Bea and Cat v Dot, kept by who won each hole: $10 on the first match only, and no skins. */
+  async function twoMatches(holes: readonly [string, string]): Promise<FinishRound> {
+    const e = await club.event({ shape: "match", scoreEntryBy: "players", scoreEntryWindow: "during" });
+    await hostSeat(e);
+    const { stageId, matchIds } = await e.singles([["Ann", "Bea", holes[0]], ["Cat", "Dot", holes[1]]]);
+    await e.game(stageId, "match", { groupKey: "Ann and Bea", agreedWith: [e.id.Ann, e.id.Bea] });
+    return { e, stageId, casual: true, matchId: matchIds[0], inIt: [...WHO], holesAre: async () => undefined, close: closes(stageId) };
+  }
+
+  /**
+   * A CASUAL FOUR-BALL, Ann and Bea against Cat and Dot, kept on gross stroke cards: each player's own ball filed under the
+   * match, $10 a player on the match, and no skins. `sides`: the two sides' ids, Ann and Bea's first.
+   */
+  async function casualPairs(o: { holes: string; cards: Record<Who, string> }): Promise<FinishRound & { sides: string[] }> {
+    const e = await club.event({ shape: "match", scoreEntryBy: "players", scoreEntryWindow: "during" });
+    await hostSeat(e);
+    const stageId = await e.stage({ type: "Round Robin", format: "Four-Ball", matchKeptBy: "cards" });
+    const sides = await e.sides(stageId);
+    const matchId = await e.sideMatch(stageId, sides[0], sides[1], o.holes);
+    for (const w of WHO) await e.ball(stageId, sides[w === "Ann" || w === "Bea" ? 0 : 1], e.id[w], cells(o.cards[w]), { matchId });
+    await e.game(stageId, "match");
+    return { e, stageId, casual: true, matchId, inIt: [...WHO], sides, holesAre: async () => undefined, close: closes(stageId) };
   }
 
   /** A CASUAL ROUND OF STROKE CARDS with $9 skins: whoever has a card is in the round and in the pot. */
@@ -138,6 +163,11 @@ export function finishPressRows(prisma: PrismaClient, club: ReturnType<typeof mo
   async function untick(r: PotRound) {
     asHost(r);
     return setRoundClosed(r.stageId, false);
+  }
+  /** THE CONCESSION, recorded by the host at the desk (Score entry, "Somebody conceded?"): `by` is a player's id, or a side's. */
+  async function concede(r: FinishRound, by: string) {
+    asHost(r);
+    return forfeitMatch(r.matchId, by);
   }
   /** A payment recorded by the one who paid it, on their own phone. */
   async function paid(r: PotRound, from: Who, to: Who, cents: number) {
@@ -174,6 +204,10 @@ export function finishPressRows(prisma: PrismaClient, club: ReturnType<typeof mo
   const storedCards = async (r: FinishRound) =>
     Object.fromEntries((await prisma.matchScorecard.findMany({ where: { matchId: r.matchId }, select: { slot: true, strokes: true } })).map((row) => [row.slot, row.strokes]));
   const storedHoles = async (r: FinishRound) => (await prisma.match.findUniqueOrThrow({ where: { id: r.matchId }, select: { holes: true } })).holes;
+  /** Who the match's row says gave it up: a player's id, a side's, or "". */
+  const concededBy = async (r: FinishRound) => (await prisma.match.findUniqueOrThrow({ where: { id: r.matchId }, select: { forfeitedBy: true } })).forfeitedBy;
+  /** How the round's matches are kept, by the app's own reader: "cards" or "holes". */
+  const keptBy = async (r: PotRound) => matchKeptBy(await prisma.stage.findUniqueOrThrow({ where: { id: r.stageId }, select: { type: true, format: true, scoreInput: true, matchKeptBy: true } }));
 
   /** The round's own money card, read as the screen reads it, for whoever is looking. */
   async function moneyCard(r: PotRound, w: Who = "Ann"): Promise<MoneyCard> {
@@ -217,5 +251,5 @@ export function finishPressRows(prisma: PrismaClient, club: ReturnType<typeof mo
     return bare(wordsOnThePage(renderToStaticMarkup(createElement(MoneyClient, { view, roundWaits } as Parameters<typeof MoneyClient>[0]))));
   }
 
-  return { casualMatch, casualStroke, secondGame, setCards, finish, untick, paid, codeCard, codeHoles, closedAt, record, payments, storedCards, storedHoles, moneyCard, settleUp, stands, moneyOf, bare };
+  return { casualMatch, casualStroke, twoMatches, casualPairs, secondGame, setCards, finish, untick, concede, paid, codeCard, codeHoles, closedAt, record, payments, storedCards, storedHoles, concededBy, keptBy, moneyCard, settleUp, stands, moneyOf, bare };
 }

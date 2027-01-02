@@ -93,6 +93,15 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  *     3 and 2. Ann has 4s on the 17th and 18th and Bea has no score there. The question names holes 17 and 18, never 8 and 9.
  *     Answered yes: Ann 5 + 2 = 7 skins, Bea 2, nine in all. 18.00 / 9 = 2.00. Ann 14.00 - 9.00 = +5.00, Bea 4.00 - 9.00 = -5.00.
  *
+ * R17 to R20 (QA 100.1 and 100.3, 2 Jan 2027; written after the build, with the doors read). A match 1 up after 15, $10.00 on it.
+ *     R17. Singles on stroke cards; Bea, 1 down, concedes at the desk (`forfeitMatch`). One press, no question about the match:
+ *          skins 8 and 7 of 15 at 1.20 are +0.60 and -0.60, and the match is Ann's: Bea pays Ann 0.60 + 10.00 = $10.60.
+ *          Then a 4 and a 3 saved on the 16th: the card is level, the concession stands, skins 8 each of 16 pay nothing: $10.00.
+ *     R18. Two matches not decided, the stake on one: the words for several, once. Nobody wins: 10.00 - 10.00 = 0.
+ *     R19. No skins. Finished, the stake goes back and everyone is square; unticked, it waits again and the press asks again.
+ *     R20. A four-ball on stroke cards. A side's concession is REFUSED at the desk today and nothing is written; the press asks
+ *          the one-match words; answered yes, 10.00 - 10.00 = 0.00 each. The 29 Jan change turns the row: the leaders are paid.
+ *
  * TourneyHQ calculates and records money. It never moves it.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-casual-round-is-finished-by-its-host.audit.test.ts
@@ -476,7 +485,102 @@ describe("R16 (Golf Product Lead, 2 Jan 2027): stopped after 15 with the match n
   }, LONG);
 });
 
-describe("R12 (QA 97.2, point 4): a casual match level after 18, every hole in, then the press", () => {
+/** Ann wins 8 of the first fifteen holes and Bea 7: 1 up with three to play, and nothing on 16 to 18. */
+const ONE_UP_15 = "ABABABABABABABA...";
+/** The same question for several matches (Golf Product Lead, 2 Jan 2027, as corrected), whole. */
+const TWO_NOT_DECIDED =
+  "2 matches are not decided. Finished like this, nobody wins them: a stake on a match goes back, and a Nassau pays only the nines already won. " +
+  "If one side gave it up, record that first. Finish anyway?";
+/** What the desk answers a side of two that concedes outside a cup, today (`forfeitMatch`). */
+const A_SIDE_CANNOT_CONCEDE =
+  "A team can't be recorded as forfeiting yet — team results aren't aggregated, so it wouldn't count for anything. Enter the concession as a match result instead.";
+
+describe("R17 (acceptance 6 as corrected; QA 100.3): singles on stroke cards, $10.00 on the match, and the trailing side's concession recorded at the desk", () => {
+  it("Bea concedes 1 down after 15, then the press: nothing is asked about the match, and Bea pays Ann $10.60", async () => {
+    const r = await rows.casualMatch({ holes: ONE_UP_15, cards: cardsOf(ONE_UP_15), matchBet: true });
+    expect(await rows.concede(r, r.e.id.Bea), "the desk refused a player's concession").toMatchObject({ ok: true });
+    expect(await rows.concededBy(r), "the desk answered ok and the match's row names nobody").toBe(r.e.id.Bea);
+    expect((await rows.record(r)).some((line) => line.includes("match.forfeit")), "the concession is not in the record").toBe(true);
+    await finishedInOnePress(r);
+    // Skins: fifteen, 18.00 / 15 = 1.20. Ann 8 x 1.20 = 9.60 - 9.00 = +0.60, Bea 7 x 1.20 = 8.40 - 9.00 = -0.60. The match was given up: +10.00 to Ann.
+    expect((await rows.stands(r)).standing, "0.60 of skins, and the 10.00 of a match the other side gave up").toEqual({ Ann: 1060, Bea: -1060 });
+    expect((await rows.moneyCard(r)).handovers).toEqual(["Bea pays Ann $10.60"]);
+  }, LONG);
+
+  it("a card saved after the concession does not take it off: the 16th makes the card level, and Bea still pays Ann the $10.00", async () => {
+    const made = cardsOf(ONE_UP_15);
+    const r = await rows.casualMatch({ holes: ONE_UP_15, cards: made, matchBet: true });
+    expect(await rows.concede(r, r.e.id.Bea)).toMatchObject({ ok: true });
+    expect(await rows.codeCard(r, "Ann", withHoles(made.Ann, [16], "4")), "Ann's phone was refused after the concession").toMatchObject({ ok: true });
+    expect(await rows.codeCard(r, "Bea", withHoles(made.Bea, [16], "3")), "Bea's phone was refused after the concession").toMatchObject({ ok: true });
+    expect(JSON.parse(await rows.storedHoles(r))[15], "fixture: the 16th was not worked from the two cards").toBe("B");
+    expect(await rows.concededBy(r), "a card saved after the concession took it off").toBe(r.e.id.Bea);
+    await finishedInOnePress(r);
+    // Level on the card after 16, and given up all the same. Skins: 8 each of sixteen, 18.00 / 16 = 1.125, so 9.00 - 9.00 = 0 each. The match: +10.00 to Ann.
+    expect((await rows.stands(r)).standing, "the card is level, and the match was Bea's to give up").toEqual({ Ann: 1000, Bea: -1000 });
+    expect((await rows.moneyCard(r)).handovers).toEqual(["Bea pays Ann $10.00"]);
+  }, LONG);
+});
+
+describe("R18 (acceptance 4): two matches not decided in one round, a stake on one of them", () => {
+  it("the press asks once, in the words for several, whole; answered yes, the one stake goes back and nobody pays anybody", async () => {
+    // Ann 1 up on Bea after 15 with $10.00 on it; Cat and Dot level after 15 with nothing on it. Neither is won: 10.00 - 10.00 = 0.
+    const r = await rows.twoMatches([ONE_UP_15, "ABABABABABABABH..."]);
+    await askedAndNothingDone(r, await rows.finish(r), TWO_NOT_DECIDED);
+    expect(await rows.finish(r, true)).toMatchObject({ ok: true });
+    expect(await rows.closedAt(r), "answered yes, and the round is not finished").not.toBeNull();
+    expect((await rows.stands(r)).standing, "a match that was not won paid somebody").toEqual({});
+    expect((await rows.moneyCard(r)).handovers).toEqual([]);
+  }, LONG);
+});
+
+describe("R19 (acceptance 8, for a stake): finished with the stake gone back, then unticked", () => {
+  it("the stake waits again: no figure, no handover and not square on the round's card, a game waits in the settle-up, and the press asks again", async () => {
+    // $10.00 on the match and no skins. 1 up after 15 is not a win, so finished the stake goes back: 10.00 - 10.00 = 0, and everyone is square.
+    const r = await rows.casualMatch({ holes: ONE_UP_15, cards: cardsOf(ONE_UP_15), matchBet: true, skins: false });
+    await askedAndNothingDone(r, await rows.finish(r), NOT_DECIDED);
+    expect(await rows.finish(r, true)).toMatchObject({ ok: true });
+    const done = await rows.moneyCard(r);
+    expect([done.final, done.handovers, done.square], "fixture: finished, the stake went back and everyone is square").toEqual([true, [], true]);
+    expect((await rows.settleUp(r)).gamesWait, "fixture: the round is finished and a game still waits").toBe(false);
+
+    expect(await rows.untick(r), "the untick asked or refused").toMatchObject({ ok: true });
+    expect(await rows.closedAt(r), "the untick answered ok and the round is still finished").toBeNull();
+    expect((await rows.stands(r)).standing, "a figure on a match that is out again").toEqual({});
+    // The match is out again, so the round's card is not final: it prints no handover and not "Everyone's square". That a game waits is the settle-up's to say.
+    const card = await rows.moneyCard(r);
+    expect([card.final, card.handovers, card.square], "the card of a round that is open again still reads as finished and square").toEqual([false, [], false]);
+    const settle = await rows.settleUp(r);
+    expect([settle.gamesWait, settle.lines], "the stake is not among the games that wait, or a line is asked").toEqual([true, []]);
+    const again = await rows.finish(r);
+    expect([again.ok, again.needsUnsignedConfirm, rows.bare(again.error ?? "")], "the press no longer asks about the match").toEqual([false, true, NOT_DECIDED]);
+  }, LONG);
+});
+
+describe("R20 (QA 100.1; acceptance 5): a casual four-ball kept on stroke cards, $10.00 a player on the match, 1 up after 15", () => {
+  // TODAY a side of two cannot concede outside a cup (MODERATE; Golf, 2 Jan 2027, correction 2). THE 29 JAN CHANGE TURNS THIS ROW: the
+  // concession is taken, the press asks nothing about the match, and the leading side is paid 10.00 a player, to the cent.
+  it("the trailing side's concession is refused at the desk and nothing is recorded; the press asks the one-match words, naming nobody; answered yes, every stake goes back", async () => {
+    // Ann's 3s win the odd holes and Cat's the even, Bea and Dot 4s: Ann and Bea 8 holes to 7, 1 up with three to play. Not won: 10.00 - 10.00 = 0.00 each.
+    const fours = "444444444444444...";
+    const made = cardsOf(ONE_UP_15);
+    const r = await rows.casualPairs({ holes: ONE_UP_15, cards: { Ann: made.Ann, Bea: fours, Cat: made.Bea, Dot: fours } });
+    expect(await rows.keptBy(r), "fixture: the four-ball is not kept on stroke cards").toBe("cards");
+    const refused = await rows.concede(r, r.sides[1]);
+    expect([refused.ok, refused.error], "the desk took a side's concession: this row turns with the 29 Jan change").toEqual([false, A_SIDE_CANNOT_CONCEDE]);
+    expect(await rows.concededBy(r), "a refused concession was written").toBe("");
+    const asked = await rows.finish(r);
+    await askedAndNothingDone(r, asked, NOT_DECIDED);
+    expect(rows.bare(asked.error ?? ""), "the question names a player or a side").not.toMatch(/Ann|Bea|Cat|Dot|side \d/);
+    expect(await rows.finish(r, true)).toMatchObject({ ok: true });
+    expect(await rows.closedAt(r), "answered yes, and the round is not finished").not.toBeNull();
+    expect((await rows.stands(r)).standing, "a match that was not won paid a side").toEqual({});
+    expect((await rows.settleUp(r)).lines).toEqual([]);
+    expect((await rows.moneyCard(r)).handovers).toEqual([]);
+  }, LONG);
+});
+
+describe("R12(QA 97.2, point 4): a casual match level after 18, every hole in, then the press", () => {
   it("nobody has a figure before or after it, and the row does not say its pot waits", async () => {
     const holes = "ABABABABABABABABAB";
     const r = await rows.casualMatch({ holes, cards: cardsOf(holes), matchBet: true });
