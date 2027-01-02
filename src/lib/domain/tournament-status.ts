@@ -1707,12 +1707,12 @@ export interface RoundCloseFacts {
 
 /** What closing over uneven skins holes costs, said before it (Golf Pro, 2 Jan 2027). No figure: the amount can still change. */
 function skinsSentences(r: Pick<RoundCloseFacts, "skinsShort" | "skinsNobodyScored">): string {
-  if (r.skinsNobodyScored === "round") return "Nobody has a score in this round, so every skins stake goes back.";
+  if (r.skinsNobodyScored === "round") return "No skins game in this round has a score on its holes, so every skins stake goes back.";
   const said = ({ name, holes, scoredBy }: SkinsShort) => {
     const one = holes.length === 1;
     return `${name} has no score on hole${one ? "" : "s"} ${andList(holes.map(String))}, and ${scoredBy.length === 1 ? `${scoredBy[0]} has` : "others have"}. Finished like this, ${name} cannot win a skin on ${one ? "that hole" : "those holes"}. If ${name} played ${one ? "it" : "them"}, enter the scores first.`;
   };
-  return [...r.skinsShort.map(said), ...(r.skinsNobodyScored ? ["Nobody in one of the skins games has a score, so its stakes go back."] : [])].join(" ");
+  return [...r.skinsShort.map(said), ...(r.skinsNobodyScored ? ["A skins game in this round has no score on its holes, so its stakes go back."] : [])].join(" ");
 }
 
 /** "Ann Lee’s", "Ann Lee’s and Bo Park’s", "Ann Lee’s, Bo Park’s and Cy Ode’s". */

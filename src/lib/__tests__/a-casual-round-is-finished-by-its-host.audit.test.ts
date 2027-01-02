@@ -147,7 +147,7 @@ const A_GAME_WAITS = stillToSettle([], true);
 /** The casual round's own refusal of a friend's score on a finished round (UI/UX Lead, 2 Jan 2027). It names nobody. */
 const FINISHED_BY_THE_HOST = "Whoever set this round up has finished it, so nothing was saved. If a score is missing or wrong, tell them.";
 /** The question where no stroke is anywhere (Golf Product Lead and Golf Pro, 2 Jan 2027). */
-const NOBODY_SCORED = "Nobody has a score in this round, so every skins stake goes back. Finish anyway?";
+const NOBODY_SCORED = "No skins game in this round has a score on its holes, so every skins stake goes back. Finish anyway?";
 
 /** R1's match, and each side's card of it: a 3 on a hole won, a 4 on a hole lost or halved, nothing on a hole with no result. */
 const AFTER_15 = "ABABABABABAAAAA...";
@@ -399,13 +399,13 @@ describe("R15: two skins games on one round, asked of together", () => {
     expect((await rows.stands(r)).standing, "two pots of 18.00, each 13 skins to 5 at 1.00: +4.00 and +4.00").toEqual({ Ann: 800, Bea: -800 });
   }, LONG);
 
-  it("(b) no score in the second game while the first has scores: never 'Nobody has a score in this round'; Cat and Dot are named as short, and one game is said to have no score", async () => {
+  it("(b) no score in the second game while the first has scores: never 'No skins game in this round has a score'; Cat and Dot are named as short, and one game is said to have no score", async () => {
     const r = await rows.casualStroke({ Ann: "444...............", Bea: "444...............", Cat: "..................", Dot: ".................." });
     await rows.secondGame(r, ["Cat", "Dot"], "Our two");
     const answer = await rows.finish(r);
     expect([answer.ok, answer.needsUnsignedConfirm], `the press did not ask: ${JSON.stringify(answer)}`).toEqual([false, true]);
     const said = rows.bare(answer.error ?? "");
-    expect(said, "the round has scores, and the question says nobody has one").not.toContain("Nobody has a score in this round");
+    expect(said, "one game has scores, and the question says none has").not.toContain("No skins game in this round");
     for (const short of ["Cat", "Dot"]) expect(said, `${short} has no score where Ann and Bea have, and is not named`).toMatch(new RegExp(`${short}\\b[^.]*no score on holes 1, 2 and 3`));
     expect(said).toContain(NOBODY_IN_ONE_GAME);
     expect(said.indexOf(NOBODY_IN_ONE_GAME), "the game with no score is said before the people who are short").toBeGreaterThan(said.indexOf("no score on holes"));

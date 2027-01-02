@@ -105,7 +105,7 @@ describe("skinsHolesUneven", () => {
  * A ROUND CAN HOLD MORE THAN ONE SKINS GAME, AND THE PRESS ASKS OF ALL OF THEM IN ONE QUESTION (main session, 2 Jan 2027).
  * Each game's answer is one of the above; the card's first hole is 1, or 10 where nine holes are played as the back nine, so
  * that a hole is named as the card on screen numbers it. Somebody short in two games is one person to the host: named once,
- * with every hole once, in the order of the card. "Nobody has a score in this round" is true only when no game has one.
+ * with every hole once, in the order of the card. "No skins game in this round has a score" is true only when no game has one.
  */
 const game = (short: { name: string; holes: number[]; scoredBy: string[] }[], nobodyScored = false) => ({ short, nobodyScored });
 const named = (uneven: { short: { name: string; holes: number[] }[] }) => uneven.short.map((one) => [one.name, one.holes]);

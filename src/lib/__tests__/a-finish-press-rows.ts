@@ -29,7 +29,7 @@ import { WHO, type MoneyEvent, type moneyClub, type Who } from "./money-fixture"
  * Said after the people who are short, where one skins game of the round has no score at all and another has (the build's
  * words of 2 Jan 2027). THESE WORDS WAIT FOR THE GOLF PRODUCT LEAD: they are held here and nowhere else in the rows.
  */
-export const NOBODY_IN_ONE_GAME = "Nobody in one of the skins games has a score, so its stakes go back.";
+export const NOBODY_IN_ONE_GAME = "A skins game in this round has no score on its holes, so its stakes go back.";
 
 export const cells = (card: string): (number | null)[] => [...card].map((hole) => (hole === "." ? null : Number(hole)));
 

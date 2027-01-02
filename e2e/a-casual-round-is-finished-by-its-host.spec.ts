@@ -48,7 +48,7 @@ const ALL_18 = "ABABABABABAAAAABBB";
 const A_GAME_WAITS = "A game with money in it is not final yet. What everybody owes can change until then.";
 const UNDER_THE_TICK = "Nobody is playing any more holes. The money is worked out on the holes that were played.";
 const FINISHED_NOTE = "Finished. Untick it and friends can score again, and the money waits again. Nothing is lost either way.";
-const NOBODY_SCORED = "Nobody has a score in this round, so every skins stake goes back. Finish anyway?";
+const NOBODY_SCORED = "No skins game in this round has a score on its holes, so every skins stake goes back. Finish anyway?";
 const FINISHED_BY_THE_HOST = "Whoever set this round up has finished it, so nothing was saved. If a score is missing or wrong, tell them.";
 const ALPHABET = "ABCDEFGHJKMNPQRTWXYZ2346789";
 const newCode = () => "ZZ" + Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join("");
