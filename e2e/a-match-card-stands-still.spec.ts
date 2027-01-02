@@ -28,7 +28,8 @@ import { prisma, makeClub, dropClub, sessionOf, signInWith, type Club } from "./
  *      is wider than the screen, a match is as tall after its first score as before it, and the room held for what a match may
  *      come to say is no more than that, with its words in the middle. The heights are in the annotations, with a picture.
  *   6. CONFIRM RESULT AT 320: it stands under the card now, where the deciding hole moves nothing. So Review on the Dashboard, and
- *      a match of the list that says "Awaiting approval", open the screen at it (UI/UX, 2 Jan 2027).
+ *      a match of the list that says "Awaiting approval", open the screen at it (UI/UX, 2 Jan 2027). Kept on cards, a round in
+ *      sides lists its results to approve, and Review opens at that list.
  *   7. SUSPEND PLAY AT 821 AND WIDER: it takes no height, lies over no words and nothing lies over it, in today's frame (the
  *      strip folded) and in the new one (the rail in the strip's place). The stepper is drawn open on the event's home only,
  *      which has no list of matches: Score entry has no open state to walk.
@@ -68,7 +69,7 @@ let mark = "";
 let player = "";
 let code = "";
 const users: string[] = [];
-const made = {} as Record<"own" | "code" | "cup" | "league" | "dots" | "words" | "review" | "suspend", Kept>;
+const made = {} as Record<"own" | "code" | "cup" | "league" | "dots" | "words" | "review" | "onCards" | "suspend", Kept>;
 const mail = (i: number) => `${mark}-p${i}@example.invalid`;
 
 /**
@@ -207,6 +208,7 @@ test.beforeAll(async ({}, testInfo) => {
   // Parts 5 to 7, each a cup session of its own: nothing the parts above do to a match is theirs, or the other way round.
   made.review = await kept("review", four, {}, { type: "Team Session" });
   await notPlayedAbove(made.review);
+  made.onCards = await kept("oncards", four, {}, { type: "Team Session", matchKeptBy: "cards" });
   made.suspend = await kept("suspend", four, {}, { type: "Team Session" });
   eight = await eightFourBalls();
 });
@@ -668,6 +670,33 @@ test("a result to approve, opened by the Dashboard's Review or by its line in th
   await page.goto("/dashboard");
   await expect(page.getByRole("main").getByRole("heading", { level: 1 }).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("main").getByText("match result to approve")).toHaveCount(0);
+});
+
+test("a result to approve in a round of pairs kept on cards, opened by the Dashboard's Review at 320: the screen opens at the list of them", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "the point is a 320px phone's");
+  test.setTimeout(120_000);
+  const m = made.onCards;
+  await prisma.match.update({ where: { id: m.match }, data: { holes: card("AAAAAAAAAA"), scoreStatus: "pending", scoredAt: new Date(), enteredBy: "Zz Edda Holt" } });
+  await atTheDesk(page, baseURL!, m.event);
+  const list = page.getByRole("main").getByText("Results awaiting approval (1)", { exact: true });
+  const confirm = page.getByRole("main").getByRole("group", { name: "Sign off Zz Muir & Zz Hale v Zz Holt & Zz Reed" }).getByRole("button", { name: "Confirm result", exact: true });
+  // Where the list stands on a screen opened at its top.
+  await page.goto(`/entry?round=${m.round}`);
+  await live(confirm);
+  const fromTheTop = Math.round((await list.boundingBox())!.y);
+
+  await page.goto("/dashboard");
+  const review = page.getByRole("main").getByRole("region", { name: "Needs you now" }).getByRole("link", { name: /^Review/ });
+  await live(review);
+  await review.click();
+  await expect(page, "Review did not open the match that waits").toHaveURL(new RegExp(`/entry\\?.*m=${m.match}`), { timeout: 30_000 });
+  await live(confirm);
+  const at = async () => Math.round((await list.boundingBox())!.y);
+  await expect.poll(at, { timeout: 10_000, message: `the screen did not open at the list: it stands ${fromTheTop} px down when nothing is scrolled` }).toBeLessThan(fromTheTop - 30);
+  const seen = await inSight(page, confirm, "Confirm result");
+  testInfo.annotations.push({ type: "in sight", description: `the list stood ${fromTheTop} px down the screen, and ${await at()} px as Review opens it` });
+  await testInfo.attach("Score entry of a round on cards, as Review opens it at 320", { body: await page.screenshot(), contentType: "image/png" });
+  expect(seen.clear, `Confirm result is not in sight (a finger there meets ${seen.met.join(", ")})`).toBe(true);
 });
 
 /* ── 7. Suspend play, 821 and wider ────────────────────────────────────────────────────────────────────────────────── */

@@ -249,15 +249,26 @@ describe("what the dashboard says is waiting", () => {
     const round = waiting[0].stageId;
     const first = async () => firstMatchWaiting((await loadEventState(bothSources))!, false);
     expect(await first()).toEqual({ id: waiting[0].id, stageId: round, marked: false });
-    await prisma.match.update({ where: { id: waiting[0].id }, data: { scoreStatus: "confirmed" } });
-    expect((await first())?.id, "the one signed off is named, and not the one that waits").toBe(waiting[1].id);
-    await prisma.match.update({ where: { id: waiting[0].id }, data: { scoreStatus: "pending" } });
-    // The same singles as a cup session kept by tapping: one card, with its sign-off under it.
-    await prisma.stage.update({ where: { id: round }, data: { type: "Team Session", scoreInput: "hole-results" } });
+    const sides: string[] = [];
     try {
+      await prisma.match.update({ where: { id: waiting[0].id }, data: { scoreStatus: "confirmed" } });
+      expect((await first())?.id, "the one signed off is named, and not the one that waits").toBe(waiting[1].id);
+      await prisma.match.update({ where: { id: waiting[0].id }, data: { scoreStatus: "pending" } });
+      // The same singles as a cup session kept by tapping: one card, with its sign-off under it.
+      await prisma.stage.update({ where: { id: round }, data: { type: "Team Session", scoreInput: "hole-results" } });
+      expect(await first()).toEqual({ id: waiting[0].id, stageId: round, marked: true });
+      // Two sides, kept on cards: their results to approve are listed at the top of the page.
+      await prisma.stage.update({ where: { id: round }, data: { type: "Round Robin", format: "Four-Ball", scoreInput: "", matchKeptBy: "cards" } });
+      for (const playerId of [waiting[0].playerAId, waiting[0].playerBId]) {
+        sides.push((await prisma.team.create({ data: { eventId: bothSources, stageId: round, name: `${TAG} side`, members: { create: [{ playerId, position: 0 }] } } })).id);
+      }
+      await prisma.match.update({ where: { id: waiting[0].id }, data: { playerAId: "", playerBId: "", teamAId: sides[0], teamBId: sides[1] } });
       expect(await first()).toEqual({ id: waiting[0].id, stageId: round, marked: true });
     } finally {
-      await prisma.stage.update({ where: { id: round }, data: { type: "Round Robin", scoreInput: "" } });
+      const { playerAId, playerBId } = waiting[0];
+      await prisma.match.update({ where: { id: waiting[0].id }, data: { scoreStatus: "pending", playerAId, playerBId, teamAId: "", teamBId: "" } });
+      await prisma.team.deleteMany({ where: { id: { in: sides } } });
+      await prisma.stage.update({ where: { id: round }, data: { type: "Round Robin", format: "Match Play", scoreInput: "", matchKeptBy: "" } });
     }
   });
 
