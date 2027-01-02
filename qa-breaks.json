@@ -1,0 +1,83 @@
+[
+  {
+    "what": "CH1 the club home's switch is on for everybody, production included",
+    "file": "src/lib/domain/console-merges.ts",
+    "from": "export const CLUB_HOME: ScreenState = \"building\";",
+    "to": "export const CLUB_HOME: ScreenState = \"on\";",
+    "unit": [
+      "src/lib/__tests__/club-home.test.tsx"
+    ]
+  },
+  {
+    "what": "CH2 with no events the create is not drawn, so a new secretary has nothing to press",
+    "file": "src/components/ClubHome.tsx",
+    "from": "      {count === 0 ? create : club}",
+    "to": "      {count === 0 ? null : club}",
+    "unit": [
+      "src/lib/__tests__/club-home.test.tsx"
+    ],
+    "spec": "e2e/club-home-calm.spec.ts",
+    "grep": "no events: the create is open",
+    "project": "phone"
+  },
+  {
+    "what": "CH3 the heading counts one event more than the list holds",
+    "file": "src/components/ClubHome.tsx",
+    "from": "      {count > 0 && <h2>Your events ({count})</h2>}",
+    "to": "      {count > 0 && <h2>Your events ({count + 1})</h2>}",
+    "unit": [
+      "src/lib/__tests__/club-home.test.tsx"
+    ],
+    "spec": "e2e/club-home-calm.spec.ts",
+    "grep": "four events: each row opens its own event",
+    "project": "phone"
+  },
+  {
+    "what": "CH4 a second press stands on the Not you? line, beside Sign out",
+    "file": "src/components/ClubHome.tsx",
+    "from": "      <div className=\"ch-you\">Signed in as {name}. Not you? <SignOut /></div>",
+    "to": "      <div className=\"ch-you\">Signed in as {name}. Not you? <SignOut /> <Link href=\"/account\">Your account</Link></div>",
+    "unit": [
+      "src/lib/__tests__/club-home.test.tsx"
+    ],
+    "spec": "e2e/club-home-calm.spec.ts",
+    "grep": "one event: sent straight in",
+    "project": "phone"
+  },
+  {
+    "what": "CH5 the round code row is offered beside a list of events as well",
+    "file": "src/components/ClubHome.tsx",
+    "from": "      {count === 0 && <Link href=\"/play\" className=\"ch-row\">Enter a round code</Link>}",
+    "to": "      {count >= 0 && <Link href=\"/play\" className=\"ch-row\">Enter a round code</Link>}",
+    "unit": [
+      "src/lib/__tests__/club-home.test.tsx"
+    ]
+  },
+  {
+    "what": "CH6 the club's fold arrives open, so the list starts lower than it will stand",
+    "file": "src/components/OrgSetupChecklist.tsx",
+    "from": "  return <details className=\"ch-fold\"><summary>Setting up your",
+    "to": "  return <details className=\"ch-fold\" open><summary>Setting up your",
+    "unit": [
+      "src/lib/__tests__/club-home.test.tsx"
+    ]
+  },
+  {
+    "what": "CH7 the account menu stands in the page, so opening it pushes everything under it down",
+    "file": "src/components/club-home.css",
+    "from": ".ch-menu { position: absolute; right: 0; top: 100%;",
+    "to": ".ch-menu { position: static; right: 0; top: 100%;",
+    "spec": "e2e/club-home-calm.spec.ts",
+    "grep": "Sign out takes two presses",
+    "project": "phone"
+  },
+  {
+    "what": "CH8 a long event name takes as many lines as it likes at 320",
+    "file": "src/components/club-home.css",
+    "from": "-webkit-line-clamp: 2;",
+    "to": "-webkit-line-clamp: 9;",
+    "spec": "e2e/club-home-calm.spec.ts",
+    "grep": "320: a name of 80 letters",
+    "project": "phone"
+  }
+]
