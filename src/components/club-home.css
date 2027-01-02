@@ -1,0 +1,43 @@
+/*
+ * THE CLUB HOME IN THE NEW LOOK (page 87, `/choose`). Every rule starts at `.ch`, the class only the new look's <main> carries
+ * (`ClubHome`), so with the switch off this sheet reaches nothing. One column of 620 at every width, never a grid; every colour
+ * is a token. The event rows are today's own markup, dressed from here, which is why a rule says `!important` where it stands
+ * over an inline style. No script: the account menu and the two folds are <details>.
+ *
+ * THE MENU HANGS FROM THE BAR and lies over the page, so opening it moves nothing; open, a tap anywhere shuts it (the caret's
+ * own `::before` lies over the screen, under the menu), and nothing beneath is pressed.
+ */
+.ch { min-height: 100vh; padding: 0 max(16px, calc(50% - 310px)) 48px; background: var(--color-bg); color: var(--color-text); }
+.ch summary { list-style: none; cursor: pointer; }
+.ch summary::-webkit-details-marker { display: none; }
+
+.ch-bar { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; margin-bottom: 16px; border-bottom: 1px solid var(--color-divider); }
+.ch-bar:has(details[open]) { z-index: 40; }
+.ch-bar summary { display: grid; place-items: center; width: 48px; height: 48px; font-size: 20px; }
+.ch-bar details[open] > summary::before { content: ""; position: fixed; inset: 0; z-index: 1; }
+.ch-bar details[open] > summary > svg { transform: rotate(180deg); }
+.ch-menu { position: absolute; right: 0; top: 100%; z-index: 2; display: flex; flex-direction: column; min-width: 220px; padding: 8px; background: var(--color-surface); border: 1px solid var(--color-divider); border-radius: var(--radius-md); }
+.ch-menu > a { display: flex; align-items: center; min-height: 48px; padding: 0 12px; font-size: 16px; color: var(--color-text); text-decoration: none; }
+.ch-menu > form { margin-top: 24px; }
+.ch-menu .btn { width: 100%; }
+.ch-menu .btn, .ch-you .btn { min-height: 48px; font-size: 14px !important; }
+
+.ch h1 { margin: 0 0 4px; font-size: 24px; }
+.ch h2 { margin: 16px 0 8px; font-size: 16px; }
+.ch > p { margin: 0; font-size: 14px !important; line-height: 1.5; }
+.ch-you { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 48px; margin-bottom: 8px; font-size: 14px; }
+.ch > section { margin-top: 16px; }
+
+/* An event: the whole row is the press. The name, two lines at most; the role at the right, and "via" under it, at 320 too. */
+.ch > div > form > button.card { flex-wrap: nowrap !important; gap: 12px !important; min-height: 64px; padding: 10px 14px; }
+.ch > div > form > button.card > div:first-child { flex: 1 1 0 !important; min-width: 0; overflow-wrap: anywhere !important; }
+.ch > div > form > button.card > div:first-child > div:first-child { font-size: 16px !important; font-weight: 700 !important; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ch > div > form > button.card > div:first-child > .text-muted { font-size: 14px !important; }
+.ch > div > form > button.card > div:last-child { flex-direction: column-reverse; align-items: flex-end !important; gap: 4px !important; }
+.ch > div > form > button.card > div:last-child > svg { display: none; }
+
+/* The quiet rows, and the two rows that open beneath themselves: the club's list and the create. */
+.ch-row, .ch-fold > summary, .ch-new > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; margin-top: 8px; padding: 0 14px; font-size: 16px; color: var(--color-text); text-decoration: none; background: var(--color-surface); border: 1px solid var(--color-divider); border-radius: var(--radius-md); }
+.ch-fold > summary > span { flex: none; font-size: 14px; color: var(--color-text-muted); }
+.ch-fold > section { margin-top: 8px; }
+.ch-fold .card-title { display: none; }

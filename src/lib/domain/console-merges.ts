@@ -160,6 +160,17 @@ export function roomOf(href: string): ScreenKey | null {
   return SCREEN_KEYS.find((k) => ROOMS[k].paths.includes(path)) ?? null;
 }
 
+/**
+ * THE CLUB HOME (page 87, `/choose`) is outside the console, so it is no room and has a switch of its own. Off, the screen is today's
+ * markup; building, it is drawn at the rooms' own preview address and never in production. Server only, as `mergesShown` is.
+ */
+export const CLUB_HOME: ScreenState = "building";
+
+export function clubHomeShown(search: string, deployment: string | undefined = process.env.VERCEL_ENV, state: ScreenState = CLUB_HOME): boolean {
+  const q = new URLSearchParams(search);
+  return state === "on" || (q.get(STEPPER_PREVIEW) === "1" && q.get(BUILD_PREVIEW) === "1" && deployment !== "production");
+}
+
 /* ------------------------------------------------------------------ the old doors */
 
 /**

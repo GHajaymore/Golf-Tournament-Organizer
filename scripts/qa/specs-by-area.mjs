@@ -521,6 +521,8 @@ export const FULL_ONLY = [
   "e2e/taking-the-directory-card-changes-only-the-card-judged.spec.ts",
   // RD-06 (14 Dec): the create in the new look: four answered lines with their sources, one Change, one button, the plan limit said first.
   "e2e/create-an-event-in-the-new-look.spec.ts",
+  // Page 87 (1 Jan 2027): the club home (/choose) in the new look: each row opens its own event, the create under its own row, one way out said twice, 320.
+  "e2e/club-home-calm.spec.ts",
   // Rulings 6, 13 and 14 (14 Dec): a club at one tournament at a time makes a knockout and is refused a second medal, a knockout with no bracket is refused at Publish, and a season on its When line.
   "e2e/plan-limit-long-events.spec.ts",
   "e2e/dashboard-day.spec.ts",
