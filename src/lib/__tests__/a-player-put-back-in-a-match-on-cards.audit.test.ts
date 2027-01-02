@@ -24,6 +24,16 @@ import { ball, cupOnCards, deskDoors, EVERYBODY, holesAre, type Ball, type Who }
  *
  * Both ways out and both ways back: Withdraw and Put back on Entries, Disqualify and Reinstate at the desk.
  *
+ * ROW 4b, THE NEXT ROUND HAS BEGUN (golf's Q2 c: "Had Cal and Dee already teed off in the next round, the 1 up to Cal and Dee
+ * would stay"). The round is NOT closed. The cup's next session is the singles, Ann v Cal: Cal 3 v Ann 4 on the 1st, so the
+ * winner's next match has a hole in. The four-ball's result has been built on: Bea put back moves no stored hole of it.
+ *
+ * ROW 5, OVER BEFORE SHE LEFT (golf's Q1 example, and Q2: "a match that was over on the cards before he left gives the same
+ * answer when worked with him back").
+ *   Ann 3 on the first three, 4 on the 4th to the 16th.  Bea 5, Cal 4 and Dee 5 on the first sixteen.  Nobody played 17 or 18.
+ *   holes 1 to 3 the Aces' (3 v 4), 4 to 16 halved (4 v 4): 3 up with 2 to play. ACES WIN 3 AND 2.
+ *   Bea leaves: the same (Rule 3.2a(3)). Bea put back: the same, to the figure.
+ *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-player-put-back-in-a-match-on-cards.audit.test.ts
  */
 const TAG = "zz-cup-put-back-on-cards";
@@ -33,7 +43,7 @@ vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => null, createPlay
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { addCupMatch, publishCupLineup } = await import("@/app/actions/cup");
-const { reinstateWithdrawn, removeSignup, saveTeamScorecard, setRoundClosed } = await import("@/app/actions/tournament");
+const { reinstateWithdrawn, removeSignup, saveMatchScorecard, saveTeamScorecard, setRoundClosed } = await import("@/app/actions/tournament");
 const { disqualifyPlayer, reinstatePlayer } = await import("@/app/actions/disqualify");
 const { cupBoard } = await import("@/lib/services/cup");
 
@@ -55,6 +65,13 @@ const TWELFTH_WON = holesAre("H", { 12: "A" });
 const BLUES_ONE_UP = { aces: 0, blues: 1, result: "1 UP", status: "final", concededBy: null };
 const ACES_ONE_UP = { aces: 1, blues: 0, result: "1 UP", status: "final", concededBy: null };
 const NOBODYS = { aces: 0, blues: 0, status: "in-play", concededBy: null };
+
+const NOT_PLAYED = { 17: null, 18: null };
+const OVER: Record<Who, Ball> = { Ann: ball(4, { 1: 3, 2: 3, 3: 3, ...NOT_PLAYED }), Bea: ball(5, NOT_PLAYED), Cal: ball(4, NOT_PLAYED), Dee: ball(5, NOT_PLAYED) };
+const THREE_AND_TWO = holesAre("H", { 1: "A", 2: "A", 3: "A", ...NOT_PLAYED });
+const ACES_THREE_AND_TWO = { aces: 1, blues: 0, result: "3&2", status: "final", concededBy: null };
+/** The 1st hole of a singles card, and nothing after. */
+const firstOnly = (figure: number): (number | null)[] => ball(figure).strokes.map((n, i) => (i === 0 ? n : null));
 
 const statusOf = async (playerId: string) => (await prisma.player.findUniqueOrThrow({ where: { id: playerId }, select: { status: true } })).status;
 
@@ -116,5 +133,64 @@ describe("row 4: put back after the round was closed", () => {
     expect(after.point).toEqual(BLUES_ONE_UP);
     expect(after.cup).toEqual({ aces: 0, blues: 1 });
     expect(await club.cardsStored(c)).toEqual(cards);
+  }, 120_000);
+});
+
+describe("row 4b: put back after the next round has begun", () => {
+  it.each(doors)("Bea is $gone before the last card, the Blues win 1 up, Cal wins the 1st of his singles, then she is $back: no stored hole moves", async ({ leave, putBack }) => {
+    const c = await club.makeCup();
+    for (const who of BEFORE_DEE) await club.cardIn(c, who, CARDS[who]);
+    await leave(c.p.Bea);
+    await club.cardIn(c, "Dee", CARDS.Dee);
+    const built = await club.asItStands(c);
+    expect(built.m.id, "STAGING: the four-ball is the first match of the first session").toBe(c.match.id);
+    expect(built.holes, "STAGING: the last card worked the match with Bea gone").toEqual(TWELFTH_LOST);
+    expect(built.point, "STAGING: the Blues won it 1 up").toEqual(BLUES_ONE_UP);
+
+    const singles = await prisma.stage.create({
+      data: { eventId: c.eventId, position: 1, type: "Team Session", format: "Match Play", description: "singles", holes: 18, scoringBasis: "gross", scoreInput: "gross-cards" },
+    });
+    expect(await addCupMatch(singles.id, [c.p.Ann], [c.p.Cal]), "STAGING: Team cup adds the singles").toMatchObject({ ok: true });
+    expect(await publishCupLineup(singles.id), "STAGING: Team cup announces it").toMatchObject({ ok: true });
+    const next = await prisma.match.findFirstOrThrow({ where: { eventId: c.eventId, stageId: singles.id }, select: { id: true, playerAId: true } });
+    const cals: "A" | "B" = next.playerAId === c.p.Cal ? "A" : "B";
+    expect(await saveMatchScorecard(next.id, cals, firstOnly(3)), "STAGING: Cal's 3 on the 1st").toMatchObject({ ok: true });
+    expect(await saveMatchScorecard(next.id, cals === "A" ? "B" : "A", firstOnly(4)), "STAGING: Ann's 4 on the 1st").toMatchObject({ ok: true });
+    const nextHoles = (await prisma.match.findUniqueOrThrow({ where: { id: next.id }, select: { holes: true } })).holes;
+    expect((JSON.parse(nextHoles) as (string | null)[])[0], "STAGING: the winner's next match has a hole in").toBe(cals);
+    const cards = await club.cardsStored(c);
+
+    expect(await putBack(c.p.Bea), "STAGING: the way back").toMatchObject({ ok: true });
+    expect(await statusOf(c.p.Bea), "STAGING: she is in the field again").toBe("confirmed");
+
+    const after = await club.asItStands(c);
+    expect(after.holes, "the next round has begun: the result stays as recorded (Rule 3.2a(5))").toEqual(TWELFTH_LOST);
+    expect(after.point).toEqual(BLUES_ONE_UP);
+    expect(after.cup, "the singles is one hole old and gives nobody a point").toEqual({ aces: 0, blues: 1 });
+    expect(await club.cardsStored(c)).toEqual(cards);
+    expect((await prisma.match.findUniqueOrThrow({ where: { id: next.id }, select: { holes: true } })).holes, "the singles is as it was").toBe(nextHoles);
+  }, 120_000);
+});
+
+describe("row 5: a match over before she left", () => {
+  it.each(doors)("CONTROL: won 3 and 2, then Bea is $gone, then $back: 3 and 2 to the figure, and no card moves", async ({ leave, putBack }) => {
+    const c = await club.makeCup();
+    for (const who of EVERYBODY) await club.cardIn(c, who, OVER[who]);
+    const before = await club.asItStands(c);
+    expect(before.holes, "STAGING: three holes up after sixteen").toEqual(THREE_AND_TWO);
+    expect(before.point, "STAGING: won 3 and 2").toEqual(ACES_THREE_AND_TWO);
+    const cards = await club.cardsStored(c);
+
+    await leave(c.p.Bea);
+    expect((await club.asItStands(c)).holes, "STAGING: her leaving changed nothing (row 2 of the leaving file)").toEqual(THREE_AND_TWO);
+
+    expect(await putBack(c.p.Bea), "STAGING: the way back").toMatchObject({ ok: true });
+    expect(await statusOf(c.p.Bea), "STAGING: she is in the field again").toBe("confirmed");
+
+    const back = await club.asItStands(c);
+    expect(back.holes, "worked with her back, the match is the one it was").toEqual(before.holes);
+    expect(back.point).toEqual(ACES_THREE_AND_TWO);
+    expect(back.cup).toEqual({ aces: 1, blues: 0 });
+    expect(await club.cardsStored(c), "a card was changed by the way back").toEqual(cards);
   }, 120_000);
 });
