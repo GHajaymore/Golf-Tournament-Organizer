@@ -692,8 +692,12 @@ test("a result to approve in a round of pairs kept on cards, opened by the Dashb
   await review.click();
   await expect(page, "Review did not open the match that waits").toHaveURL(new RegExp(`/entry\\?.*m=${m.match}`), { timeout: 30_000 });
   await live(confirm);
+  // The address ends at a mark, and the mark is the list's own. Asked by name: on this screen an address whose mark is missing
+  // happens to roll the page to much the same place, so where the list stands cannot tell the two apart.
+  await expect(page, "Review's address names no mark").toHaveURL(/#sign-off$/);
+  await expect(page.locator("#sign-off"), "the mark Review opens at is not on the list of results").toContainText("Results awaiting approval (1)");
   const at = async () => Math.round((await list.boundingBox())!.y);
-  // At its own mark, 96 px down (the bars' height), and not merely nearer: an address that names no mark rolls the page a little too.
+  // And it stands 96 px down (the bars' height), clear of the bars above it.
   expect(fromTheTop, "CONTROL: the list stands at the top of the screen already, so this proves nothing").toBeGreaterThan(200);
   await expect.poll(at, { timeout: 10_000, message: `the screen did not open at the list: it stands ${fromTheTop} px down when nothing is scrolled` }).toBeLessThanOrEqual(120);
   const seen = await inSight(page, confirm, "Confirm result");
