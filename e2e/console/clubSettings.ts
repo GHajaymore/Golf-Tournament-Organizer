@@ -64,6 +64,16 @@ export async function clubSettingsFace(page: Page): Promise<Face> {
 }
 
 /**
+ * THE CLUB'S OWN STAFF LIST, IN WHICHEVER CLUB SETTINGS IS DRAWN: under the Staff & access tab on today's screen; in the room, inside
+ * "Club staff" under the Staff & access line, opened if a phone folded it. Rows and presses are found INSIDE what is returned: the
+ * room lists this tournament's helpers beside it, and the same person can stand in both.
+ */
+export async function openClubStaff(page: Page): Promise<Locator> {
+  const panel = await openSettingsTab(page, "Staff & access");
+  return (await clubSettingsFace(page)) === "new" ? openAccessSection(page, "club") : panel;
+}
+
+/**
  * Staff & access says somebody waits, before it is opened: its tab counts them to a screen reader ("(2 waiting)"), its line in the
  * room is marked Needs you and says `inTheRoom` ("2 asked to join"; for a same-name notice alone, the staff count it always says).
  */

@@ -1,6 +1,6 @@
 import { test, expect } from "./coverage";
 import { dropClub, makeClub, makeEvent, memberSession, prisma, sessionOf, signIn, signInWith, CARD_PARS } from "./rounds-fixture";
-import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS, openClubStaff } from "./console/clubSettings";
 import { watchPageErrors } from "./page-errors";
 import { STANDINGS_HELD } from "../src/lib/tournament-settings";
 import { BOARD_POTS_WAIT } from "../src/lib/domain/money-layout";
@@ -106,8 +106,8 @@ test("a player and a member of the club are shown what is theirs, and the rest w
   }
 });
 
-/** LEAVING A CLUB ENDS EVERY EVENT SEAT, and the screen says so before the press and after it. */
-test("removing somebody from the club says which events end for them, and who organizes those now", async ({ browser, baseURL }, testInfo) => {
+/** LEAVING A CLUB ENDS EVERY EVENT SEAT, and the screen says so before the press and after it. On today's Club settings, then in the room that takes its place. */
+for (const look of CLUB_SETTINGS_LOOKS) test(`${look.where}removing somebody from the club says which events end for them, and who organizes those now`, async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
   const mark = `zz-staff-seats-${testInfo.project.name}`;
   const errors: string[] = [];
@@ -123,9 +123,9 @@ test("removing somebody from the club says which events end for them, and who or
     await signIn(desk, baseURL!, club, event.id);
     const page = await desk.newPage();
     watchPageErrors(page, errors, "secretary");
-    await page.goto("/organization");
-    await openSettingsTab(page, "Staff & access");
-    const row = page.locator("tbody tr", { hasText: email }).first();
+    await page.goto(look.at("/organization"));
+    const staff = await openClubStaff(page);
+    const row = staff.locator("tbody tr", { hasText: email }).first();
     await row.getByTitle("Remove from organization").click();
     await expect(row).toContainText(`Remove Sam Oake from ${mark} Golf Society?`);
     await expect(row).toContainText(

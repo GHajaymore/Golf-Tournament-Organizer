@@ -5,7 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { overflowing, pageSidewaysPx } from "./overflow";
 import { openSettingsTab } from "./settings-tabs";
-import { THE_CLUB_SETTINGS_ROOM, TODAYS_CLUB_SETTINGS, clubSettingsFace, openAccessSection, openClubSettings, settingsLine, settingsLines, type ClubSettingsLook } from "./console/clubSettings";
+import { THE_CLUB_SETTINGS_ROOM, TODAYS_CLUB_SETTINGS, clubSettingsFace, openAccessSection, openClubSettings, openClubStaff, settingsLine, settingsLines, type ClubSettingsLook } from "./console/clubSettings";
 import { planFor } from "../src/lib/plans";
 
 /**
@@ -43,11 +43,6 @@ const middleOf = async (on: Locator) => {
   const box = await on.boundingBox();
   expect(box, "the control is not drawn").not.toBeNull();
   return { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
-};
-/** The club's own list, inside Staff & access, opened. */
-const clubStaff = async (page: Page) => {
-  await openSettingsTab(page, "Staff & access");
-  return openAccessSection(page, "club");
 };
 /** The next answer from the club is held for a second and a half, as on a slow signal. */
 const holdTheNextAnswer = async (page: Page) => {
@@ -98,6 +93,8 @@ const logoStays = (look: ClubSettingsLook) => async ({ page, club }: At) => {
   const upload = identity.getByRole("button", { name: "Upload an image" });
   const taken = identity.getByText("Uploaded image");
   await live(upload, "the logo's upload");
+  // The press that a picture takes the place of is drawn: only then is "no picture yet" asked of the page.
+  await expect(upload, "Name & branding has not drawn Upload an image").toBeVisible();
   await expect(taken, "CONTROL: a new club already has an uploaded logo").toHaveCount(0);
   expect(await stored(), "CONTROL: a new club already has a logo").toBe("");
 
@@ -237,7 +234,7 @@ test.describe("@redesign the Club settings room", () => {
     const onTheRoster = async () => (await rf.prisma.organizationMember.findMany({ where: { organizationId: club.orgId }, include: { user: true } })).map((m) => m.user.email).sort();
 
     await openClubSettings(page);
-    const staff = await clubStaff(page);
+    const staff = await openClubStaff(page);
     const row = (email: string) => staff.locator("table.people-staff tbody tr", { hasText: email });
     await expect(staff.locator("table.people-staff tbody tr")).toHaveCount(3);
     const bin = row(cal.email).getByTitle("Remove from organization");
@@ -261,7 +258,7 @@ test.describe("@redesign the Club settings room", () => {
     await expect(staff.locator("table.people-staff tbody tr")).toHaveCount(3);
 
     await page.reload();
-    const again = await clubStaff(page);
+    const again = await openClubStaff(page);
     await expect(again.locator("table.people-staff tbody tr")).toHaveCount(2);
     await expect(again.locator("table.people-staff tbody tr", { hasText: cal.email }), "somebody removed is listed after a reload").toHaveCount(0);
   });
@@ -343,7 +340,7 @@ test.describe("@redesign the Club settings room", () => {
     const name = identity.getByLabel("Organization name");
     await expect(name, "an Admin cannot change the club's name").toBeEnabled();
     await expect(identity.getByRole("heading", { name: /^Delete this / }), "an Admin is offered the end of the club").toHaveCount(0);
-    const staff = await clubStaff(page);
+    const staff = await openClubStaff(page);
     const boss = staff.locator("table.people-staff tbody tr", { hasText: secretary });
     await expect(boss.getByTitle("Remove from organization"), "an Admin is offered the Commissioner's removal").toBeDisabled();
     // What an Admin may do, done and kept.
@@ -362,7 +359,7 @@ test.describe("@redesign the Club settings room", () => {
     await expect(page.locator(".page-kicker").first(), "the name an Admin saved is not on the band").toContainText(`${mark} Golf Society Heath`, { ignoreCase: true });
     const reads = await openSettingsTab(page, "Name & branding");
     await expect(reads.getByLabel("Organization name"), "somebody who is not club staff may type a new name").toBeDisabled();
-    const list = await clubStaff(page);
+    const list = await openClubStaff(page);
     await expect(list.getByText("The club's staff list is for its Commissioner and Admins."), "the reason is not said where the list would be").toBeVisible();
     await expect(list.getByRole("button", { name: "Add staff" }), "somebody who is not club staff is offered Add staff").toHaveCount(0);
     for (const secret of [secretary, admin.email]) expect(await page.content(), `her page carries ${secret}`).not.toContain(secret);
@@ -503,6 +500,7 @@ test.describe("@redesign the Club settings room", () => {
     // ── House defaults: scores are not dictated at this club ──
     const defaults = await openSettingsTab(page, "House defaults");
     const voice = defaults.getByLabel("Let scores be dictated out loud instead of typed");
+    await live(voice, "the house default for voice entry");
     await expect(voice, "CONTROL: a new club does not start with voice entry on").toBeChecked();
     await voice.uncheck();
     await defaults.getByRole("button", { name: /^Save settings/ }).first().click();

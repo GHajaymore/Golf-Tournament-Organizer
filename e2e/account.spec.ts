@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { test, expect, type Browser, type TestInfo } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS, openClubStaff } from "./console/clubSettings";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 
@@ -145,14 +145,16 @@ test("a member leaves a club that added them, and keeps the tournament they ente
     await hisPage.goto(bust("/account"));
     await expect(hisPage.getByText("You are its only Commissioner, so you can’t leave it.")).toBeVisible();
     await expect(hisPage.getByRole("button", { name: "Leave this club" })).toHaveCount(0);
-    // What the club's own list of people says about her BEFORE: a Member of the club.
-    const herRow = hisPage.locator("tr").filter({ hasText: club.player.email });
-    await hisPage.goto(bust("/organization"));
-    await hisPage.waitForLoadState("networkidle").catch(() => {});
-    await openSettingsTab(hisPage, "Staff & access");
-    // Twice: on the club's own list of its people, and in the table of who can open what.
-    await expect(herRow).toHaveCount(2);
-    await expect(herRow.last().locator("td").nth(1)).toHaveText("Member");
+    // What the club's own list of people says about her BEFORE: a Member of the club. Read on today's Club settings, then in the
+    // room that takes its place: she leaves once, so both are read either side of the one leaving.
+    for (const look of CLUB_SETTINGS_LOOKS) {
+      await hisPage.goto(look.at(bust("/organization")));
+      await hisPage.waitForLoadState("networkidle").catch(() => {});
+      const herRow = (await openClubStaff(hisPage)).locator("tr").filter({ hasText: club.player.email });
+      // Twice: on the club's own list of its people, and in the table of who can open what.
+      await expect(herRow, `${look.where}she is not on the club's list and in its table`).toHaveCount(2);
+      await expect(herRow.last().locator("td").nth(1)).toHaveText("Member");
+    }
 
     // Two presses: the first asks.
     await clubs.getByRole("button", { name: "Leave this club" }).click();
@@ -172,12 +174,14 @@ test("a member leaves a club that added them, and keeps the tournament they ente
 
     // And the club's list AFTER: she is still a person it can see — she is in its tournaments — with
     // no club role. Not gone from the page: an entry is not a membership, and the screen says so.
-    await hisPage.goto(bust("/organization"));
-    await hisPage.waitForLoadState("networkidle").catch(() => {});
-    await expect(hisPage.getByRole("heading", { level: 1 })).toBeVisible();
-    await openSettingsTab(hisPage, "Staff & access");
-    await expect(herRow, "she is still on the club's own list of its people").toHaveCount(1);
-    await expect(herRow.locator("td").nth(1), "the club still has her down as a Member").toHaveText("—");
+    for (const look of CLUB_SETTINGS_LOOKS) {
+      await hisPage.goto(look.at(bust("/organization")));
+      await hisPage.waitForLoadState("networkidle").catch(() => {});
+      await expect(hisPage.getByRole("heading", { level: 1 })).toBeVisible();
+      const herRow = (await openClubStaff(hisPage)).locator("tr").filter({ hasText: club.player.email });
+      await expect(herRow, `${look.where}she is still on the club's own list of its people`).toHaveCount(1);
+      await expect(herRow.locator("td").nth(1), "the club still has her down as a Member").toHaveText("—");
+    }
   } finally {
     await hers.close();
     await secretary.close();

@@ -3,6 +3,7 @@ import { test, expect } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS } from "./console/clubSettings";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 
 /**
@@ -28,7 +29,8 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
 const prisma = new PrismaClient();
 const sign = (v: string) => `${v}.${createHmac("sha256", process.env.AUTH_SECRET ?? "dev-secret").update(v).digest("base64url")}`;
 
-test("a club's Commissioner applies a discount code on the plan panel and is told what it does, or why not, at the box", async ({ browser, baseURL }, testInfo) => {
+// On today's Club settings, then in the room that takes its place: the plan panel is under Plan in both, a club of its own each time.
+for (const look of CLUB_SETTINGS_LOOKS) test(`${look.where}a club's Commissioner applies a discount code on the plan panel and is told what it does, or why not, at the box`, async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(120_000);
   const size = testInfo.project.name.replace(/[^a-z]/gi, "").toUpperCase();
   const GOOD = `ZZDISC25${size}`;
@@ -61,7 +63,7 @@ test("a club's Commissioner applies a discount code on the plan panel and is tol
 
     const page = await ctx.newPage();
     watchPageErrors(page, errors);
-    await page.goto(`/organization?bust=${Date.now()}`);
+    await page.goto(look.at(`/organization?bust=${Date.now()}`));
     await openSettingsTab(page, "Plan");
     const box = page.getByLabel(/^Discount code/);
     await expect(box, "the plan panel has no discount box for the club's Commissioner").toBeVisible({ timeout: 20_000 });

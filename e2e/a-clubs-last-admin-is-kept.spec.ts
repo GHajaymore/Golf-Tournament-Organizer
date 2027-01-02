@@ -1,6 +1,6 @@
 import { test, expect, closeAll } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS, openClubStaff } from "./console/clubSettings";
 import { live } from "./live";
 import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 
@@ -22,7 +22,8 @@ import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture"
  * account, two Admins at once) are held against real rows in `a-club-keeps-somebody-to-run-it.audit.test.ts`.
  */
 
-test("the only Admin of a club with no Commissioner picks Member on their own row, and is still an Admin", async ({ browser, baseURL }, testInfo) => {
+// Today's Club settings, then the room that takes its place: the same row, the same refusal, the same seat kept.
+for (const look of CLUB_SETTINGS_LOOKS) test(`${look.where}the only Admin of a club with no Commissioner picks Member on their own row, and is still an Admin`, async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(150_000);
   const errors: string[] = [];
   const mark = `zz-removal-admin-lastadmin-${testInfo.project.name}`;
@@ -43,9 +44,9 @@ test("the only Admin of a club with no Commissioner picks Member on their own ro
     await signIn(desk, baseURL!, club, event.id);
     const page = await desk.newPage();
     watchPageErrors(page, errors, "secretary");
-    await page.goto(`/organization?bust=${Date.now()}`);
-    await openSettingsTab(page, "Staff & access");
-    const row = page.locator("tbody tr", { hasText: `${mark}-secretary@example.invalid` }).first();
+    await page.goto(look.at(`/organization?bust=${Date.now()}`));
+    const staff = await openClubStaff(page);
+    const row = staff.locator("tbody tr", { hasText: `${mark}-secretary@example.invalid` }).first();
     // The role is a drop-down named for the person (the five screen repairs, 23 Dec 2026).
     const role = row.getByLabel(/^Role for /);
     await expect(role, "the secretary's own row has no role to choose").toBeVisible({ timeout: 30_000 });
@@ -69,9 +70,8 @@ test("the only Admin of a club with no Commissioner picks Member on their own ro
     await expect(refusal.first(), "the refusal is printed where the person who pressed cannot see it").toBeInViewport();
     expect(await seat(), "the only Admin of a club with no Commissioner moved themselves down: nobody can run the club now").toBe("admin");
 
-    await page.goto(`/organization?bust=${Date.now()}`);
-    await openSettingsTab(page, "Staff & access");
-    const add = page.locator(".card", { has: page.locator(".card-title", { hasText: /^Add staff$/ }) }).last();
+    await page.goto(look.at(`/organization?bust=${Date.now()}`));
+    const add = (await openClubStaff(page)).locator(".card", { has: page.locator(".card-title", { hasText: /^Add staff$/ }) }).last();
     await expect(add.getByLabel("Name"), "after a reload the secretary can no longer add staff").toBeEnabled({ timeout: 30_000 });
   } finally {
     await closeAll(desk);

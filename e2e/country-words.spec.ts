@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSession, NAMES } from "./rounds-fixture";
 import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS } from "./console/clubSettings";
 
 /**
  * A US CLUB READS US GOLF AND A BRITISH CLUB READS BRITISH GOLF — on the
@@ -107,11 +108,16 @@ for (const register of ["us", "uk"] as const) {
       await signIn(context, baseURL!, club, event.id);
 
       await test.step("Club settings: the heading, the golf words and the plan", async () => {
-        await go(page, "/organization");
-        await expect(page.locator("main h1").first()).toHaveText(want.settings);
-        await expect(page.locator("main")).toContainText(want.preview);
-        await openSettingsTab(page, "Plan");
-        await expect(page.locator("main")).toContainText(want.tagline);
+        // Today's Club settings, then the room that takes its place: the golf words are under Name & branding in both (the tab
+        // already open in one, a shut line in the other), and the plan under Plan.
+        for (const look of CLUB_SETTINGS_LOOKS) {
+          await go(page, look.at("/organization"));
+          await expect(page.locator("main h1").first()).toHaveText(want.settings);
+          await openSettingsTab(page, "Name & branding");
+          await expect(page.locator("main"), `${look.where}the golf words`).toContainText(want.preview);
+          await openSettingsTab(page, "Plan");
+          await expect(page.locator("main")).toContainText(want.tagline);
+        }
       });
 
       await test.step("the guide and the step-by-step guide", async () => {
