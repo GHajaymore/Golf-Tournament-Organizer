@@ -15,7 +15,8 @@ import { THE_POT } from "./pot-in-hand";
  * A line waits only where all three are true, and only up to the third:
  *   1. a game with money in it is not final;
  *   2. the payer and the payee of the line both have a stake in such a game, the same one;
- *   3. the line runs back along payments the payee has recorded to the payer: up to their total, less any the other way.
+ *   3. the line runs back along payments the payee has recorded to the payer and the payer still holds. Read in the order
+ *      recorded: a payment the other way does not come off them, but after it no more is held than was still owed on the line.
  * Anything over that on the same line is asked today, with its press. A line to or from the pot never waits, and nor does
  * a line to a third person: `settle` chooses the pairs, so a debt it routes elsewhere is asked as it always was. That is
  * safe, not perfect (the ruling's own doubt).
@@ -28,11 +29,32 @@ export interface Payment {
   cents: number;
 }
 
+/** One already recorded, as its row holds it. `owedCents`: the whole line it was recorded against, null where that is not known. */
+export interface Recorded extends Payment {
+  id: string;
+  settledAt: Date;
+  owedCents: number | null;
+}
+
 export interface WaitingFacts {
   /** Each game with money in it that is not final: who has a stake in it. None: nothing waits. */
   gamesWaiting: readonly (readonly string[])[];
-  /** Every payment recorded in the tournament. */
-  paid: readonly Payment[];
+  /** Every payment recorded in the tournament, in any order: the rule puts them in order itself. */
+  paid: readonly Recorded[];
+}
+
+/** What of the payee's payments to the payer the payer still holds: read in the order recorded, never from the totals. */
+function stillHeld(payer: string, payee: string, paid: readonly Recorded[]): number {
+  const between = paid
+    .filter((p) => (p.fromPlayerId === payee && p.toPlayerId === payer) || (p.fromPlayerId === payer && p.toPlayerId === payee))
+    .sort((a, b) => a.settledAt.getTime() - b.settledAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  let held = 0;
+  for (const p of between) {
+    if (p.fromPlayerId === payee) held += p.cents;
+    else if (p.owedCents === null) held -= p.cents; // what it paid is not known: it comes off whole, and may leave a debt
+    else held = Math.min(held, Math.max(0, p.owedCents - p.cents));
+  }
+  return held;
 }
 
 /** How many cents of this line wait for a game: 0 to the whole line. */
@@ -40,10 +62,7 @@ export function waitingPart(line: Payment, facts: WaitingFacts): number {
   const { fromPlayerId: payer, toPlayerId: payee } = line;
   if (payer === THE_POT || payee === THE_POT) return 0;
   if (!facts.gamesWaiting.some((stakes) => stakes.includes(payer) && stakes.includes(payee))) return 0;
-  const recorded = (from: string, to: string) =>
-    facts.paid.filter((p) => p.fromPlayerId === from && p.toPlayerId === to).reduce((sum, p) => sum + p.cents, 0);
-  const runsBack = recorded(payee, payer) - recorded(payer, payee);
-  return Math.max(0, Math.min(line.cents, runsBack));
+  return Math.max(0, Math.min(line.cents, stillHeld(payer, payee, facts.paid)));
 }
 
 /** A person's figure as it is asked now: what stands, less the part that waits, never past nought. */

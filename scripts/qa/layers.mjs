@@ -922,6 +922,7 @@ export const ARITHMETIC = [
   "src/lib/domain/money.ts",
   "src/lib/domain/money-layout.ts",
   "src/lib/domain/money-mode.ts",
+  "src/lib/domain/settle-waits.ts", // how much of a settle-up line is not asked yet
   "src/lib/domain/skins.ts",
   "src/lib/domain/skins-pot.ts",
   "src/lib/domain/nassau.ts",
