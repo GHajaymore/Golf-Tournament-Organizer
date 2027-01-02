@@ -454,9 +454,11 @@ export async function setSkinsEntrants(
     const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } });
     // The group is the people who agreed a game under the name, where one was agreed; else the sheet's (`agreedUnderTheName`).
     const agreed = await agreedPeopleUnder(eventId, stageId, key);
-    const group = agreed.sets > 0 ? agreed.people : parseTeeSheet(stage?.teeSheet ?? "")?.groups.find((g) => g.name === key)?.playerIds;
+    const onSheet = parseTeeSheet(stage?.teeSheet ?? "")?.groups.find((g) => g.name === key)?.playerIds;
+    const group = agreed.sets > 0 ? agreed.people : onSheet;
     if (group) {
-      const inGroup = new Set(group);
+      // Somebody the sheet has drawn into the group since is out until ticked in, and is the desk's to tick in.
+      const inGroup = new Set([...group, ...(access.isStaff ? (onSheet ?? []) : [])]);
       const dropped = broughtIn.filter((id) => !inGroup.has(id));
       if (dropped.length > 0) {
         return {
