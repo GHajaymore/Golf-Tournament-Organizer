@@ -247,7 +247,7 @@ describe("(b) the round closed after 15 holes, and the desk then enters holes 16
     wasPressed = true;
   }, LONG);
 
-  // KNOWN LIMIT (QA 96.2, 2 Jan 2027): red is what is expected until the desk is told. CONTROL: the row above really pressed.
+  // KNOWN LIMIT (QA 99.1, the change of Fri 29 Jan 2027, which takes `.fails` off): red is what is expected until then. CONTROL: the row above really pressed.
   it.fails("KNOWN LIMIT: the desk is told that its press moved the money of a closed round", () => {
     if (!wasPressed) return;
     expect(told.join(" "), "THE DESK IS TOLD NOTHING: its press moved the money of a closed round from +$3.00 to +$1.00 and the answer says no word of it").not.toBe("");
