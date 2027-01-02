@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 import { inViewOnceSettled } from "./refusal-in-view";
 import * as rf from "./rounds-fixture";
 import { playOverEvent } from "./prize-ready-event";
@@ -167,28 +168,25 @@ test.describe("@redesign", () => {
       await screen.open();
       await expect(page.getByRole("heading", { level: 1, name: "Prizes & side games" })).toBeVisible();
       const cat = `${mark} Nearest the pin`;
-      await page.getByLabel("Category").fill(cat);
-      await page.getByLabel(/^Amount \(/).fill("25");
-      await page.getByRole("button", { name: "Add", exact: true }).click();
+      await screen.add(cat, "25");
       await expect
         .poll(async () => (await rf.prisma.prize.findFirst({ where: { eventId: event.id, category: cat } }))?.amount, { timeout: 20_000, message: "the prize was not stored" })
         .toBe(25);
-      await savedBeforeReload(prizesCard(page));
+      await screen.settled();
       await page.reload();
       await expect(screen.amountFor(cat), "the prize is not on the new screen after a reload").toHaveValue("25");
       // With Winners & money shown the winner is picked THERE, never here: the line is offered on this screen and awarded on that one.
       await expect(page.getByLabel(`Winner of ${cat}`), "the winner picker is drawn on the offer screen too").toHaveCount(0);
-      // The way to it is a link in this screen's own words (the menu keeps `stepper=1` and not `build=1`, so a building screen is not in it yet).
-      await page.locator("p.page-sub").getByRole("link", { name: "Winners & money" }).click();
-      await expect(page.locator("[data-money-screen]"), "the link did not open Winners & money").toBeVisible();
-      await expect(page.getByRole("heading", { level: 1, name: "Winners & money" })).toBeVisible();
       const money = new MoneyScreen(page);
+      await money.open();
+      await expect(page.getByRole("heading", { level: 1, name: "Winners & money" })).toBeVisible();
       await money.expectNoOfferControls();
       // The field's pots and contests are one card, kept on Prizes & side games: this screen says how far they have got and links to them.
       await expect(page.locator("[data-pot-status]")).toHaveText("No contests or stakes have been set up yet.");
       await expect(page.getByRole("link", { name: "Open the pots and contests" })).toHaveAttribute("href", /#side-games/);
       const winner = await money.winnerOf(cat).locator("option").nth(1).getAttribute("value");
       expect(winner, "nobody is offered as a winner").toBeTruthy();
+      await live(money.winnerOf(cat), "the winner picker");
       await money.winnerOf(cat).selectOption(winner!);
       await expect
         .poll(async () => (await rf.prisma.prize.findFirst({ where: { eventId: event.id, category: cat } }))?.winnerId, { timeout: 20_000, message: "the award was not recorded" })
@@ -273,7 +271,7 @@ test.describe("@redesign", () => {
       await rf.signIn(context, baseURL!, club, event.id);
       const screen = new PrizesScreen(page);
       await screen.open();
-      // A phone folds it (open here, because nobody has answered: "Needs you"); opened through the page object either way.
+      // Open here, because nobody has answered; opened through the page object either way.
       const section = await screen.openMoneySetup();
       // A click, not `check()`: the radio is controlled by what the server stored, so it settles a moment after the press.
       await section.getByRole("radio", { name: /Tournament kitty/ }).click();
@@ -281,7 +279,7 @@ test.describe("@redesign", () => {
         .poll(async () => (await rf.prisma.event.findUniqueOrThrow({ where: { id: event.id } })).moneyMode, { timeout: 20_000, message: "the money mode was not stored" })
         .toBe("float");
       await page.reload();
-      await expect(screen.moneySetup().locator(":scope > button[aria-expanded]"), "the fold's line does not say the answer").toContainText("Money: Tournament kitty");
+      await expect(screen.moneyLine(), "the fold's line does not say the answer").toContainText("Money: Tournament kitty");
       const again = await screen.openMoneySetup();
       await expect(again.getByRole("radio", { name: /Tournament kitty/ }), "the choice did not survive a reload").toBeChecked();
     } finally {

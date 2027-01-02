@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
+import { consoleUrl } from "../src/lib/console-url";
 import { live } from "./live";
 import { prisma, makeClub, makeEvent, dropClub, signIn, type Club } from "./rounds-fixture";
 
@@ -13,7 +14,8 @@ import { prisma, makeClub, makeEvent, dropClub, signIn, type Club } from "./roun
  *          ONE person is in: the one whose name was on the button.
  *          (i)  the second tap within 300 ms of the first. Red here means the greying comes too late: SERIOUS (QA 80.2 a).
  *          (ii) the second tap after the answer has come back. The known fault: the next name has moved up under the thumb.
- *          In a skins pot and in a contest.
+ *          In a skins pot, in a contest, and in a side game the cards settle (birdies): the third door on the same list,
+ *          `confirmSideGameEntry` (second-tap class, row 12).
  *   Row 2. Three prizes. The first is removed (the bin, then "Remove it"), and the spot of that last press is tapped again.
  *          Two remain; and (page 82, 6.3) the tap asks to remove no other prize.
  *
@@ -33,6 +35,7 @@ let club: Club;
 let mark = "";
 let skins: Game;
 let contest: Game;
+let sideGame: Game;
 let prizes: { event: string; round: string };
 
 /** An event of four with one round, money answered, nothing on it yet. */
@@ -62,6 +65,15 @@ test.beforeAll(async ({}, testInfo) => {
     ...c,
     inIt: async () => (await prisma.contestEntry.findMany({ where: { contestId: kp.id, confirmed: true, excluded: false } })).map((e) => c.nameOf.get(e.playerId) ?? e.playerId).sort(),
     askAgain: () => prisma.contestEntry.updateMany({ where: { contestId: kp.id }, data: { confirmed: false, excluded: false, won: false } }),
+  };
+
+  const b = await heath("side game");
+  const birdies = await prisma.sideGame.create({ data: { eventId: b.event, stageId: b.round, kind: "birdies", buyInCents: 500, groupKey: "", createdBy: "zz" } });
+  await prisma.sideGameEntry.createMany({ data: b.asked.map((p) => ({ sideGameId: birdies.id, playerId: p.id, confirmed: false })) });
+  sideGame = {
+    ...b,
+    inIt: async () => (await prisma.sideGameEntry.findMany({ where: { sideGameId: birdies.id, confirmed: true, excluded: false } })).map((e) => b.nameOf.get(e.playerId) ?? e.playerId).sort(),
+    askAgain: () => prisma.sideGameEntry.updateMany({ where: { sideGameId: birdies.id }, data: { confirmed: false, excluded: false } }),
   };
 
   const p = await heath("prizes");
@@ -126,14 +138,21 @@ async function stand(page: Page, control: Locator) {
   await page.waitForTimeout(250);
 }
 
+/** Today's screen, and the room that takes its place, which stands behind its switch. */
+type Look = { where: string; at: (path: string) => string };
+const LOOKS: Look[] = [
+  { where: "", at: (path) => path },
+  { where: "@redesign, in the room: ", at: (path) => consoleUrl(path, "build") },
+];
+
 /* ── Row 1 ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const ticks = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Tick in / });
 
 /** The game's screen with its three asks, the first tick-in button where a thumb would be. Answers whose name it carries. */
-async function arrive(page: Page, game: Game): Promise<{ first: string; at: { x: number; y: number } }> {
+async function arrive(page: Page, game: Game, look: Look): Promise<{ first: string; at: { x: number; y: number } }> {
   await game.askAgain();
-  await page.goto(`/prizes?round=${game.round}&bust=${Date.now()}`);
+  await page.goto(look.at(`/prizes?round=${game.round}&bust=${Date.now()}`));
   await page.addStyleTag({ content: "* { overflow-anchor: none !important }" });
   await expect(ticks(page), "CONTROL: the screen does not offer the three who asked").toHaveCount(3);
   await live(ticks(page));
@@ -149,15 +168,15 @@ type Try = { gap: number; answered: number; landed: string[]; held: string[] };
 const saidOf = (first: string) => (t: Try) =>
   `taps ${t.gap} ms apart, the first answered after ${t.answered} ms: tapped "Tick in ${first}" and the same spot again; the taps came down on ${t.landed.join(" then ") || "nothing the page saw"}; in the game: ${t.held.join(", ") || "nobody"}`;
 
-for (const [what, game] of [["a skins pot", () => skins], ["a contest", () => contest]] as const) {
-  test(`three asked to join ${what}, the first one's tick-in tapped twice within 300 ms: one is in`, async ({ page, context, baseURL }, testInfo) => {
+for (const look of LOOKS) for (const [what, game] of [["a skins pot", () => skins], ["a contest", () => contest], ["a side game", () => sideGame]] as const) {
+  test(`${look.where}three asked to join ${what}, the first one's tick-in tapped twice within 300 ms: one is in`, async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(240_000);
     const g = game();
     await signIn(context, baseURL!, club, g.event);
     const saves = savesOf(page);
     const tries: (Try & { first: string })[] = [];
     for (const gap of GAPS) {
-      const { first, at } = await arrive(page, g);
+      const { first, at } = await arrive(page, g, look);
       const sentBefore = saves.sent;
       const t0 = Date.now();
       await page.mouse.click(at.x, at.y);
@@ -177,12 +196,12 @@ for (const [what, game] of [["a skins pot", () => skins], ["a contest", () => co
     expect(tries.length - quick.length, `CONTROL: ${tries.length - quick.length} of ${tries.length} second taps left this machine later than ${QUICK_MS} ms after the first; those say nothing about a double tap`).toBe(0);
   });
 
-  test(`three asked to join ${what}, the first one's tick-in tapped, and the same spot again after its answer: one is in`, async ({ page, context, baseURL }, testInfo) => {
+  test(`${look.where}three asked to join ${what}, the first one's tick-in tapped, and the same spot again after its answer: one is in`, async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(120_000);
     const g = game();
     await signIn(context, baseURL!, club, g.event);
     const saves = savesOf(page);
-    const { first, at } = await arrive(page, g);
+    const { first, at } = await arrive(page, g, look);
     const t0 = Date.now();
     await page.mouse.click(at.x, at.y);
     await expect.poll(g.inIt, { timeout: 20_000, message: "CONTROL: the first tap put nobody in the game" }).toEqual([first]);
@@ -203,12 +222,12 @@ for (const [what, game] of [["a skins pot", () => skins], ["a contest", () => co
 /* ── Row 2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 /** Three prizes, the first removed by its bin and "Remove it", and the spot of that last press tapped again. */
-async function removeTheFirstAndTapAgain(page: Page): Promise<{ removed: string; kept: string[]; cameDownOn: string[] }> {
+async function removeTheFirstAndTapAgain(page: Page, look: Look): Promise<{ removed: string; kept: string[]; cameDownOn: string[] }> {
   const three = ["Best gross", "Best net", "Nearest the pin"].map((c) => `${mark} ${c}`);
   await prisma.prize.deleteMany({ where: { eventId: prizes.event } });
   await prisma.prize.createMany({ data: three.map((category, i) => ({ eventId: prizes.event, position: i + 1, category, amount: 10 * (i + 1) })) });
   const saves = savesOf(page);
-  await page.goto(`/prizes?round=${prizes.round}&bust=${Date.now()}`);
+  await page.goto(look.at(`/prizes?round=${prizes.round}&bust=${Date.now()}`));
   await page.addStyleTag({ content: "* { overflow-anchor: none !important }" });
   const main = page.getByRole("main");
   const amounts = main.getByLabel(/^Amount for /).locator("visible=true");
@@ -222,7 +241,7 @@ async function removeTheFirstAndTapAgain(page: Page): Promise<{ removed: string;
 
   const bin = await middleOf(bins.first());
   await page.mouse.click(bin.x, bin.y);
-  const sure = main.getByRole("button", { name: "Remove it" }).locator("visible=true");
+  const sure = main.getByRole("button", { name: /^Remove( it)?$/ }).locator("visible=true");
   await expect(sure, "CONTROL: the bin did not ask before removing").toHaveCount(1);
   // A question's yes takes no tap in its first 0.6 s (`useSecondTap`): this one is meant.
   await expect(sure).not.toHaveAttribute("aria-disabled", "true");
@@ -241,22 +260,24 @@ async function removeTheFirstAndTapAgain(page: Page): Promise<{ removed: string;
   return { removed, kept, cameDownOn: await landed(page) };
 }
 
-test("the first of three prizes removed, and the same spot tapped again: two remain", async ({ page, context, baseURL }, testInfo) => {
-  test.setTimeout(120_000);
-  await signIn(context, baseURL!, club, prizes.event);
-  const { removed, kept, cameDownOn } = await removeTheFirstAndTapAgain(page);
-  const said = `removed "${removed}"; the taps came down on ${cameDownOn.join(" then ") || "nothing the page saw"}; the club holds ${kept.join(", ") || "no prize"}`;
-  testInfo.annotations.push({ type: "tries", description: said });
-  expect(kept.length, `a tap on the spot where "Remove it" stood removed a prize nobody chose: ${said}`).toBe(2);
-});
+for (const look of LOOKS) {
+  test(`${look.where}the first of three prizes removed, and the same spot tapped again: two remain`, async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
+    await signIn(context, baseURL!, club, prizes.event);
+    const { removed, kept, cameDownOn } = await removeTheFirstAndTapAgain(page, look);
+    const said = `removed "${removed}"; the taps came down on ${cameDownOn.join(" then ") || "nothing the page saw"}; the club holds ${kept.join(", ") || "no prize"}`;
+    testInfo.annotations.push({ type: "tries", description: said });
+    expect(kept.length, `a tap on the spot where "Remove it" stood removed a prize nobody chose: ${said}`).toBe(2);
+  });
 
-test("the first of three prizes removed, and the same spot tapped again: the tap asks to remove no other prize", async ({ page, context, baseURL }, testInfo) => {
-  test.setTimeout(120_000);
-  await signIn(context, baseURL!, club, prizes.event);
-  const { removed, kept, cameDownOn } = await removeTheFirstAndTapAgain(page);
-  const said = `removed "${removed}"; the taps came down on ${cameDownOn.join(" then ") || "nothing the page saw"}; the club holds ${kept.join(", ") || "no prize"}`;
-  testInfo.annotations.push({ type: "tries", description: said });
-  const main = page.getByRole("main");
-  await expect(main.getByLabel(/^Amount for /).locator("visible=true"), "CONTROL: the prizes left are not on the screen").toHaveCount(kept.length);
-  await expect(main.getByRole("button", { name: "Remove it" }).locator("visible=true"), `the next prize's bin came up under the thumb and now asks to be removed: ${said}`).toHaveCount(0);
-});
+  test(`${look.where}the first of three prizes removed, and the same spot tapped again: the tap asks to remove no other prize`, async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
+    await signIn(context, baseURL!, club, prizes.event);
+    const { removed, kept, cameDownOn } = await removeTheFirstAndTapAgain(page, look);
+    const said = `removed "${removed}"; the taps came down on ${cameDownOn.join(" then ") || "nothing the page saw"}; the club holds ${kept.join(", ") || "no prize"}`;
+    testInfo.annotations.push({ type: "tries", description: said });
+    const main = page.getByRole("main");
+    await expect(main.getByLabel(/^Amount for /).locator("visible=true"), "CONTROL: the prizes left are not on the screen").toHaveCount(kept.length);
+    await expect(main.getByRole("button", { name: /^Remove( it)?$/ }).locator("visible=true"), `the next prize's bin came up under the thumb and now asks to be removed: ${said}`).toHaveCount(0);
+  });
+}

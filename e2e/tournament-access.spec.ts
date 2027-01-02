@@ -10,7 +10,7 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
 import { makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { consoleUrl } from "../src/lib/console-url";
 import { OTHER_EVENT_WORDS } from "../src/lib/domain/shown-event";
-import { openStaffAndAccess, openAccessSection } from "./console/clubSettings";
+import { openStaffAndAccess, openAccessSection, settingsLine } from "./console/clubSettings";
 
 /**
  * A HELPER IS LET INTO A TOURNAMENT, MOVED DOWN TO A PLAYER, AND SHOWN THE DOOR.
@@ -240,7 +240,7 @@ test.describe("@redesign", () => {
       await desk.getByRole("link", { name: /Club settings, under Staff & access/ }).click();
       await desk.waitForURL((u) => u.pathname === "/organization", { timeout: 30_000 });
       expect(new URL(desk.url()).pathname, "the link did not lead to Club settings").toBe("/organization");
-      await expect(desk.getByRole("tab", { name: /^Staff & access\b/ }), "the Staff & access tab is not the one chosen").toHaveAttribute("aria-selected", "true");
+      await expect(settingsLine(desk, "access"), "the Staff & access line is not open").toHaveAttribute("aria-expanded", "true");
       section = await openAccessSection(desk, "event");
       await expect(row(section, helperEmail), "the helper is not listed once on the section /access sends to").toHaveCount(1);
 

@@ -481,6 +481,9 @@ export const FULL_ONLY = [
   "e2e/club-course.spec.ts",
   "e2e/clubhouse-and-event-page.spec.ts",
   "e2e/club-record.spec.ts",
+  // The Club settings room (behind its switch): rows 6 and 12 of its design are in its own spec (every subject saved and read back; a logo kept
+  // under a second tap, in both looks); row 14 walks the older specs of Club settings in both looks (`CLUB_SETTINGS_LOOKS`, e2e/console/clubSettings.ts).
+  "e2e/club-settings-room.spec.ts",
   "e2e/club-settings-tabs.spec.ts",
   "e2e/club-settings-words.spec.ts",
   // Intl S3: each new date line and currency picked on Club settings and read back (fr-CA, en-CA, en-NZ, en-AE, th-TH, KRW).
@@ -683,6 +686,8 @@ export const FULL_ONLY = [
   "e2e/a-card-corrected-after-close-takes-the-prize-back.spec.ts",
   // 20 Dec: the phone turned while a prize amount is typed: both layouts show what was typed, stored or said, and the old amount is never sent.
   "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  // 1 Jan: the Prizes & side games room: nothing moves under the thumb, a figure with no signal is kept, and finished it reads.
+  "e2e/prizes-room.spec.ts",
   "e2e/prizes.spec.ts",
   // How many times a casual round's screen, the step to it and the organizer's dashboard read the database; two people at once (every screen: shared ground).
   "e2e/reads-per-draw.spec.ts",

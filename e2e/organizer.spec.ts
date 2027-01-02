@@ -1,5 +1,6 @@
 import { test, expect } from "./coverage";
 import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS } from "./console/clubSettings";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pressRadio } from "./press-radio";
@@ -428,19 +429,22 @@ test("a club with no time zone takes its organizer's, and Club settings shows th
 
   // The offer is made after the first screen has drawn, so ask until it lands.
   const zone = page.locator("select#club-time-zone");
-  await expect(async () => {
-    await page.goto(`/organization?bust=${Date.now()}`);
-    await expect(zone).toHaveValue(device, { timeout: 2_000 });
-  }).toPass({ timeout: 20_000 });
-  // The time zone is in the Currency card, on the Money tab.
-  await openSettingsTab(page, "Money");
+  // Today's Club settings, then the room that takes its place: the zone is under Money in both.
+  for (const look of CLUB_SETTINGS_LOOKS) {
+    await expect(async () => {
+      await page.goto(look.at(`/organization?bust=${Date.now()}`));
+      await expect(zone).toHaveValue(device, { timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    // The time zone is in the Currency card, on the Money tab.
+    await openSettingsTab(page, "Money");
 
-  // The word belongs to the box, and the time is on the screen.
-  await page.locator('label[for="club-time-zone"]').click();
-  await expect(zone).toBeFocused();
-  const field = page.locator(".field", { has: zone });
-  await expect(field).toContainText(/It is .*\d{1,2}[:.]\d{2}/);
-  await expect(field).toContainText("ends at midnight on this clock");
-  // Nothing to offer: the club is already where this device is.
-  await expect(field.getByRole("button", { name: /Use this device/ })).toHaveCount(0);
+    // The word belongs to the box, and the time is on the screen.
+    await page.locator('label[for="club-time-zone"]').click();
+    await expect(zone).toBeFocused();
+    const field = page.locator(".field", { has: zone });
+    await expect(field).toContainText(/It is .*\d{1,2}[:.]\d{2}/);
+    await expect(field).toContainText("ends at midnight on this clock");
+    // Nothing to offer: the club is already where this device is.
+    await expect(field.getByRole("button", { name: /Use this device/ })).toHaveCount(0);
+  }
 });

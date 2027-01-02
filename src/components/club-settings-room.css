@@ -1,0 +1,28 @@
+/*
+ * THE CLUB SETTINGS ROOM (2 Jan 2027, behind its switch): the band and seven lines, one list on a phone and at a desk. Everything
+ * here is under `.club-room`, which only the new look draws (`SettingsTabs` with `folds`, `OrganizationHeading` with `band`).
+ */
+.club-room {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+/* Every line is as high as the next, whatever it comes to say. The fold writes its own 48 on the line, so this has to outrank it. */
+.club-room > section > button {
+  min-height: 64px !important;
+}
+
+/*
+ * Billing comes late and grew the fold over "Compare plans", which moved down under a finger. It is drawn last in its fold, so nothing
+ * stands under it. Found by what it is (the one column of presses that stands before "Compare plans"); no word of Plan is moved.
+ */
+.club-room #plan .card > div[style*="flex-direction"]:has(+ details) {
+  order: 1;
+}
+
+/* Where indexes come from: the one chosen is an answer, not the screen's press, so it is ringed and not filled. */
+.club-room #handicaps .btn-primary[aria-pressed="true"] {
+  background: transparent;
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}

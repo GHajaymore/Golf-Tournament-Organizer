@@ -75,8 +75,13 @@ describe("the guide with the redesign's registry", () => {
 
   it("draws Staff & access and Members' history only while their screens are shown, replacing nothing (R7)", () => {
     const staff = guideFor(GUIDE_STEPS, ["clubSettings"], US);
-    expect(staff.map((s) => s.id)).toEqual([...GUIDE_STEPS.map((s) => s.id), "clubaccess"]);
+    expect(staff.map((s) => s.id)).toEqual([...GUIDE_STEPS.map((s) => s.id), "clubsettingslines", "clubaccess"]);
     expect(staff.slice(0, GUIDE_STEPS.length)).toEqual(GUIDE_STEPS);
+    // The room's own words: it is found where the other rooms are, and who may change it is named as the screen names them.
+    const room = staff.slice(GUIDE_STEPS.length);
+    expect(room[0].blocks.flatMap((b) => (b.kind === "where" ? [b.text] : []))).toEqual(["Club → Club settings"]);
+    expect(JSON.stringify(room)).toContain("needs a Commissioner or Admin of the club");
+    expect(JSON.stringify(room)).not.toMatch(/owner/i);
     const members = guideFor(GUIDE_STEPS, ["members"], US);
     expect(members.map((s) => s.id)).toEqual([...GUIDE_STEPS.map((s) => s.id), "clubmembers"]);
     expect(members.slice(0, GUIDE_STEPS.length)).toEqual(GUIDE_STEPS);

@@ -883,7 +883,7 @@
 {"k":"redesign:prizes:prizesoffer:steps:on the add a prize card, type a","t":"on the add a prize card, type a category and an amount and press add. the prizes card lists the lines and the ","w":55},
 {"k":"redesign:prizes:prizesoffer:steps:under each round's pots, set the buy-in and","t":"under each round's pots, set the buy-in and press save to start a skins pot; add a game offers a birdie pot, l","w":46},
 {"k":"redesign:prizes:prizesoffer:steps:a pot and a contest are per round,","t":"a pot and a contest are per round, so the round is picked on the skins pot's card. a round with one ball per s","w":42},
-{"k":"redesign:prizes:prizesoffer:p:once the tournament is completed what you offered","t":"once the tournament is completed what you offered is shut (the prize list, a pot or contest's definition and s","w":83},
+{"k":"redesign:prizes:prizesoffer:p:once the tournament is completed what you offered","t":"once the tournament is completed what you offered is shut (the prize list, a pot or contest's definition and s","w":90},
 {"k":"redesign:results:makefinal","t":"Part 10 - Making the results final","w":4,"rep":[]},
 {"k":"redesign:results:makefinal:where:afterwards → results","t":"afterwards → results","w":3},
 {"k":"redesign:results:makefinal:p:the last act of a tournament has one","t":"the last act of a tournament has one name everywhere: make results final. it completes the tournament: the boa","w":93},
@@ -1588,5 +1588,14 @@
 {"k":"redesign:scoreEntry:scoreentry:p:score entry opens on one card, and its","t":"score entry opens on one card, and its title is whose card it is: press the name to choose another player. und","w":77},
 {"k":"redesign:scoreEntry:scoreentry:p:an approved card opens to be read. reopen","t":"an approved card opens to be read. reopen this card asks first, because prizes already given on it are taken b","w":46},
 {"k":"redesign:scoreEntry:scoreentry:p:the line scoring window on the card says","t":"the line scoring window on the card says whether scores are still taken; press change to choose follow the dat","w":60},
-{"k":"redesign:teeTimes:teetimes:steps:find a player, at the top of the","t":"find a player, at the top of the card: type two letters of a name and the answer drops under the box, at most ","w":98}
+{"k":"redesign:teeTimes:teetimes:steps:find a player, at the top of the","t":"find a player, at the top of the card: type two letters of a name and the answer drops under the box, at most ","w":98},
+{"k":"redesign:prizes:prizesoffer:steps:press add a prize. press a ready list,","t":"press add a prize. press a ready list, such as top 3 overall, and type the amounts in the list; or type a cate","w":55},
+{"k":"redesign:prizes:prizesoffer:steps:an amount is saved when you leave its","t":"an amount is saved when you leave its box. a prize that could not be saved says not saved, keeps what you type","w":47},
+{"k":"redesign:prizes:prizesoffer:steps:one prize per player is the tick over","t":"one prize per player is the tick over the list: a player who wins one placing prize is set aside for the next.","w":36},
+{"k":"redesign:prizes:prizesoffer:steps:under the prizes are the side games of","t":"under the prizes are the side games of one round; with more than one round, pick it there. set the buy-in and ","w":136},
+{"k":"redesign:prizes:prizesoffer:steps:players who asked to join a pot or","t":"players who asked to join a pot or a contest stand last on its card. press tick in beside a name and it reads ","w":47},
+{"k":"redesign:clubSettings:clubsettingslines","t":"The club - Club settings, line by line","w":5,"rep":[]},
+{"k":"redesign:clubSettings:clubsettingslines:p:club settings is seven lines: name & branding,","t":"club settings is seven lines: name & branding, colour, house defaults, handicaps, money, plan, and staff & acc","w":52},
+{"k":"redesign:clubSettings:clubsettingslines:where:club settings → plan","t":"club settings → plan","w":4},
+{"k":"redesign:clubSettings:clubsettingslines:where:club → club settings","t":"club → club settings","w":4}
 ]

@@ -7,10 +7,10 @@ import { potsNowOverEighteen } from "@/lib/services/skins-holes";
 import { isSkinsScope, type SkinsScope } from "@/lib/domain/skins-pot";
 import { SkinsPotClient } from "@/components/SkinsPotClient";
 import { scoreReader } from "@/lib/domain/round-without-a-course";
-import Link from "@/components/RoomLink";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { PrizesClient } from "@/components/PrizesClient";
+import { PrizesRoom } from "@/components/prizes/PrizesRoom";
 import { ContestsClient } from "@/components/ContestsClient";
 import { MoreInfo } from "@/components/MoreInfo";
 import { isHeadToHead } from "@/lib/stage-types";
@@ -31,9 +31,10 @@ import { contestStatesFor, playedOnceRoundIsOver, sidePotStates } from "@/lib/se
 import { roundAndWholeEvent } from "@/lib/domain/contest-board";
 import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
+import { RoundPicker } from "@/components/RoundPicker";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
-import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
-import { SectionFold } from "@/components/setup/SectionFold";
+import { screensShownFor } from "@/lib/services/screens-shown";
+import { roomDock } from "@/lib/services/event-dock";
 import { fieldGamesHome, prizeTableHalf } from "@/lib/domain/money-parts";
 import { MONEY_MODE_LABEL } from "@/lib/domain/money-mode";
 import { isMatch } from "@/lib/tournament-shape";
@@ -208,8 +209,6 @@ export default async function PrizesPage({
    */
   const shown = await screensShownFor(session);
   const moneyShown = shown.has("money");
-  /** Winners & money's address, inside the preview this request is in (never a bare `/money`, which sends a plain visit away). */
-  const moneyHref = await keepingPreview("/money");
   /**
    * The settle half, read once through the sinks (`settleHalfFor`) for the screen that draws it. Winners & money reads it
    * itself, so this screen reads it only while it still draws it.
@@ -235,11 +234,8 @@ export default async function PrizesPage({
   const moneyLocked = moneyLock.locks.length > 0;
 
   /**
-   * THE REDESIGNED PRIZES & SIDE GAMES (R8a), drawn only while its key is shown (`screensShownFor`; "building", so only a
-   * `?stepper=1&build=1` preview off production). What is OFFERED, in one place: how money works first (folded to one line on a
-   * phone), then the prize table, then the field's pots and contests. The settle half (who won each prize, the season's
-   * skins, the kitty, the ledger) is drawn below until Winners & money is shown (R8b), and by Winners & money after, so no
-   * control is ever in neither place or in both. Every control's part is `moneyPartOf`; the actions are unchanged.
+   * THE ROOM (`PrizesRoom`), drawn only while its key is shown: what is OFFERED. The settle half (who won, the season's skins, the kitty,
+   * the ledger) is under it until Winners & money is shown, and there after, so no control is in neither place or in both (`moneyPartOf`).
    */
   const newScreen = shown.has("prizes");
   /** The field's pots and contests are mounted ONCE: here for a tournament, on `/group-games` for a casual round. */
@@ -257,107 +253,21 @@ export default async function PrizesPage({
     />
   ) : null;
 
-  return (
+  const courseMoved = isMatch(state.event.shape) ? [] : await sideGamesWorkedAgain(session, session.eventId);
+  /** The staff are shown every winner here and the players are not yet, so the screen says which. */
+  const held = await potsHeldFromPlayers(session.eventId);
+  const prizeRows = prizes.map((p) => ({
+    id: p.id,
+    category: p.category,
+    detail: p.detail,
+    amount: p.amount,
+    winnerId: p.winnerId,
+    counts: p.countsForOnePrize,
+    confirmAgain: confirmAgain.get(p.id),
+  }));
+  const rounds = weeks.map((s) => ({ stageId: s.id, label: roundLabel(weeks, s.id) }));
+  const games = (
     <>
-      {isStaff && <ScopeLockBanner locks={moneyLock.locks} correction={moneyLock.correction} isAdmin={session.viewRole === "admin"} />}
-      <div style={{ marginBottom: 20 }} {...(newScreen ? { "data-prizes-screen": "" } : {})}>
-        {/* "Set up" while the guide is still running, because that is what
-            this screen is then: the last question before the tournament can
-            be handed over. It goes back to being a results screen the moment
-            setup is finished. The redesigned screen is the offer half only,
-            so it is always "Set up" (step 3 §4.1). */}
-        <div className="page-kicker">
-          {newScreen
-            ? flow && !flow.complete && !moneyLocked
-              ? "Set up"
-              : moneyShown
-                ? "Prizes"
-                : "Prizes & money"
-            : flow && !flow.complete
-              ? "Set up"
-              : "Results"}
-        </div>
-        <h1 className="page-title">Prizes &amp; side games</h1>
-        {newScreen ? (
-          <p className="page-sub" style={{ marginTop: 6 }}>
-            {moneyShown ? (
-              <>
-                The prize list, pots and contests you offer. Each pot and contest keeps who is in it and who has paid on its own card.
-                Who won each prize, the kitty and the ledger are on <Link href={moneyHref}>Winners &amp; money</Link>.{" "}
-              </>
-            ) : (
-              <>The prize list, pots and contests you offer. Winners and who has paid are below until Winners &amp; money opens.{" "}</>
-            )}
-            <strong>TourneyHQ works out and records who is owed what. It does not pay anyone.</strong>{" "}
-            {fieldGamesHere && <a href="#side-games">Jump to side games</a>}
-          </p>
-        ) : (
-          /* One line, the rest an ⓘ away (2026-10-05). */
-          <MoreInfo short="The prize list, the purse, and who won." style={{ marginTop: 6 }}>
-            Define the prize list and purse, then award winners. Flight winners, skins, closest-to-pin,
-            long drive and any specials.
-          </MoreInfo>
-        )}
-      </div>
-      {/* Before any of the money, because it decides what all of it means —
-          see the note on the component. The picker itself stays at the foot of
-          the screen with the other settings; this is the statement. */}
-      <MoneyModeLine
-        eventMode={state.event.moneyMode}
-        orgMode={org?.moneyMode ?? ""}
-        orgKind={org?.kind ?? ""}
-        orgCountry={org?.country ?? ""}
-        orgNoun={org?.communityNoun ?? ""}
-        clubName={org?.shortName || org?.name || ""}
-        href={isStaff ? "#money-setup" : undefined}
-      />
-      {/* The staff are shown every winner here and the players are not yet, so the screen says which. */}
-      {(await potsHeldFromPlayers(session.eventId)) && (
-        <p className="text-muted" style={{ fontSize: 14, margin: "0 0 16px", lineHeight: 1.5 }}>{POTS_HELD_FROM_PLAYERS}</p>
-      )}
-      <CourseChosenNote lines={isMatch(state.event.shape) ? [] : await sideGamesWorkedAgain(session, session.eventId)} />
-      {/* FIRST, AND ONE LINE ON A PHONE (R8a): the answer decides what everything below means. Open until the first answer is
-          given; once it is, the fold says it ("Money: …") and the press is one tap away. A change of mode deletes nothing. */}
-      {newScreen && moneySetup && (
-        <SectionFold
-          id="money-setup"
-          title="How money works here"
-          state={`Money: ${moneyMode === "none" ? "costs outside the app" : MONEY_MODE_LABEL[moneyMode]}`}
-          needsYou={!moneyAnswered}
-          openOnPhone={!moneyAnswered}
-        >
-          {/* Said inside the fold, not on its one line: a long line in the fold's button overflowed a 320px phone. */}
-          <p className="text-muted" style={{ margin: "0 0 8px", fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>
-            A change keeps your prize list and side games.
-          </p>
-          {moneySetup}
-        </SectionFold>
-      )}
-      {/* WHERE PRIZES ARE AWARDED (A2): the track's Finish stop, Winners & money, lands here (`WINNERS_DOOR`) until its own room is on. */}
-      <div id="winners" style={{ scrollMarginTop: 16, minWidth: 0 }}>
-      <PrizesClient
-        prizes={prizes.map((p) => ({
-          id: p.id,
-          category: p.category,
-          detail: p.detail,
-          amount: p.amount,
-          winnerId: p.winnerId,
-          counts: p.countsForOnePrize,
-          confirmAgain: confirmAgain.get(p.id),
-        }))}
-        part={prizeTableHalf("prizes", moneyShown)}
-        players={prizeField.players}
-        disqualified={state.players.filter((p) => p.status === "disqualified").map((p) => ({ id: p.id, name: p.name }))}
-        flights={prizeField.flights}
-        byScore={prizeField.byScore}
-        rounds={prizeField.rounds}
-        waits={prizeField.waits}
-        names={prizeField.names}
-        awardRefusal={prizeField.awardRefusal}
-        onePrizePerPlayer={state.event.onePrizePerPlayer}
-        locked={moneyLocked}
-      />
-      </div>
       {/* ONE BALL PER SIDE, SO NO PER-PLAYER POT — THE CLUB'S OWN SCREEN.
           `/group-games` said this from the day the rule landed (#495) and this
           one did not, which is the wrong way round: that screen is a
@@ -370,7 +280,6 @@ export default async function PrizesPage({
           Read off the seeded foursomes on 2026-09-20: skins, low gross, low
           net and the birdie pot all offered, with nothing saying why they
           could never settle. */}
-      {newScreen && fieldGamesHere && <div id="side-games" style={{ scrollMarginTop: 16 }} />}
       {fieldGamesHere && week && noCardPots && (
         <section className="card elev-sm" style={{ marginTop: 16 }}>
           <span className="card-title" style={{ fontSize: 14 }}>
@@ -394,7 +303,8 @@ export default async function PrizesPage({
         skinsShown.map((g) => (
           <SkinsPotClient
             key={g.key}
-            rounds={weeks.map((s) => ({ stageId: s.id, label: roundLabel(weeks, s.id) }))}
+            rounds={newScreen ? [] : rounds}
+            askedLast={newScreen}
             activeStageId={week.id}
             view={g.view}
             overAllEighteen={g.view.potId !== null && overEighteen.has(g.view.potId)}
@@ -411,6 +321,7 @@ export default async function PrizesPage({
       {fieldGamesHere && week && !sharedBallRound(week.format) && (
         <ContestsClient
           noCardPots={noCardPots !== null}
+          askedLast={newScreen}
           playedBySides={needsTeams(week.format)}
           roundLabel={roundLabel(weeks, week.id)}
           stageId={week.id}
@@ -481,6 +392,81 @@ export default async function PrizesPage({
           locked={moneyLocked}
         />
       )}
+    </>
+  );
+
+  return (
+    <>
+      {newScreen ? (
+        <PrizesRoom
+          notices={[...courseMoved, ...(held ? [POTS_HELD_FROM_PLAYERS] : [])]}
+          money={{ says: `Money: ${moneyMode === "none" ? "costs outside the app" : MONEY_MODE_LABEL[moneyMode]}`, answered: moneyAnswered, setup: moneySetup }}
+          prizes={prizeRows}
+          names={prizeField.names}
+          onePrizePerPlayer={state.event.onePrizePerPlayer}
+          lock={{ ...moneyLock, isAdmin: session.viewRole === "admin" }}
+          next={await roomDock(session, state.today, shown, (to) => to.startsWith("/prizes"))}
+        >
+          <div id="side-games" className="e-inside r-editor p-in" style={{ paddingBlock: 16, scrollMarginTop: 80 }}>
+            {fieldGamesHere && <RoundPicker rounds={rounds} activeStageId={week?.id ?? ""} />}
+            {games}
+            <SetupFlowFooter flow={flow} href="/prizes" quiet />
+          </div>
+        </PrizesRoom>
+      ) : (
+        <>
+          {isStaff && <ScopeLockBanner locks={moneyLock.locks} correction={moneyLock.correction} isAdmin={session.viewRole === "admin"} />}
+          <div style={{ marginBottom: 20 }}>
+            {/* "Set up" while the guide is still running, because that is what
+                this screen is then: the last question before the tournament can
+                be handed over. It goes back to being a results screen the moment
+                setup is finished. */}
+            <div className="page-kicker">{flow && !flow.complete ? "Set up" : "Results"}</div>
+            <h1 className="page-title">Prizes &amp; side games</h1>
+            {/* One line, the rest an ⓘ away (2026-10-05). */}
+            <MoreInfo short="The prize list, the purse, and who won." style={{ marginTop: 6 }}>
+              Define the prize list and purse, then award winners. Flight winners, skins, closest-to-pin,
+              long drive and any specials.
+            </MoreInfo>
+          </div>
+          {/* Before any of the money, because it decides what all of it means —
+              see the note on the component. The picker itself stays at the foot of
+              the screen with the other settings; this is the statement. */}
+          <MoneyModeLine
+            eventMode={state.event.moneyMode}
+            orgMode={org?.moneyMode ?? ""}
+            orgKind={org?.kind ?? ""}
+            orgCountry={org?.country ?? ""}
+            orgNoun={org?.communityNoun ?? ""}
+            clubName={org?.shortName || org?.name || ""}
+            href={isStaff ? "#money-setup" : undefined}
+          />
+          {held && (
+            <p className="text-muted" style={{ fontSize: 14, margin: "0 0 16px", lineHeight: 1.5 }}>{POTS_HELD_FROM_PLAYERS}</p>
+          )}
+          <CourseChosenNote lines={courseMoved} />
+        </>
+      )}
+      {/* WHERE PRIZES ARE AWARDED (A2): the track's Finish stop, Winners & money, lands here (`WINNERS_DOOR`) until its own room is on. */}
+      {!(newScreen && moneyShown) && (
+        <div id="winners" style={{ scrollMarginTop: 16, minWidth: 0 }}>
+          <PrizesClient
+            prizes={prizeRows}
+            part={newScreen ? "settle" : prizeTableHalf("prizes", moneyShown)}
+            players={prizeField.players}
+            disqualified={state.players.filter((p) => p.status === "disqualified").map((p) => ({ id: p.id, name: p.name }))}
+            flights={prizeField.flights}
+            byScore={prizeField.byScore}
+            rounds={prizeField.rounds}
+            waits={prizeField.waits}
+            names={prizeField.names}
+            awardRefusal={prizeField.awardRefusal}
+            onePrizePerPlayer={state.event.onePrizePerPlayer}
+            locked={moneyLocked}
+          />
+        </div>
+      )}
+      {!newScreen && games}
       {/* The season's skins, the kitty and the ledger: the settle half, drawn here only while Winners & money (`money`) is not
           shown. The one boolean is `moneyShown`; `settle` is read only when it is false. */}
       {settle && (
@@ -497,13 +483,12 @@ export default async function PrizesPage({
           missing is the other half — the screen never SAID which mode was in
           force until you had scrolled past everything it governs. That is
           `MoneyModeLine` at the top, and this is where it jumps to. */}
-      {/* Where the redesigned screen draws it is at the TOP, folded (above); the one boolean is `newScreen`. */}
       {!newScreen && moneySetup && (
         <div id="money-setup" style={{ scrollMarginTop: 16 }}>
           {moneySetup}
         </div>
       )}
-      <SetupFlowFooter flow={flow} href="/prizes" />
+      {!newScreen && <SetupFlowFooter flow={flow} href="/prizes" />}
     </>
   );
 }

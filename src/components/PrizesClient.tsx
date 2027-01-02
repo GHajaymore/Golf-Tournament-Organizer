@@ -1,7 +1,7 @@
 "use client";
 import "./prizes.css";
 import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
-import { Fragment, useId, useOptimistic, useRef, useState } from "react";
+import { Fragment, useId, useOptimistic, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useSaveQueue } from "./useSaveQueue";
 import { useTypedBoxes, type BoxText } from "./useTypedBoxes";
 import { ScopeLockMark } from "./ScopeLockBanner";
@@ -50,11 +50,66 @@ export interface PrizeRow {
 }
 
 /** The amount in a box. Left empty it is no amount; NaN is a box with no figure in it (`badInput`: a number box hands back "" for that). */
-const readAmount = (box: BoxText): number => {
+export const readAmount = (box: BoxText): number => {
   const read = box.validity?.badInput ? ({ kind: "unreadable", text: "" } as const) : readDecimal(box.value);
   return read.kind === "blank" ? 0 : figureOr(read, Number.NaN);
 };
-const amountText = (amount: number) => (amount ? String(amount) : "");
+export const amountText = (amount: number) => (amount ? String(amount) : "");
+
+/** The three boxes of a prize that is not added yet, and nothing in them. */
+export const NO_PRIZE = { category: "", detail: "", amount: "" };
+
+/** The ready lists, and the three boxes of a prize of her own, in either look. `children`: what stands after the boxes. */
+export function PrizeBoxes({ form, onType, amountBox, busy, shut = false, onList, listRefused, onEnter, children }: {
+  form: typeof NO_PRIZE;
+  onType: (next: typeof NO_PRIZE) => void;
+  /** The box itself: only it knows that what stands in it is no figure. */
+  amountBox: RefObject<HTMLInputElement | null>;
+  busy: boolean;
+  /** They are on their way: what was typed now would be lost with the answer. */
+  shut?: boolean;
+  onList: (key: string) => void;
+  listRefused?: ReactNode;
+  onEnter: () => void;
+  children?: ReactNode;
+}) {
+  const { symbol } = useMoney();
+  const fid = useId();
+  const box = (part: keyof typeof NO_PRIZE, label: string, style: CSSProperties, rest: ComponentProps<"input">) => (
+    <div className="field" style={style}>
+      <label htmlFor={`${fid}-${part}`}>{label}</label>
+      <input id={`${fid}-${part}`} className="input" value={form[part]} readOnly={shut} onChange={(e) => onType({ ...form, [part]: e.target.value })} {...rest} />
+    </div>
+  );
+  return (
+    <>
+      {/* Start from a common structure and edit the amounts, rather than
+          retyping the same categories every medal. Each button adds editable
+          lines with the amounts left at zero for the club to set; flight
+          winners reads the field's actual flights. See prize-structures.ts. */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+        <span className="text-muted" style={{ fontSize: 13 }}>
+          Start from a structure, then set the amounts:
+        </span>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {PRIZE_STRUCTURES.map((s) => (
+            <button key={s.key} type="button" className="btn" disabled={busy} title={s.blurb} onClick={() => onList(s.key)}>
+              <Icon name="plus" /> {s.label}
+            </button>
+          ))}
+        </div>
+        {listRefused}
+      </div>
+
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+        {box("category", "Category", { flex: 2, minWidth: 200 }, { placeholder: "e.g. Flight 1 — Winner", maxLength: PRIZE_CATEGORY_MAX })}
+        {box("detail", "Detail (optional)", { flex: 2, minWidth: 160 }, { placeholder: "e.g. Pro shop credit", maxLength: PRIZE_DETAIL_MAX })}
+        {box("amount", `Amount (${symbol})`, { width: 130 }, { ref: amountBox, type: "number", min: 0, onKeyDown: (e) => e.key === "Enter" && onEnter() })}
+        {children}
+      </div>
+    </>
+  );
+}
 
 /**
  * WHICH HALF OF THE PRIZE TABLE THIS MOUNT DRAWS (R8b). Money is split by when (`domain/money-parts.ts`): what is OFFERED (the lines,
@@ -146,11 +201,7 @@ export function PrizesClient({
   /** The options for one prize: in the order its own name asks for (`prizeOrder`, the one reader of a line's name). */
   const optionsFor = (category: string) => prizeOrder(category, { players, flights, byScore, rounds, names });
   const money = usePrizeMoney();
-  const { symbol } = useMoney();
-  const fid = useId();
-  const [category, setCategory] = useState("");
-  const [detail, setDetail] = useState("");
-  const [amount, setAmount] = useState("");
+  const [form, setForm] = useState(NO_PRIZE);
   const [structureRefused, setStructureRefused] = useState("");
   /**
    * What the server said no to on ONE line — an award, or its "counts" switch —
@@ -433,28 +484,25 @@ export function PrizesClient({
    * can pay was added as no prize (the text-box crawl, 2026-10-21). Each is said
    * beside Add now, and what was typed stays in the boxes to be corrected.
    */
-  const submit = (box: HTMLInputElement | null) => {
+  const submit = () => {
     setAddRefused("");
-    if (!category.trim()) {
+    if (!form.category.trim()) {
       setAddRefused(PRIZE_CATEGORY_BLANK);
       return;
     }
-    const read = box?.validity?.badInput ? ({ kind: "unreadable", text: "" } as const) : readDecimal(amount);
-    const amt = read.kind === "blank" ? 0 : figureOr(read, Number.NaN);
+    const amt = readAmount(amountBoxRef.current ?? { value: form.amount });
     const refused = prizeAmountRefusal(amt);
     if (refused) {
       setAddRefused(refused);
       return;
     }
     press(async () => {
-      const result = caughtUp(await addPrize(category, amt, detail));
+      const result = caughtUp(await addPrize(form.category, amt, form.detail));
       if (!result.ok) {
         setAddRefused(result.error ?? "That prize wasn't added.");
         return;
       }
-      setCategory("");
-      setDetail("");
-      setAmount("");
+      setForm(NO_PRIZE);
     });
   };
 
@@ -483,80 +531,29 @@ export function PrizesClient({
       <div className="card elev-sm" style={{ marginBottom: 16, gap: 12 }}>
         <span className="card-title" style={{ fontSize: 15 }}>Add a prize</span>
 
-        {/* Start from a common structure and edit the amounts, rather than
-            retyping the same categories every medal. Each button adds editable
-            lines with the amounts left at zero for the club to set; flight
-            winners reads the field's actual flights. See prize-structures.ts. */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-          <span className="text-muted" style={{ fontSize: 13 }}>
-            Start from a structure, then set the amounts:
-          </span>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {PRIZE_STRUCTURES.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                className="btn"
-                disabled={offerBusy}
-                title={s.blurb}
-                onClick={() => {
-                  setStructureRefused("");
-                  press(async () => {
-                    const res = caughtUp(await applyPrizeStructure(s.key));
-                    // "Flight winners" on a field with no flights adds
-                    // nothing; it used to say nothing too.
-                    if (res && !res.ok) setStructureRefused(res.error ?? "That added nothing.");
-                  });
-                }}
-              >
-                <Icon name="plus" /> {s.label}
-              </button>
-            ))}
-          </div>
-          {structureRefused && (
-            <p role="alert" ref={bringIntoView} style={{ margin: 0, fontSize: 13, color: "var(--color-danger)" }}>
-              <Icon name="warning-circle" /> {structureRefused}
-            </p>
-          )}
-        </div>
-
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-          <div className="field" style={{ flex: 2, minWidth: 200 }}>
-            <label htmlFor={`${fid}-cat`}>Category</label>
-            <input
-              id={`${fid}-cat`}
-              className="input"
-              placeholder="e.g. Flight 1 — Winner"
-              value={category}
-              maxLength={PRIZE_CATEGORY_MAX}
-              onChange={(e) => setCategory(e.target.value)}
-            />
-          </div>
-          <div className="field" style={{ flex: 2, minWidth: 160 }}>
-            <label htmlFor={`${fid}-detail`}>Detail (optional)</label>
-            <input
-              id={`${fid}-detail`}
-              className="input"
-              placeholder="e.g. Pro shop credit"
-              value={detail}
-              maxLength={PRIZE_DETAIL_MAX}
-              onChange={(e) => setDetail(e.target.value)}
-            />
-          </div>
-          <div className="field" style={{ width: 130 }}>
-            <label htmlFor={`${fid}-amount`}>Amount ({symbol})</label>
-            <input
-              id={`${fid}-amount`}
-              ref={amountBoxRef}
-              className="input"
-              type="number"
-              min={0}
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && submit(amountBoxRef.current)}
-            />
-          </div>
-          <button type="button" className="btn btn-primary" disabled={offerBusy} onClick={() => submit(amountBoxRef.current)}>
+        <PrizeBoxes
+          form={form}
+          onType={setForm}
+          amountBox={amountBoxRef}
+          busy={offerBusy}
+          onEnter={submit}
+          onList={(key) =>
+            press(async () => {
+              const res = caughtUp(await applyPrizeStructure(key));
+              // "Flight winners" on a field with no flights adds
+              // nothing; it used to say nothing too.
+              if (res && !res.ok) setStructureRefused(res.error ?? "That added nothing.");
+            })
+          }
+          listRefused={
+            structureRefused && (
+              <p role="alert" ref={bringIntoView} style={{ margin: 0, fontSize: 13, color: "var(--color-danger)" }}>
+                <Icon name="warning-circle" /> {structureRefused}
+              </p>
+            )
+          }
+        >
+          <button type="button" className="btn btn-primary" disabled={offerBusy} onClick={submit}>
             <Icon name="plus" /> Add
           </button>
           {locked && <ScopeLockMark />}
@@ -565,7 +562,7 @@ export function PrizesClient({
               <Icon name="warning-circle" /> {addRefused}
             </p>
           )}
-        </div>
+        </PrizeBoxes>
       </div>
       )}
 

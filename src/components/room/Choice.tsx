@@ -58,10 +58,10 @@ export function Choice({
 }
 
 /** A yes beside a choice: "Use these for every new event at this course". */
-export function Tick({ checked, onPick, children }: { checked: boolean; onPick: (on: boolean) => void; children: ReactNode }) {
+export function Tick({ checked, onPick, shut, name, children }: { checked: boolean; onPick: (on: boolean) => void; shut?: boolean; /** What a screen reader calls it, where its words are short. */ name?: string; children: ReactNode }) {
   return (
     <label className="r-tick">
-      <input type="checkbox" checked={checked} onChange={(e) => onPick(e.target.checked)} />
+      <input type="checkbox" checked={checked} disabled={shut} aria-label={name} onChange={(e) => onPick(e.target.checked)} />
       <span>{children}</span>
     </label>
   );

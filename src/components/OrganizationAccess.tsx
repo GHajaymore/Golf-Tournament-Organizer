@@ -22,6 +22,7 @@ import { mayChangeMembership } from "@/lib/domain/membership-rule";
 import { describeOrgRoleChange, describeStaffRemoval } from "@/lib/access-roles";
 import { seatsEndedWords } from "@/lib/domain/staff-leaving";
 import { RoleChangeConfirm } from "./AccessClient";
+import { useHeldRows, type HeldRow } from "./room/useHeldRows";
 import "./people-table.css";
 import { EMAIL_MAX, PERSON_NAME_MAX } from "@/lib/domain/typed-limits";
 
@@ -66,7 +67,10 @@ export function OrganizationAccess({
   organizer = "organizer",
   clubName = "",
   actorEmail = "",
+  room = false,
 }: {
+  /** The new look: a row answered or removed keeps its place until the page is opened again, so a second tap on the same spot finds nobody else's press. */
+  room?: boolean;
   /** The club, as the question before a removal names it. */
   clubName?: string;
   /** Who is pressing, so their own row is not told they take over from themselves. */
@@ -122,6 +126,16 @@ export function OrganizationAccess({
   const [confirm, setConfirm] = useState<{ memberId: string; next: string | null } | null>(null);
   /** What the last press did, where it handed somebody's events over: "Sam Oake removed. You now organize zz Medal." */
   const [said, setSaid] = useState("");
+  /** What was answered on this page, by the row's id: "added as Admin", "declined", "dismissed". */
+  const [done, setDone] = useState<Record<string, string>>({});
+  const answered = (id: string, how: string) => setDone((all) => ({ ...all, [id]: how }));
+  /** In the room, the rows whose "Add as Admin" has asked: true while the question shows, and its place is kept once it is withdrawn. */
+  const [asking, setAsking] = useState<Record<string, boolean>>({});
+  const askFirst = (id: string, shows: boolean) => setAsking((all) => ({ ...all, [id]: shows }));
+  const over = (id: string, gone: boolean) => room && (gone || id in done);
+  const keep = <T extends { id: string }>(held: HeldRow<T>[], now: readonly T[]): { row: T; gone: boolean }[] => (room ? held : now.map((row) => ({ row, gone: false })));
+  /** How tall a row of the roster stood at its last press, so it is as tall once it says Removed. */
+  const tall = useRef(new Map<string, number>());
 
   /**
    * A REFUSAL IS SAID WHERE THE PRESS WAS.
@@ -133,7 +147,8 @@ export function OrganizationAccess({
    * off the screen, so the button looked as though it had done nothing. The
    * same thing the course editor did, found the same morning.
    */
-  const moved = useSecondTap([...asks, ...namesakes].map((a) => a.id));
+  // A question that opens moves every row under it: those are held too. One withdrawn keeps its place, and holds nothing.
+  const moved = useSecondTap([...asks, ...namesakes].map((a) => a.id).concat(Object.keys(asking)));
   const press = (where: string, fn: Parameters<typeof run>[0], after?: () => void) => {
     setSaid("");
     run(fn, after, where);
@@ -156,6 +171,10 @@ export function OrganizationAccess({
   const reportFrame = useRef<HTMLDivElement>(null);
   const reportScrolls = useWiderThanItsFrame(reportFrame);
   const eventOnly = report.people.filter((p) => !p.orgRole);
+  const askRows = keep(useHeldRows(asks, ""), asks);
+  const noticeRows = keep(useHeldRows(namesakes, ""), namesakes);
+  const listed = staff.map((p) => ({ ...p, id: p.email }));
+  const staffRows = keep(useHeldRows(listed, ""), listed);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -167,7 +186,7 @@ export function OrganizationAccess({
 
           Only shown when there is one — an empty "no requests" panel on every
           club's screen forever is noise, and this feature is rare by design. */}
-      {asks.length > 0 && (
+      {askRows.length > 0 && (
         <div className="card elev-sm" style={{ boxShadow: "inset 0 0 0 1px var(--color-accent)" }}>
           <span className="card-title" style={{ fontSize: 15 }}>
             Asked to join ({asks.length})
@@ -177,7 +196,7 @@ export function OrganizationAccess({
             exists. Nothing has changed yet.
           </MoreInfo>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {asks.map((ask) => (
+            {askRows.map(({ row: ask, gone }) => (
               <div
                 key={ask.id}
                 {...moved}
@@ -192,14 +211,14 @@ export function OrganizationAccess({
                 }}
               >
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>{ask.name}</div>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{over(ask.id, gone) ? `${ask.name}: ${done[ask.id] ?? "answered"}.` : ask.name}</div>
                   <div className="text-muted" style={{ fontSize: 13 }}>
                     {ask.email}
                     {ask.note ? ` — “${ask.note}”` : ""}
                   </div>
                 </div>
                 {canEdit && (
-                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", visibility: over(ask.id, gone) ? "hidden" : undefined }}>
                     {/* ADMIN FIRST, and it is the default the button grants.
                         Whoever sends one of these is the league's other
                         organizer, not a spectator: let them in as a Member and
@@ -210,7 +229,7 @@ export function OrganizationAccess({
                       className="input"
                       style={{ width: "auto", fontSize: 13 }}
                       value={grant[ask.id] ?? "admin"}
-                      onChange={(e) => setGrant({ ...grant, [ask.id]: e.target.value })}
+                      onChange={(e) => { setGrant({ ...grant, [ask.id]: e.target.value }); if (ask.id in asking) askFirst(ask.id, false); }}
                       aria-label={`Role for ${ask.name}`}
                     >
                       <option value="admin">Admin</option>
@@ -219,20 +238,32 @@ export function OrganizationAccess({
                     </select>
                     <button
                       type="button"
-                      className="btn btn-primary"
-                      disabled={pending}
-                      onClick={() => press(`ask:${ask.id}`, () => approveJoinRequest(ask.id, grant[ask.id] ?? "admin"))}
+                      className={room ? "btn btn-secondary" : "btn btn-primary"}
+                      disabled={pending || over(ask.id, gone)}
+                      // ADMIN ASKS FIRST, in the room, as making somebody an Admin on the roster does.
+                      onClick={() => room && (grant[ask.id] ?? "admin") === "admin" ? askFirst(ask.id, true) : press(`ask:${ask.id}`, () => approveJoinRequest(ask.id, grant[ask.id] ?? "admin"), () => answered(ask.id, `added as ${orgRoleName(grant[ask.id] ?? "admin")}`))}
                     >
-                      Add them
+                      {room ? `Add as ${orgRoleName(grant[ask.id] ?? "admin")}` : "Add them"}
                     </button>
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      disabled={pending}
-                      onClick={() => press(`ask:${ask.id}`, () => declineJoinRequest(ask.id))}
+                      disabled={pending || over(ask.id, gone)}
+                      onClick={() => press(`ask:${ask.id}`, () => declineJoinRequest(ask.id), () => answered(ask.id, "declined"))}
                     >
                       Decline
                     </button>
+                  </div>
+                )}
+                {/* Under the row's presses, by the address and not only the name they typed; it keeps its place once answered or withdrawn. */}
+                {canEdit && ask.id in asking && (
+                  <div style={{ flex: "1 1 100%", minWidth: 0, overflowWrap: "anywhere", visibility: asking[ask.id] && !over(ask.id, gone) ? undefined : "hidden" }}>
+                    <RoleChangeConfirm
+                      change={{ ...describeOrgRoleChange({ name: ask.name, role: "" }, "admin", ownerCount, orgRoleName, from)!, question: `Add ${ask.name} (${ask.email}) as Admin?`, yes: "Yes, add as Admin" }}
+                      pending={pending || !asking[ask.id] || over(ask.id, gone)}
+                      onConfirm={() => press(`ask:${ask.id}`, () => approveJoinRequest(ask.id, "admin"), () => answered(ask.id, `added as ${orgRoleName("admin")}`))}
+                      onCancel={() => askFirst(ask.id, false)}
+                    />
                   </div>
                 )}
                 {refusedAt(`ask:${ask.id}`)}
@@ -245,13 +276,13 @@ export function OrganizationAccess({
       {/* ── A club of the same name was set up nearby ─────────────────────
           Told here and not by email (Ajay, 7 Nov): the club that was here first used to
           learn of its namesake never. Only shown when there is one. */}
-      {namesakes.length > 0 && (
+      {noticeRows.length > 0 && (
         <div className="card elev-sm" data-testid="namesake-notices">
           <span className="card-title" style={{ fontSize: 15 }}>
             Same name nearby ({namesakes.length})
           </span>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {namesakes.map((n) => (
+            {noticeRows.map(({ row: n, gone }) => (
               <div
                 key={n.id}
                 {...moved}
@@ -265,13 +296,17 @@ export function OrganizationAccess({
                   borderTop: "1px solid var(--color-divider)",
                 }}
               >
-                <div style={{ minWidth: 0, flex: "1 1 260px", fontSize: 13 }}>{n.words}</div>
+                <div style={{ minWidth: 0, flex: "1 1 260px", fontSize: 13, display: over(n.id, gone) ? "grid" : undefined }}>
+                  {/* The sentence keeps its room, so the row is as tall as it was. */}
+                  {over(n.id, gone) ? <><span style={{ gridArea: "1 / 1", visibility: "hidden" }}>{n.words}</span><b style={{ gridArea: "1 / 1" }}>Dismissed.</b></> : n.words}
+                </div>
                 {canEdit && (
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    disabled={pending}
-                    onClick={() => press(`notice:${n.id}`, () => dismissNamesakeNotice(n.id))}
+                    style={{ visibility: over(n.id, gone) ? "hidden" : undefined }}
+                    disabled={pending || over(n.id, gone)}
+                    onClick={() => press(`notice:${n.id}`, () => dismissNamesakeNotice(n.id), () => answered(n.id, "dismissed"))}
                   >
                     Dismiss
                   </button>
@@ -351,8 +386,8 @@ export function OrganizationAccess({
                 </tr>
               </thead>
               <tbody>
-                {staff.map((p) => (
-                  <tr key={p.email}>
+                {staffRows.map(({ row: p, gone }) => (
+                  <tr key={p.email} onClickCapture={(e) => void tall.current.set(p.email, e.currentTarget.offsetHeight)} style={gone ? { height: tall.current.get(p.email) } : undefined}>
                     <td className="people-name" style={{ fontWeight: 500 }}>
                       {p.name || "—"}
                       {/* No tooltip on the tag: "invited" is the state —
@@ -368,6 +403,7 @@ export function OrganizationAccess({
                     </td>
                     <td className="text-muted people-line" style={{ fontSize: 13 }}>{p.email}</td>
                     <td className="people-line people-role">
+                      {gone ? <b>Removed.</b> : (
                       <select
                         className="input people-pick"
                         aria-label={`Role for ${p.name || p.email}`}
@@ -382,6 +418,7 @@ export function OrganizationAccess({
                           </option>
                         ))}
                       </select>
+                      )}
                       {/* ASKED, THEN DONE. This committed on the pick: one stray tap
                           made a member an organizer on every tournament the club
                           runs, or a co-organizer a guest, and the only sign was
@@ -439,7 +476,7 @@ export function OrganizationAccess({
                         className="btn btn-icon"
                         title="Remove from organization"
                         aria-label="Remove from organization"
-                        disabled={!canEdit || pending || !mayDo(p.orgRole, null).ok}
+                        disabled={!canEdit || pending || gone || !mayDo(p.orgRole, null).ok}
                         onClick={() => setConfirm({ memberId: p.memberId!, next: null })}
                       >
                         <Icon name="x" />
@@ -447,7 +484,7 @@ export function OrganizationAccess({
                     </td>
                   </tr>
                 ))}
-                {staff.length === 0 && (
+                {staffRows.length === 0 && (
                   <tr>
                     <td colSpan={5} className="text-muted" style={{ padding: "10px 6px" }}>
                       No staff yet.

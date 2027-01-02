@@ -401,9 +401,7 @@ test.describe("@redesign", () => {
       // ── a prize is added: refused ──
       await drawnLiveThenCompleted();
       let before = await snapshot();
-      await page.getByLabel("Category").fill(`${mark} Long drive`);
-      await page.getByLabel(/^Amount \(/).fill("10");
-      await page.getByRole("button", { name: "Add", exact: true }).click();
+      await screen.add(`${mark} Long drive`, "10");
       await refusedBesidePress("change the prizes", before);
 
       // ── how money is handled, pressed inside the fold: refused ──
@@ -433,11 +431,9 @@ test.describe("@redesign", () => {
       await pressReopen(page);
       await expect.poll(async () => (await rf.prisma.event.findUniqueOrThrow({ where: { id: event.id } })).status, { message: "Reopen did not make the tournament live" }).toBe("live");
       await screen.open(stages[0].id);
-      await page.getByLabel("Category").fill(`${mark} Long drive`);
-      await page.getByLabel(/^Amount \(/).fill("10");
-      await page.getByRole("button", { name: "Add", exact: true }).click();
+      await screen.add(`${mark} Long drive`, "10");
       await expect.poll(() => rf.prisma.prize.count({ where: { eventId: event.id } }), { timeout: 20_000, message: "adding a prize did not work again after Reopen" }).toBe(2);
-      await savedBeforeReload(prizesCard(page));
+      await screen.settled();
       await page.reload();
       await expect(screen.amountFor(`${mark} Long drive`), "the prize is not on the new screen after a reload").toHaveValue("10");
     } finally {

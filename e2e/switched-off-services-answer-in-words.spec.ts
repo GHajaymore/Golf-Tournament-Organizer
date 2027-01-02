@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
 import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS } from "./console/clubSettings";
 import { live } from "./live";
 
 /**
@@ -59,7 +60,8 @@ async function pressAndWait(page: Page, press: () => Promise<void>) {
   await answered;
 }
 
-test("the plan panel: a refused code stops a plan button, and Manage billing says there is no billing account", async ({ page, context, baseURL }, testInfo) => {
+// On today's Club settings, then in the room that takes its place: the plan panel is under Plan in both.
+for (const look of CLUB_SETTINGS_LOOKS) test(`${look.where}the plan panel: a refused code stops a plan button, and Manage billing says there is no billing account`, async ({ page, context, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
   const errors: string[] = [];
   watchPageErrors(page, errors, "commissioner");
@@ -68,7 +70,7 @@ test("the plan panel: a refused code stops a plan button, and Manage billing say
   try {
     await context.addCookies([{ name: "ng_session", value: club.session, url: baseURL! }]);
     const open = async () => {
-      await page.goto(`/organization?bust=${Date.now()}`);
+      await page.goto(look.at(`/organization?bust=${Date.now()}`));
       await openSettingsTab(page, "Plan");
     };
 

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS } from "./console/clubSettings";
 
 /**
  * THE CLUB PICKS ITS LOOK ONCE, AND THREE SCREENS WEAR IT.
@@ -70,7 +71,7 @@ async function wearing(page: Page, url: string) {
   });
 }
 
-test("the club's look, changed twice, is worn the same by the console, the public board and a player's phone", async ({ browser, baseURL }, testInfo) => {
+for (const look of CLUB_SETTINGS_LOOKS) test(`${look.where}the club's look, changed twice, is worn the same by the console, the public board and a player's phone`, async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   const device = testInfo.project.use;
@@ -91,7 +92,7 @@ test("the club's look, changed twice, is worn the same by the console, the publi
     });
     /** Open the picker, choose a ground and a scheme that is not the one on, and say which scheme it was. */
     const choose = async (ground: "Light" | "Dark") => {
-      await desk.goto(`/organization?bust=${Date.now()}`);
+      await desk.goto(look.at(`/organization?bust=${Date.now()}`));
       await openSettingsTab(desk, "Colour");
       const card = desk.locator(".card", { has: desk.locator(".card-title", { hasText: /^Colour & appearance$/ }) }).first();
       await expect(card, "Club settings has no place to choose the club's look").toBeVisible();

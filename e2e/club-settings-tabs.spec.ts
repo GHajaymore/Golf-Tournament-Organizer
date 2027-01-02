@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, saidBeside, type Club } from "./rounds-fixture";
 import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS, TODAYS_CLUB_SETTINGS, clubSettingsFace, settingsLine } from "./console/clubSettings";
 import { live } from "./live";
 
 /**
@@ -45,8 +46,8 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-async function openSettings(page: Page, hash = "") {
-  await page.goto(`/organization?bust=${Date.now()}${hash}`);
+async function openSettings(page: Page, hash = "", look = TODAYS_CLUB_SETTINGS) {
+  await page.goto(look.at(`/organization?bust=${Date.now()}${hash}`));
   await expect(page.getByRole("heading", { level: 1, name: /settings/i }), "Club settings has not drawn its heading").toBeVisible();
   expect(new URL(page.url()).pathname, "sent away from Club settings — not signed in?").toBe("/organization");
 }
@@ -83,13 +84,16 @@ async function withClub(project: string, what: string, opts: Parameters<typeof m
   }
 }
 
-test("a draft typed in one section is still there after visiting two others, and saves", async ({ page, context, baseURL }, testInfo) => {
+for (const look of CLUB_SETTINGS_LOOKS) test(`${look.where}a draft typed in one section is still there after visiting two others, and saves`, async ({ page, context, baseURL }, testInfo) => {
   const errors: string[] = [];
   watchPageErrors(page, errors, "secretary");
   await withClub(testInfo.project.name, "draft", {}, async (club, eventId) => {
     await signIn(context, baseURL!, club, eventId);
-    await openSettings(page);
-    expect(await shownSection(page), "Club settings does not open on Name & branding").toBe("identity");
+    await openSettings(page, "", look);
+    // The room has no row of tabs and shows as many sections as she has opened: what is asked of one section on the screen is today's.
+    const room = (await clubSettingsFace(page)) === "new";
+    if (room) await openSettingsTab(page, "Name & branding");
+    else expect(await shownSection(page), "Club settings does not open on Name & branding").toBe("identity");
 
     const short = page.getByLabel(/^Short name/);
     await short.fill("Invented Hollow");
@@ -97,10 +101,15 @@ test("a draft typed in one section is still there after visiting two others, and
     await expect(save, "CONTROL: the typed name is not a draft — Save is not offered").toBeEnabled();
 
     await openSettingsTab(page, "Colour");
-    expect(await shownSection(page)).toBe("theme");
-    await expect(short, "the draft's section is still on the screen behind Colour").toBeHidden();
+    if (!room) expect(await shownSection(page)).toBe("theme");
+    if (!room) await expect(short, "the draft's section is still on the screen behind Colour").toBeHidden();
     await openSettingsTab(page, "Money");
-    expect(await shownSection(page)).toBe("money");
+    if (!room) expect(await shownSection(page)).toBe("money");
+    // In the room no line shuts another, so she shuts hers herself: the draft is off the screen, and not thrown away.
+    if (room) {
+      await settingsLine(page, "identity").click();
+      await expect(short, "the draft's line was shut and its box is still on the screen").toBeHidden();
+    }
 
     await openSettingsTab(page, "Name & branding");
     await expect(short, "the draft was thrown away by looking at two other sections").toHaveValue("Invented Hollow");

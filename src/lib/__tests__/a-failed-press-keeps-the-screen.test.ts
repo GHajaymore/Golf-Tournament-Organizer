@@ -279,7 +279,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/NewMatchForm.tsx": 1,
   "src/components/OrgKindPicker.tsx": 1,
   "src/components/OrgNounPicker.tsx": 1,
-  "src/components/OrganizationClient.tsx": 1,
   "src/components/OrganizerLedger.tsx": 2,
   "src/components/OwnerAccounts.tsx": 2,
   "src/components/OwnerAiBudget.tsx": 1,
@@ -303,6 +302,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/PlayerSignOut.tsx": 1,
   "src/components/PlayoffDecision.tsx": 1,
   "src/components/PrizesClient.tsx": 7,
+  "src/components/prizes/PrizesRoom.tsx": 1, // an amount that was left: `useTypedBoxes` sends it, and catches it
   "src/components/RegisterClient.tsx": 3,
   "src/components/RegistrationClient.tsx": 12,
   "src/components/ReplacePlayer.tsx": 1,

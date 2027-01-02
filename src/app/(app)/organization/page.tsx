@@ -28,11 +28,14 @@ import { clubArchiveSummary } from "@/lib/services/club-archive";
 import { paidPlanRunning } from "@/lib/domain/club-deletion";
 import { PAYING_STATUSES } from "@/lib/domain/billing";
 import { DeleteClub } from "@/components/DeleteClub";
-import { orgProfile } from "@/lib/domain/org-profile";
+import { orgProfile, staffLineState } from "@/lib/domain/org-profile";
 import { storedPricingOverrides } from "@/lib/services/platform-pricing";
 import { MoneySetup } from "@/components/MoneySetup";
 import { houseDefaultsOf } from "@/lib/tournament-settings";
-import { isAppearance, DEFAULT_APPEARANCE } from "@/lib/themes";
+import { isAppearance, DEFAULT_APPEARANCE, APPEARANCES, pairFor } from "@/lib/themes";
+import { handicapBody, policyLabel } from "@/lib/domain/handicap-body";
+import { CURRENCIES } from "@/lib/domain/money-format";
+import { planFor } from "@/lib/plans";
 import type { SettingsSection } from "@/components/SettingsNav";
 import { SettingsTabs, SettingsTabPanel } from "@/components/SettingsTabs";
 import { OrganizationHeading } from "@/components/OrganizationClient";
@@ -146,6 +149,7 @@ export default async function OrganizationPage() {
   const asks = staffView?.asks ?? [];
   const namesakes = staffView?.namesakes ?? [];
 
+  const outfit = orgProfile(org.kind, org.country, org.communityNoun);
   /**
    * What this page contains, in the order it contains it — one TAB each now
    * (Ajay, 2026-10-21: "change the structure as needed"; see SettingsTabs).
@@ -158,16 +162,24 @@ export default async function OrganizationPage() {
    * requests used to be on the one long page for anybody scrolling past, and
    * behind a tab they would be seen only by somebody who went looking.
    */
+  /**
+   * IN THE NEW LOOK EACH SECTION IS ONE LINE THAT SAYS WHAT IS SET NOW (`state`), in the words its own part uses, from what this page has
+   * read already. Two lines arrive open, and the server says which: Plan when a payment failed, is unpaid or on its way, or the plan
+   * has lapsed; Staff & access when somebody asked to join or a same-name notice waits.
+   */
+  const appearance = isAppearance(org.themeAppearance) ? org.themeAppearance : DEFAULT_APPEARANCE;
+  const ownColours = org.themeKey === "custom" || org.themeSecondaryKey === "custom";
+  const firstPayment = await firstPaymentOnRow(org.id, org.subscription?.status);
+  const planNeedsYou = ["past_due", "unpaid"].includes(org.subscription?.status ?? "") || Boolean(org.subscription?.lapsedAt) || (firstPayment !== null && firstPayment.state !== "paid");
   const sections: SettingsSection[] = [
-    { id: "identity", label: "Name & branding" },
-    { id: "theme", label: "Colour" },
-    { id: "defaults", label: "House defaults" },
-    { id: "handicaps", label: "Handicaps" },
-    { id: "money", label: "Money" },
-    { id: "plan", label: "Plan" },
-    { id: "access", label: "Staff & access", count: asks.length + namesakes.length },
+    { id: "identity", label: "Name & branding", state: [outfit.label, org.city].filter(Boolean).join(", ") },
+    { id: "theme", label: "Colour", state: `${APPEARANCES.find((a) => a.key === appearance)?.name}, ${(ownColours ? null : pairFor(org.themeKey, org.themeSecondaryKey)?.name) ?? "Your own colours"}` },
+    { id: "defaults", label: "House defaults", state: "What a new tournament starts with" },
+    { id: "handicaps", label: "Handicaps", state: policyLabel(handicaps.policy, handicapBody(handicaps.body.id) ?? handicapBody("national")!) },
+    { id: "money", label: "Money", state: [CURRENCIES.find((c) => c.code === org.currency)?.label ?? org.currency, org.timeZone && `${org.timeZone.split("/").pop()!.replace(/_/g, " ")} time`].filter(Boolean).join(", ") },
+    { id: "plan", label: "Plan", state: planFor(org.subscription?.plan).name, needsYou: planNeedsYou },
+    { id: "access", label: "Staff & access", count: asks.length + namesakes.length, state: staffLineState(asks.length, namesakes.length, standing.staffSeats.current, outfit.noun), needsYou: asks.length + namesakes.length > 0 },
   ];
-  const outfit = orgProfile(org.kind, org.country, org.communityNoun);
 
   /**
    * R7: STAFF & ACCESS HOLDS TWO THINGS WHILE THE REDESIGN IS SHOWN, ASKED OF TWO ROLES.
@@ -195,6 +207,7 @@ export default async function OrganizationPage() {
       seats={standing.staffSeats.current}
       clubName={org.name}
       actorEmail={session.email}
+      room={redesigned}
       organizer={golfTermsFor(golfRegister(org.country, org.golfTerms)).organizer}
     />
   ) : (
@@ -207,8 +220,8 @@ export default async function OrganizationPage() {
   return (
     <>
       {/* The heading above the tabs, so it is on every one of them. */}
-      <OrganizationHeading kind={org.kind} country={org.country} communityNoun={org.communityNoun} />
-      <SettingsTabs sections={sections} label={`${outfit.settingsLabel}: sections`}>
+      <OrganizationHeading kind={org.kind} country={org.country} communityNoun={org.communityNoun} band={redesigned ? { club: org.name, events: org._count.events, reads: !canEdit } : undefined} />
+      <SettingsTabs sections={sections} label={`${outfit.settingsLabel}: sections`} folds={redesigned}>
       <SettingsTabPanel id="identity">
       <OrganizationClient
         name={org.name}
@@ -224,6 +237,7 @@ export default async function OrganizationPage() {
         eventCount={org._count.events}
         memberCount={standing.staffSeats.current}
         canEdit={canEdit}
+        room={redesigned}
       />
         {/* WHO THIS IS, BESIDE WHAT IT IS CALLED. These three cards sat under
             Money, between the currency and the money default, because that is
@@ -279,7 +293,7 @@ export default async function OrganizationPage() {
             one act that ends it. The rule and its reasons are in
             domain/club-deletion.ts. */}
         {isClubOwner && (
-          <div style={{ marginTop: 16 }}>
+          <div style={{ marginTop: redesigned ? 24 : 16 }}>
             <DeleteClub
               clubName={org.name}
               noun={outfit.noun}
@@ -297,7 +311,7 @@ export default async function OrganizationPage() {
             secondaryHex: org.themeSecondaryHex,
             // Stored as free text, so it is narrowed here rather than cast —
             // a bad row shouldn't crash the settings screen.
-            appearance: isAppearance(org.themeAppearance) ? org.themeAppearance : DEFAULT_APPEARANCE,
+            appearance,
           }}
           readOnly={!canEdit}
         />
@@ -421,7 +435,7 @@ export default async function OrganizationPage() {
             archive: await clubArchiveSummary(org.id),
             unpaid: org.subscription?.status === "unpaid",
             // A first payment on its way, or bounced: the plan's name asked of Stripe, only in those two states.
-            firstPayment: await firstPaymentOnRow(org.id, org.subscription?.status),
+            firstPayment,
             // Its plan is one a payment that cleared put on, not one TourneyHQ's owner gave beside a first payment (M4).
             paying: PAYING_STATUSES.includes(org.subscription?.status ?? ""),
             // The code the club gave at sign-up, offered at checkout; judged again there. Club staff only.
@@ -456,7 +470,7 @@ export default async function OrganizationPage() {
             <SectionFold
               id="access-club"
               title="Club staff"
-              state={`${standing.staffSeats.current} on the club's staff`}
+              state={staffLineState(0, 0, standing.staffSeats.current, outfit.noun)}
               needsYou={asks.length + namesakes.length > 0}
               openOnPhone={asks.length + namesakes.length > 0}
             >

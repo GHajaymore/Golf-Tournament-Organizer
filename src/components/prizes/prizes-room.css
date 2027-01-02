@@ -1,0 +1,24 @@
+/* PRIZES & SIDE GAMES ON THE CARD. The lines and the presses are the kit's (room.css); here is a prize's own row, and the kit's edge: 14 on a phone, 24 on a desk. */
+[data-look="card"] .p-in {
+  padding-inline: clamp(14px, 10cqi - 42px, 24px);
+}
+[data-look="card"] .p-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 64px;
+  padding-block: 8px;
+  border-top: 1px solid var(--color-rule);
+}
+/* The box and the bin, or the two presses of "Remove?" in the very same place: Keep stands where the bin was. */
+[data-look="card"] .p-ends {
+  display: grid;
+  grid-template-columns: 96px 48px;
+}
+[data-look="card"] .p-ends > * {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 8px;
+  justify-content: center;
+}

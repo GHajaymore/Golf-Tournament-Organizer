@@ -187,6 +187,7 @@ const REDESIGN_ROOMS = [
   { name: "ENTRIES", path: "/registration", wearsTheCard: true },
   { name: "ENTRY", path: "/entry", wearsTheCard: true },
   { name: "BOARD", path: "/leaderboard", wearsTheCard: true },
+  { name: "PRIZES", path: "/prizes", wearsTheCard: true },
   { name: "MONEY", path: "/money", wearsTheCard: false },
 ] as const;
 const GROUNDS_UNDER_AXE = ["dark", "light"] as const;

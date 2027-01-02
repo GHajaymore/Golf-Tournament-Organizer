@@ -107,6 +107,9 @@ const EXEMPT: Record<string, string> = {
     "completion-only: `disabled={pending || deleteShut}`, worked out in `use-round-ctx.tsx` from the round's doors, or from `SetupLocked` where none came",
   "src/components/rounds/RemoveWarning.tsx":
     "completion-only: its one press, Delete the round anyway, is shut by the same `deleteShut`",
+  // The Prizes & side games room is handed the scope's own locks (`lock`), and with one it draws no box, no bin and no adding, and its
+  // ticks are shut: pressed in `the-prizes-room.test.tsx` and `e2e/prizes-room.spec.ts` ("finished").
+  "src/components/prizes/PrizesRoom.tsx": "completion-only: `reads` is worked out from `lock.locks`, and every control is drawn behind it",
   // WA-37: `regenerateRoundCode` asks the same scope. OWED: the button drawn disabled, which waits for the X1 trio (the
   // brief holds RoundCodes.tsx until #1358, #1361 and #1362 merge); the follow-up deletes this entry.
   "src/components/event/RoundCodes.tsx": "the server refuses on a completed tournament (a-completed-round-takes-no-card.audit.test.ts); drawing Reissue disabled is owed, after the X1 trio merges",

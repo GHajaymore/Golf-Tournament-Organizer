@@ -41,6 +41,9 @@ export interface SettingsSection {
    * the requests to join that wait in Staff & access. Zero or absent: nothing.
    */
   count?: number;
+  /** In the new look the section is one line: what is set now, said on it, and whether it waits for her (`SettingsTabs`, `folds`). */
+  state?: string;
+  needsYou?: boolean;
 }
 
 export function SettingsNav({ sections }: { sections: readonly SettingsSection[] }) {

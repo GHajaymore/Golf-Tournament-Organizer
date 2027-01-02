@@ -1,6 +1,7 @@
 "use client";
 import { useId, useState, useRef, useTransition } from "react";
 import { saveOrganizationBranding } from "@/app/actions/organization";
+import { inWords } from "@/lib/press-in-words";
 import {
   LOGO_ACCEPT,
   LOGO_EXT_LIST,
@@ -118,6 +119,8 @@ interface Props {
   eventCount: number;
   memberCount: number;
   canEdit: boolean;
+  /** The new look: the four figures above the card are not drawn. */
+  room?: boolean;
 }
 
 /**
@@ -130,11 +133,19 @@ interface Props {
  * every-screen walk both ask for a visible one. So it is drawn above the tabs,
  * once, and reads the same profile the card below it does.
  */
-export function OrganizationHeading(props: { kind: string; country: string; communityNoun: string }) {
+export function OrganizationHeading(props: {
+  kind: string;
+  country: string;
+  communityNoun: string;
+  /** The new look's band: the club by name, how many tournaments it has run, and whether this person only reads. */
+  band?: { club: string; events: number; reads: boolean };
+}) {
   const outfit = orgProfile(props.kind, props.country, props.communityNoun);
+  const { band } = props;
   return (
-    <div style={{ marginBottom: 20 }}>
-      <div className="page-kicker">Set up</div>
+    <div className={band && "club-room"} style={{ marginBottom: 20 }}>
+      {band && <div className="text-muted" style={{ float: "right", fontSize: 14, paddingLeft: 12 }}>{band.events} {band.events === 1 ? "tournament" : "tournaments"}</div>}
+      <div className="page-kicker" style={band && { overflowWrap: "anywhere" }}>{band ? band.club : "Set up"}</div>
       {/* Named for what this outfit ACTUALLY IS. The Type card in Name &
           branding reads "Personal · a single organizer" off the same profile,
           so a heading hard-coded to "Club settings" made the page disagree
@@ -153,6 +164,7 @@ export function OrganizationHeading(props: { kind: string; country: string; comm
         The branding on the console header and printed scorecards, the look, how money works by
         default, and who has access.
       </MoreInfo>
+      {band?.reads && <p className="text-muted" style={{ margin: "8px 0 0", fontSize: 14 }}>Only a Commissioner or Admin can change these settings.</p>}
     </div>
   );
 }
@@ -262,7 +274,8 @@ export function OrganizationClient(props: Props) {
     setWarning("");
     setSaved(false);
     startTransition(async () => {
-      const result = await saveOrganizationBranding(name, shortName, logoUrl, { city, region, country }, brandDisplay);
+      // In words (no signal, a lost answer), never over the screen: what she typed stays in its boxes.
+      const result = await inWords(() => saveOrganizationBranding(name, shortName, logoUrl, { city, region, country }, brandDisplay));
       if (!result.ok) {
         setError(result.error ?? "Couldn't save.");
         return;
@@ -274,6 +287,8 @@ export function OrganizationClient(props: Props) {
 
   return (
     <>
+      {/* In the new look each figure is said on its own line of Club settings, and the tournaments on the band. */}
+      {!props.room && (
       <div className="stat-grid" style={{ marginBottom: 16 }}>
         <div className="card elev-sm" style={{ gap: 2 }}>
           <span className="card-kicker">Type</span>
@@ -313,6 +328,7 @@ export function OrganizationClient(props: Props) {
           <div className="text-muted" style={{ fontSize: 13 }}>organizers &amp; assistants, in any tournament</div>
         </div>
       </div>
+      )}
 
       <div className="page-split" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 320px", gap: 16, alignItems: "start" }}>
         <div className="card elev-sm" style={{ gap: 12 }}>
@@ -620,7 +636,7 @@ export function OrganizationClient(props: Props) {
             >
               <Icon name="check" /> {pending ? "Saving…" : saved && !dirty ? "Saved" : "Save changes"}
             </button>
-          ) : (
+          ) : !props.room && (
             <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
               Only a Commissioner or Admin can change these settings.
             </p>

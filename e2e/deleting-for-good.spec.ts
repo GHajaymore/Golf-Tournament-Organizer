@@ -1,6 +1,8 @@
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSession, returnCard, centre, saidBeside } from "./rounds-fixture";
+import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS } from "./console/clubSettings";
 
 /**
  * THE TWO PRESSES THAT CANNOT BE UNDONE: a member deletes their account, and a
@@ -120,7 +122,8 @@ test("a member deletes their account: asked first, refused a wrong address, and 
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("a secretary deletes their club: asked against its name, and their other club is untouched", async ({ page, context, baseURL }, testInfo) => {
+// On today's Club settings, then in the room that takes its place: a club of its own each time, since the first is gone.
+for (const look of CLUB_SETTINGS_LOOKS) test(`${look.where}a secretary deletes their club: asked against its name, and their other club is untouched`, async ({ page, context, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
   const errors: string[] = [];
   watchPageErrors(page, errors, "secretary");
@@ -152,8 +155,10 @@ test("a secretary deletes their club: asked against its name, and their other cl
     expect(await snapshot()).toEqual(before);
     await signIn(context, baseURL!, club, doomed.event.id);
 
-    await page.goto(`/organization?bust=${Date.now()}`);
-    const section = page.locator("section", { has: page.getByRole("heading", { name: "Delete this club" }) });
+    await page.goto(look.at(`/organization?bust=${Date.now()}`));
+    // The end of the club is under Name & branding: the tab already open on today's screen, a shut line in the room.
+    const identity = await openSettingsTab(page, "Name & branding");
+    const section = identity.locator("section", { has: page.getByRole("heading", { name: "Delete this club" }) });
     const box = section.getByLabel(/Type .* to confirm/);
     await expect(box, "Club settings has not drawn the confirm box").toBeEditable({ timeout: 20_000 });
     const del = section.getByRole("button", { name: "Delete club", exact: true });

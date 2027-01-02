@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre, dayIn } from "./rounds-fixture";
 import { defaultClubZone } from "./club-zone";
 import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS, type ClubSettingsLook } from "./console/clubSettings";
 import { live } from "./live";
 
 /**
@@ -41,14 +42,15 @@ test.afterAll(async () => {
 });
 
 /** Club settings, and the tab a control is on (it opens on Name & branding, where the society's word is). */
-async function openSettings(page: Page, tab?: string) {
-  await page.goto(`/organization?bust=${Date.now()}`);
+async function openSettings(page: Page, look: ClubSettingsLook, tab = "Name & branding") {
+  await page.goto(look.at(`/organization?bust=${Date.now()}`));
   expect(new URL(page.url()).pathname, "sent away from Club settings — not signed in?").toBe("/organization");
   await expect(page.locator("main h1")).toBeVisible();
-  if (tab) await openSettingsTab(page, tab);
+  // In the room the section is a shut line; on today's screen Name & branding is the tab already open.
+  await openSettingsTab(page, tab);
 }
 
-test("a society calls itself a league, and the console says so; following the country puts its word back", async ({ page, context, baseURL }, testInfo) => {
+for (const look of CLUB_SETTINGS_LOOKS) test(`${look.where}a society calls itself a league, and the console says so; following the country puts its word back`, async ({ page, context, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
   const errors: string[] = [];
   watchPageErrors(page, errors, "secretary");
@@ -62,7 +64,7 @@ test("a society calls itself a league, and the console says so; following the co
     const stored = async () => (await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId } })).communityNoun;
     expect(await stored()).toBe("");
 
-    await openSettings(page);
+    await openSettings(page, look);
     // A society in Britain, until it says otherwise.
     await expect(page.locator("main h1")).toHaveText("Society settings");
     const card = page.locator("section.card", { has: page.getByText("What we are called", { exact: true }) });
@@ -77,19 +79,19 @@ test("a society calls itself a league, and the console says so; following the co
     await expect(card.getByText(/The sidebar reads League, this page is called League settings/)).toBeVisible();
 
     // After a reload the CONSOLE says it, not just the picker.
-    await openSettings(page);
+    await openSettings(page, look);
     await expect(page.locator("main h1"), "the settings page is not called League settings").toHaveText("League settings");
     await expect(card.locator("select option:checked")).toHaveText("league");
     await page.goto(`/roster?bust=${Date.now()}`);
     await expect(page.locator("main .page-kicker").first(), "Members is not headed by the league's own word").toHaveText("League");
 
     // Back to the country's word: stored as NOTHING, so a later change of country moves it.
-    await openSettings(page);
+    await openSettings(page, look);
     await centre(card.locator("select"));
     await live(card.locator("select"));
     await card.locator("select").selectOption("");
     await expect.poll(stored, { message: "Follow our country did not clear the stored word" }).toBe("");
-    await openSettings(page);
+    await openSettings(page, look);
     await expect(page.locator("main h1")).toHaveText("Society settings");
   } finally {
     await dropClub(mark);
@@ -97,7 +99,7 @@ test("a society calls itself a league, and the console says so; following the co
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("a season from April to March is kept as month and day, worded 2026–27, and files a March round in the season before", async ({ page, context, baseURL }, testInfo) => {
+for (const look of CLUB_SETTINGS_LOOKS) test(`${look.where}a season from April to March is kept as month and day, worded 2026–27, and files a March round in the season before`, async ({ page, context, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
   const errors: string[] = [];
   watchPageErrors(page, errors, "secretary");
@@ -121,7 +123,7 @@ test("a season from April to March is kept as month and day, worded 2026–27, a
     expect(await stored()).toEqual({ starts: "", ends: "" });
 
     // The season is in the Currency card, on the Money tab.
-    await openSettings(page, "Money");
+    await openSettings(page, look, "Money");
     const starts = page.getByLabel("Season starts", { exact: true });
     const ends = page.getByLabel("Season ends", { exact: true });
     await expect(page.getByText(/The calendar year\. Tournaments group as 2026, 2027/)).toBeVisible();
@@ -133,7 +135,7 @@ test("a season from April to March is kept as month and day, worded 2026–27, a
     await expect.poll(stored, { message: "the season's last day was not stored as month and day" }).toEqual({ starts: "04-01", ends: "03-31" });
     await expect(page.getByText(/Crosses the new year, so this season is written 2026–27\./)).toBeVisible();
 
-    await openSettings(page, "Money");
+    await openSettings(page, look, "Money");
     await expect(page.getByLabel("Season starts", { exact: true }), "the season's start did not survive a reload").toHaveValue("2026-04-01");
     await expect(page.getByLabel("Season ends", { exact: true })).toHaveValue("2026-03-31");
     await expect(page.getByText(/Crosses the new year, so this season is written 2026–27\./)).toBeVisible();
@@ -145,13 +147,13 @@ test("a season from April to March is kept as month and day, worded 2026–27, a
     await expect(page.getByText(written(opened - 1), { exact: false }).first(), "the March round was not filed in the season before").toBeVisible();
 
     // Cleared, the club is back on the calendar year.
-    await openSettings(page, "Money");
+    await openSettings(page, look, "Money");
     await centre(page.getByLabel("Season starts", { exact: true }));
     await page.getByLabel("Season starts", { exact: true }).fill("");
     await expect.poll(stored).toEqual({ starts: "", ends: "03-31" });
     await page.getByLabel("Season ends", { exact: true }).fill("");
     await expect.poll(stored, { message: "clearing both did not return the club to the calendar year" }).toEqual({ starts: "", ends: "" });
-    await openSettings(page, "Money");
+    await openSettings(page, look, "Money");
     await expect(page.getByText(/The calendar year\. Tournaments group as 2026, 2027/)).toBeVisible();
   } finally {
     await dropClub(mark);
