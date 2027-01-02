@@ -169,6 +169,31 @@ test.describe("@redesign the Courses room", () => {
     });
   });
 
+  test("Keep tapped twice on the same spot keeps the course and its card's check", async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    await atTheDesk("keep", { page }, testInfo, async ({ club, three }) => {
+      await prisma.course.updateMany({ where: { organizationId: club.orgId, name: three[0] }, data: { verifiedAt: new Date() } });
+      await context.addCookies([{ name: "ng_session", value: club.session, url: baseURL! }]);
+      const saves = savesOf(page);
+      await openCourses(page);
+      const open = await openCourse(page, three[0]);
+      await expect(open.getByRole("button", { name: "Mark as unverified", exact: true }), "CONTROL: a verified card offers no way back").toBeVisible();
+      await open.getByRole("button", { name: "Remove", exact: true }).click();
+      const keep = open.getByRole("button", { name: "Keep", exact: true });
+      await expect(keep, "CONTROL: Remove did not ask").toBeVisible();
+      await stand(page, keep);
+      const spot = await middleOf(keep);
+      await page.mouse.click(spot.x, spot.y);
+      await expect(keep, "CONTROL: Keep was not taken").toHaveCount(0);
+      const there = await standsAt(page, spot);
+      await page.mouse.click(spot.x, spot.y);
+      await settled(page, saves, "the two taps on Keep");
+      testInfo.annotations.push({ type: "seen", description: `where Keep stood: ${saidOf(there)}` });
+      expect(await verified(club), `a second tap on Keep took the card's check away (the spot held ${saidOf(there)})`).toEqual([three[0]]);
+      expect(await kept(club), "a course was removed").toEqual(three);
+    });
+  });
+
   test("PE 1: tees being typed in a course are still there after another line is opened, and after Edit the card and its Cancel; then they are saved", async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(180_000);
     await atTheDesk("tees", { page }, testInfo, async ({ club, three }) => {

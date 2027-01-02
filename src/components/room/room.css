@@ -541,6 +541,11 @@
 [data-look="card"] .r-course-foot {
   margin-top: 24px;
 }
+/* On a line of its own: beside Remove it came up where Keep had stood, and a second tap took the card's check away. */
+[data-look="card"] .r-course-foot > .btn-ghost {
+  flex-basis: 100%;
+  justify-content: flex-start;
+}
 /* Two lines are held for who it is going to, so the text box under it stays where it is while a name is picked. */
 [data-look="card"] .r-going {
   min-height: 3em;
