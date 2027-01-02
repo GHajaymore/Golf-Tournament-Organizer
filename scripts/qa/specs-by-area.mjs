@@ -477,6 +477,8 @@ export const FULL_ONLY = [
   "e2e/club-course.spec.ts",
   "e2e/clubhouse-and-event-page.spec.ts",
   "e2e/club-record.spec.ts",
+  // The Club settings room (behind its switch): rows 6 and 12 of its design are in its own spec (every subject saved and read back; a logo kept
+  // under a second tap, in both looks); row 14 walks the older specs of Club settings in both looks (`CLUB_SETTINGS_LOOKS`, e2e/console/clubSettings.ts).
   "e2e/club-settings-room.spec.ts",
   "e2e/club-settings-tabs.spec.ts",
   "e2e/club-settings-words.spec.ts",

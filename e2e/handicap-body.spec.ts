@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS, settingsLine } from "./console/clubSettings";
 import { openCorrectionFor, endCorrectionFor } from "./committee-correction";
 import { isLaunched } from "../src/lib/domain/lifecycle-state";
 
@@ -80,24 +81,27 @@ test("a club's handicap body follows its country on Club settings, Members and E
       await test.step(`${place.country || "no country yet"} → ${place.name}`, async () => {
         await prisma.organization.update({ where: { id: clubId }, data: { country: place.country, handicapPolicy: "club", handicapAuthorityId: "ghin" } });
 
-        await open(page, "/organization", page.locator("main").getByRole("tab", { name: /^Handicaps\b/ }));
-        await openSettingsTab(page, "Handicaps");
-        const panel = page.locator("section.card", { has: page.locator(".card-title", { hasText: /^Handicaps$/ }) }).first();
-        await expect(panel, "Club settings has no Handicaps panel").toBeVisible();
-        await expect(panel).toContainText(`Handicap body: ${place.name}`);
-        // Geographical, not picked.
-        await expect(panel.locator("select")).toHaveCount(0);
-        if (!place.country) await expect(panel).toContainText("add your club's country under Branding");
-        // Neither body choice — "<body> only" nor "<body> where a member has
-        // one" — is offered until a federation link fetches indexes (the team's
-        // rulings, 2026-10-24 — `federationLinkLive`). With the club's own
-        // record the only choice there is no button at all, and the panel
-        // says the link is coming, naming the body.
-        await expect(panel.getByRole("button", { name: `${place.short} only` }), "the service-only choice is offered").toHaveCount(0);
-        await expect(panel.getByRole("button", { name: `${place.short} where a member has one` }), "the where-a-member-has-one choice is offered").toHaveCount(0);
-        await expect(panel.locator("button[aria-pressed]"), "a lone choice button is drawn").toHaveCount(0);
-        await expect(panel).toContainText(`A live link that fetches indexes from ${place.prose} is coming.`);
-        if (place.id !== "ghin") await expect(panel).not.toContainText("GHIN");
+        // Today's Club settings, then the room that takes its place: the same panel, under a tab in one and a line in the other.
+        for (const look of CLUB_SETTINGS_LOOKS) {
+          await open(page, look.at("/organization"), page.locator("main").getByRole("tab", { name: /^Handicaps\b/ }).or(settingsLine(page, "handicaps")));
+          await openSettingsTab(page, "Handicaps");
+          const panel = page.locator("section.card", { has: page.locator(".card-title", { hasText: /^Handicaps$/ }) }).first();
+          await expect(panel, "Club settings has no Handicaps panel").toBeVisible();
+          await expect(panel).toContainText(`Handicap body: ${place.name}`);
+          // Geographical, not picked.
+          await expect(panel.locator("select")).toHaveCount(0);
+          if (!place.country) await expect(panel).toContainText("add your club's country under Branding");
+          // Neither body choice — "<body> only" nor "<body> where a member has
+          // one" — is offered until a federation link fetches indexes (the team's
+          // rulings, 2026-10-24 — `federationLinkLive`). With the club's own
+          // record the only choice there is no button at all, and the panel
+          // says the link is coming, naming the body.
+          await expect(panel.getByRole("button", { name: `${place.short} only` }), "the service-only choice is offered").toHaveCount(0);
+          await expect(panel.getByRole("button", { name: `${place.short} where a member has one` }), "the where-a-member-has-one choice is offered").toHaveCount(0);
+          await expect(panel.locator("button[aria-pressed]"), "a lone choice button is drawn").toHaveCount(0);
+          await expect(panel).toContainText(`A live link that fetches indexes from ${place.prose} is coming.`);
+          if (place.id !== "ghin") await expect(panel).not.toContainText("GHIN");
+        }
 
         await open(page, "/roster", page.getByRole("button", { name: /Add member/ }).first());
         await page.getByRole("button", { name: /Add member/ }).first().click();

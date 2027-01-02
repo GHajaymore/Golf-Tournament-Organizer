@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS, type ClubSettingsLook } from "./console/clubSettings";
 
 /**
  * EACH NEW LINE, PICKED ON CLUB SETTINGS AS A SECRETARY PICKS IT, AND READ BACK (2026-12-11,
@@ -64,14 +65,14 @@ test.afterAll(async () => {
 });
 
 /** Club settings, freshly drawn by the server, open on Money. */
-async function openMoney(page: Page) {
-  await page.goto(`/organization?bust=${Date.now()}`);
+async function openMoney(page: Page, look: ClubSettingsLook) {
+  await page.goto(look.at(`/organization?bust=${Date.now()}`));
   expect(new URL(page.url()).pathname, "sent away from Club settings — not signed in?").toBe("/organization");
   await expect(page.locator("main h1")).toBeVisible();
   return openSettingsTab(page, "Money");
 }
 
-test("each new line and currency is picked on Club settings, saved, and read back as that country writes a date and an amount", async ({ page, context, baseURL }, testInfo) => {
+for (const look of CLUB_SETTINGS_LOOKS) test(`${look.where}each new line and currency is picked on Club settings, saved, and read back as that country writes a date and an amount`, async ({ page, context, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
   const errors: string[] = [];
   watchPageErrors(page, errors, "secretary");
@@ -84,7 +85,7 @@ test("each new line and currency is picked on Club settings, saved, and read bac
     expect(await stored(), "CONTROL: the fixture club does not start American, so the first pick proves less").toEqual({ locale: "en-US", currency: "USD" });
 
     for (const line of LINES) {
-      const money = await openMoney(page);
+      const money = await openMoney(page, look);
       const dates = money.getByLabel("Dates and numbers", { exact: true });
       const currency = money.getByLabel("Currency", { exact: true });
 
@@ -101,7 +102,7 @@ test("each new line and currency is picked on Club settings, saved, and read bac
       await expect.poll(async () => (await stored()).currency, { timeout: 20_000, message: `${line.currency} was picked and not saved` }).toBe(line.currency);
 
       // Read back from a page the server draws from what is stored.
-      const again = await openMoney(page);
+      const again = await openMoney(page, look);
       await expect(again.getByLabel("Dates and numbers", { exact: true }), `${line.tag}: the stored line is not the one shown`).toHaveValue(line.tag);
       await expect(again.getByLabel("Currency", { exact: true }), `${line.tag}: the stored currency is not the one shown`).toHaveValue(line.currency);
       const example = again.locator("p", { hasText: "For example" }).locator("b");

@@ -50,6 +50,10 @@ describe("Club settings as lines, in the room", () => {
   it("every section is one shut line that says what is set now, and there is no row of tabs", async () => {
     // A tab's panel watches what is inside it: given here, so that tabs drawn in the room are told as tabs.
     vi.stubGlobal("MutationObserver", class { observe() {} disconnect() {} });
+    // And the row of tabs reads the address as it wakes (which section a link named) and may write it back: an address that names
+    // no section, and a history that takes the write. The lines read the same address and open nothing for it.
+    at("");
+    vi.stubGlobal("history", { replaceState() {} });
     await draw(room());
     const tabs = on.box.all().filter((n) => n.props.role === "tab" || n.props.role === "tablist");
     expect(tabs.length, "the room draws a row of tabs where its lines should be").toBe(0);

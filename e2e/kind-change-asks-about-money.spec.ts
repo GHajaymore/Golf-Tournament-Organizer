@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre } from "./rounds-fixture";
+import { openSettingsTab } from "./settings-tabs";
+import { CLUB_SETTINGS_LOOKS, type ClubSettingsLook } from "./console/clubSettings";
 
 /**
  * A SOCIETY THAT BECOMES A GOLF CLUB IS TOLD WHAT HAPPENS TO ITS MONEY FIRST.
@@ -37,10 +39,12 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-async function openSettings(page: Page) {
-  await page.goto(`/organization?bust=${Date.now()}`);
+async function openSettings(page: Page, look: ClubSettingsLook) {
+  await page.goto(look.at(`/organization?bust=${Date.now()}`));
   await expect(page, "sent away from Club settings — not signed in?").toHaveURL(/\/organization/, { timeout: 20_000 });
   expect(new URL(page.url()).pathname, "sent away from Club settings — not signed in?").toBe("/organization");
+  // "What this is" is under Name & branding: a shut line in the room, the tab already open on today's screen.
+  await openSettingsTab(page, "Name & branding");
   await expect(page.locator("main h1")).toBeVisible();
 }
 
@@ -53,8 +57,8 @@ async function chooseGolfClub(page: Page) {
   await option.click();
 }
 
-for (const answer of ["keep", "switch"] as const) {
-  test(`a society switched to a golf club is asked about its tournaments' money first, and "${answer}" does what it says`, async ({ page, context, baseURL }, testInfo) => {
+for (const look of CLUB_SETTINGS_LOOKS) for (const answer of ["keep", "switch"] as const) {
+  test(`${look.where}a society switched to a golf club is asked about its tournaments' money first, and "${answer}" does what it says`, async ({ page, context, baseURL }, testInfo) => {
     test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
     const errors: string[] = [];
     watchPageErrors(page, errors, "secretary");
@@ -75,7 +79,7 @@ for (const answer of ["keep", "switch"] as const) {
         return { kind: o.kind, moneyMode: o.moneyMode };
       };
 
-      await openSettings(page);
+      await openSettings(page, look);
       await chooseGolfClub(page);
 
       const question = whatThisIs(page).getByRole("alert");
@@ -97,7 +101,7 @@ for (const answer of ["keep", "switch"] as const) {
       await expect.poll(stored, { message: `"${answer}" did not store what it says` }).toEqual(want);
       await expect(question, "the question stayed up after it was answered").toHaveCount(0);
 
-      await openSettings(page);
+      await openSettings(page, look);
       await expect(
         whatThisIs(page).locator("label", { hasText: "Golf club" }).locator('input[type="radio"]'),
         "the golf club choice did not survive a reload",

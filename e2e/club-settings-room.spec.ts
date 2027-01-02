@@ -5,7 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { overflowing, pageSidewaysPx } from "./overflow";
 import { openSettingsTab } from "./settings-tabs";
-import { openAccessSection, openClubSettings, settingsLine, settingsLines } from "./console/clubSettings";
+import { THE_CLUB_SETTINGS_ROOM, TODAYS_CLUB_SETTINGS, clubSettingsFace, openAccessSection, openClubSettings, settingsLine, settingsLines, type ClubSettingsLook } from "./console/clubSettings";
 import { planFor } from "../src/lib/plans";
 
 /**
@@ -18,10 +18,15 @@ import { planFor } from "../src/lib/plans";
  *   3. three on the roster, the first removed, the same spot tapped again: two remain, and the row removed keeps its place.
  *   4. arrival: seven lines shut and no filled press lit; somebody waiting opens Staff & access; a failed payment opens Plan.
  *   5. `#plan`, `#money`, `#access`: that line open and in view, the others shut.
+ *   6. each subject saved, then read back after a reload and from the club's own row: the name, the golf words, the kind, the colour,
+ *      a house default; then posting rounds back, the currency, the time zone, the season and the money. Where indexes come from is
+ *      not a press while no link to a handicap body is live, so Handicaps is proved by the press it does have.
  *   7. an Admin has no Delete club and cannot remove the Commissioner; an event Admin who is not club staff reads, is told why,
  *      and is sent none of the club's staff.
  *  10. 320 wide, a club name of 60 letters: every line of one height, nothing wider than the screen.
  *  11. no signal on Save changes: what was typed is kept and it is said in the fold; an answer lost, pressed again: one change.
+ *  12. (with 6.6) a logo uploaded, and the spot where Upload an image stood tapped again 250 ms after the next control came to stand
+ *      there: the logo is still on the screen, and is in the club's row once saved. In the room, and on today's Club settings.
  *  13. Plan open: its buying presses stand under "Compare plans", which does not move.
  *
  * Every press is read back from the database. The names are the fixture's. Service workers are blocked, so no answer comes from a
@@ -56,24 +61,84 @@ const holdTheNextAnswer = async (page: Page) => {
   });
 };
 
-test.describe("@redesign the Club settings room", () => {
-  const walk = (key: string, title: string, work: (at: At) => Promise<void>) =>
-    test(title, async ({ page, context, baseURL }, testInfo) => {
-      test.setTimeout(180_000);
-      const errors: string[] = [];
-      watchPageErrors(page, errors);
-      const mark = `zz-croom-${key}-${testInfo.project.name}`;
-      const club = await rf.makeClub(mark, { timeZone: "America/New_York" });
-      try {
-        const { event } = await rf.makeEvent(club, "Spring Medal", { stages: [{}] });
-        await rf.signIn(context, baseURL!, club, event.id);
-        await work({ page, context, baseURL: baseURL!, club, mark, eventId: event.id });
-      } finally {
-        await rf.dropClub(mark);
-      }
-      expect(errors, errors.join("\n")).toEqual([]);
-    });
+/** One test: a club of its own, its secretary signed in, and the club taken away again. */
+const walk = (key: string, title: string, work: (at: At) => Promise<void>) =>
+  test(title, async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors);
+    const mark = `zz-croom-${key}-${testInfo.project.name}`;
+    const club = await rf.makeClub(mark, { timeZone: "America/New_York" });
+    try {
+      const { event } = await rf.makeEvent(club, "Spring Medal", { stages: [{}] });
+      await rf.signIn(context, baseURL!, club, event.id);
+      await work({ page, context, baseURL: baseURL!, club, mark, eventId: event.id });
+    } finally {
+      await rf.dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
 
+/** What takes a press at a place now, in its own words: said when a tap there did harm. */
+const standingAt = (page: Page, at: { x: number; y: number }) =>
+  page.evaluate(({ x, y }) => (document.elementFromPoint(x, y)?.closest("button, a, input, select, summary, label")?.textContent ?? "").trim() || "nothing that takes a press", at);
+
+/**
+ * ROW 12 WITH 6.6: HER OWN UPLOAD IS NOT UNDONE BY HER OWN SECOND TAP. An invented picture, drawn here, is picked through "Upload an
+ * image"; the row that says it was taken comes to stand over that press, with "Remove" in it. The spot is tapped again 250 ms after.
+ */
+const logoStays = (look: ClubSettingsLook) => async ({ page, club }: At) => {
+  const stored = async () => (await rf.prisma.organization.findUniqueOrThrow({ where: { id: club.orgId } })).logoUrl;
+  // Every picker the page opens is taken here, so one opened by the second tap waits and is said.
+  let pickers = 0;
+  page.on("filechooser", () => void (pickers += 1));
+  await page.goto(look.at(`/organization?bust=${Date.now()}`));
+  await clubSettingsFace(page);
+  const identity = await openSettingsTab(page, "Name & branding");
+  const upload = identity.getByRole("button", { name: "Upload an image" });
+  const taken = identity.getByText("Uploaded image");
+  await live(upload, "the logo's upload");
+  await expect(taken, "CONTROL: a new club already has an uploaded logo").toHaveCount(0);
+  expect(await stored(), "CONTROL: a new club already has a logo").toBe("");
+
+  const picture = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 96;
+    canvas.height = 64;
+    const ink = canvas.getContext("2d")!;
+    ink.fillStyle = "#1d6b4f";
+    ink.fillRect(0, 0, 96, 64);
+    ink.fillStyle = "#f4e9c8";
+    ink.beginPath();
+    ink.arc(48, 32, 20, 0, Math.PI * 2);
+    ink.fill();
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const spot = await middleOf(upload);
+  const [picker] = await Promise.all([page.waitForEvent("filechooser"), page.mouse.click(spot.x, spot.y)]);
+  await picker.setFiles({ name: "zz-crest.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
+  await expect(taken, "the picture was not taken").toBeVisible({ timeout: 20_000 });
+  await expect(identity.getByRole("button", { name: "Remove", exact: true }), "CONTROL: an uploaded logo has no Remove, so no press could undo it").toBeVisible();
+  expect(pickers, "CONTROL: the first tap did not open one picker").toBe(1);
+
+  // The same spot, 250 ms after the next control came to stand there.
+  await page.waitForTimeout(250);
+  const under = await standingAt(page, spot);
+  await page.mouse.click(spot.x, spot.y);
+  await page.waitForTimeout(500); // a logo taken off would be off the screen by now
+  await expect(taken, `a second tap where Upload an image stood took her logo off again: the tap came down on "${under}" (pickers opened: ${pickers})`).toBeVisible();
+
+  await identity.getByRole("button", { name: "Save changes" }).click();
+  await expect.poll(stored, { timeout: 20_000, message: `the logo is not in the club's stored row (the second tap came down on "${under}")` }).toMatch(/^data:image\/(png|jpeg);base64,/);
+  await expect(identity.getByRole("button", { name: "Saved" }), "the save was not answered").toBeVisible({ timeout: 20_000 });
+  await page.reload();
+  await clubSettingsFace(page);
+  const again = await openSettingsTab(page, "Name & branding");
+  await expect(again.getByText("Uploaded image"), "the logo is not on the screen after a reload").toBeVisible();
+  expect(await stored(), "the logo left the club's row at the reload").toMatch(/^data:image\/(png|jpeg);base64,/);
+};
+
+test.describe("@redesign the Club settings room", () => {
   for (const [key, press, done, status] of [
     ["add", "Add as Admin", "added as Admin.", "approved"],
     ["decline", "Decline", "declined.", "declined"],
@@ -396,4 +461,125 @@ test.describe("@redesign the Club settings room", () => {
     await page.reload();
     await expect(settingsLine(page, "plan"), "the link's line is shut after a reload").toHaveAttribute("aria-expanded", "true");
   });
+
+  walk("kept-name", "each subject saved is read back after a reload and from the club's row: the name, the golf words, the kind, the colour, a house default", async ({ page, club, mark }) => {
+    const row = () => rf.prisma.organization.findUniqueOrThrow({ where: { id: club.orgId } });
+    const renamed = `${mark} Golf Society of the Moss`;
+    await openClubSettings(page);
+
+    // ── Name & branding: the name ──
+    const identity = await openSettingsTab(page, "Name & branding");
+    const name = identity.getByLabel("Organization name");
+    await live(name, "the club's name");
+    await name.fill(renamed);
+    await identity.getByRole("button", { name: "Save changes" }).click();
+    await expect.poll(async () => (await row()).name, { timeout: 20_000, message: "the name was not stored" }).toBe(renamed);
+    await expect(identity.getByRole("button", { name: "Saved" }), "the name's save was not answered").toBeVisible({ timeout: 20_000 });
+
+    // ── the golf words ──
+    const words = identity.locator("select#golf-terms");
+    await words.selectOption("uk");
+    await expect.poll(async () => (await row()).golfTerms, { timeout: 20_000, message: "the golf words were not stored" }).toBe("uk");
+    await expect(words, "the golf words' save was not answered").toBeEnabled({ timeout: 20_000 });
+
+    // ── the kind: a golf club becomes a society or league, and is asked about its one tournament's money first ──
+    const kinds = identity.locator("section.card", { has: page.getByText("What this is", { exact: true }) });
+    const society = kinds.locator("label", { hasText: /^(Society or league|League or association|Golf association)/ });
+    await expect(society, "CONTROL: What this is does not offer a society or league").toHaveCount(1);
+    await society.click();
+    await expect(kinds.getByRole("alert"), "a change of kind that moves a tournament's money asked nothing").toBeVisible({ timeout: 20_000 });
+    expect((await row()).kind, "asked, and changed already").toBe("club");
+    await kinds.getByRole("button", { name: "Keep their money as it is" }).click();
+    await expect.poll(async () => (await row()).kind, { timeout: 20_000, message: "the kind was not stored" }).toBe("community");
+    await expect(kinds.getByRole("alert"), "the question stayed up after it was answered").toHaveCount(0, { timeout: 20_000 });
+
+    // ── Colour ──
+    const colour = await openSettingsTab(page, "Colour");
+    await colour.locator("summary", { hasText: "Change colours" }).click();
+    await colour.getByRole("button", { name: /^Light\b/ }).click();
+    await colour.getByRole("button", { name: "Save theme" }).click();
+    await expect.poll(async () => (await row()).themeAppearance, { timeout: 20_000, message: "the look was not stored" }).toBe("light");
+
+    // ── House defaults: scores are not dictated at this club ──
+    const defaults = await openSettingsTab(page, "House defaults");
+    const voice = defaults.getByLabel("Let scores be dictated out loud instead of typed");
+    await expect(voice, "CONTROL: a new club does not start with voice entry on").toBeChecked();
+    await voice.uncheck();
+    await defaults.getByRole("button", { name: /^Save settings/ }).first().click();
+    await expect.poll(async () => (await row()).defaultVoiceEntry, { timeout: 20_000, message: "the house default was not stored" }).toBe(false);
+
+    // ── after a reload, in the room: every one as it was saved ──
+    await page.reload();
+    await expect(settingsLines(page), "the reload left the room").toHaveCount(7);
+    await expect(page.locator(".page-kicker").first(), "the band does not say the new name").toContainText(renamed, { ignoreCase: true });
+    await expect(settingsLine(page, "theme"), "the line does not say the look that was saved").toContainText("Light, ");
+    const again = await openSettingsTab(page, "Name & branding");
+    await expect(again.getByLabel("Organization name"), "the name is not in its box after a reload").toHaveValue(renamed);
+    await expect(again.locator("select#golf-terms"), "the golf words are not chosen after a reload").toHaveValue("uk");
+    await expect(again.locator("section.card", { has: page.getByText("What this is", { exact: true }) }).locator("label", { hasText: /^(Society or league|League or association|Golf association)/ }).locator('input[type="radio"]'), "the kind is not chosen after a reload").toBeChecked();
+    await expect((await openSettingsTab(page, "House defaults")).getByLabel("Let scores be dictated out loud instead of typed"), "the house default came back after a reload").not.toBeChecked();
+    const stored = await row();
+    expect({ name: stored.name, golfTerms: stored.golfTerms, kind: stored.kind, themeAppearance: stored.themeAppearance, defaultVoiceEntry: stored.defaultVoiceEntry }, "the club's row after the reload").toEqual({ name: renamed, golfTerms: "uk", kind: "community", themeAppearance: "light", defaultVoiceEntry: false });
+  });
+
+  walk("kept-money", "each subject saved is read back after a reload and from the club's row: posting rounds back, the currency, the time zone, the season, the money", async ({ page, club }) => {
+    const row = () => rf.prisma.organization.findUniqueOrThrow({ where: { id: club.orgId } });
+    await openClubSettings(page);
+
+    // ── Handicaps: its one press today (where indexes come from is said, not chosen, until a link to a body is live) ──
+    const handicaps = await openSettingsTab(page, "Handicaps");
+    const posting = handicaps.locator("label", { hasText: /^Send finished competition rounds to / });
+    await live(posting.locator("input"), "posting rounds back");
+    await expect(posting.locator("input"), "CONTROL: a new club already posts its rounds").not.toBeChecked();
+    await posting.click();
+    await expect.poll(async () => (await row()).scoreReportingEnabled, { timeout: 20_000, message: "posting rounds back was not stored" }).toBe(true);
+    await expect(posting.locator("input"), "posting rounds back was stored and its box is not ticked").toBeChecked({ timeout: 20_000 });
+
+    // ── Money: the currency, the time zone, the season, and how money works here ──
+    const money = await openSettingsTab(page, "Money");
+    const currency = money.getByRole("combobox", { name: "Currency" });
+    await live(currency, "the currency");
+    await currency.selectOption("GBP");
+    await expect.poll(async () => (await row()).currency, { timeout: 20_000, message: "the currency was not stored" }).toBe("GBP");
+    await expect(currency, "the currency's save was not answered").toBeEnabled({ timeout: 20_000 });
+
+    const zone = money.locator("select#club-time-zone");
+    await zone.selectOption("Europe/London");
+    await expect.poll(async () => (await row()).timeZone, { timeout: 20_000, message: "the time zone was not stored" }).toBe("Europe/London");
+    await expect(zone, "the time zone's save was not answered").toBeEnabled({ timeout: 20_000 });
+
+    // A season from April to March, kept as month and day.
+    const starts = money.getByLabel("Season starts", { exact: true });
+    const ends = money.getByLabel("Season ends", { exact: true });
+    await starts.fill("2026-04-01");
+    await expect.poll(async () => (await row()).seasonStartsOn, { timeout: 20_000, message: "the season's first day was not stored" }).toBe("04-01");
+    await ends.fill("2026-03-31");
+    await expect.poll(async () => (await row()).seasonEndsOn, { timeout: 20_000, message: "the season's last day was not stored" }).toBe("03-31");
+
+    const kitty = money.getByRole("radio", { name: /Tournament kitty/ });
+    await kitty.click();
+    await expect.poll(async () => (await row()).moneyMode, { timeout: 20_000, message: "how money works here was not stored" }).toBe("float");
+    await expect(kitty, "the money was stored and its choice is not marked").toBeChecked({ timeout: 20_000 });
+
+    // ── after a reload, in the room: every one as it was saved ──
+    await page.reload();
+    await expect(settingsLines(page), "the reload left the room").toHaveCount(7);
+    await expect(settingsLine(page, "money"), "the line does not say the currency and the zone that were saved").toContainText("Pound sterling, London time");
+    const posted = (await openSettingsTab(page, "Handicaps")).locator("label", { hasText: /^Send finished competition rounds to / }).locator("input");
+    await expect(posted, "posting rounds back is not ticked after a reload").toBeChecked();
+    const again = await openSettingsTab(page, "Money");
+    await expect(again.getByRole("combobox", { name: "Currency" }), "the currency is not chosen after a reload").toHaveValue("GBP");
+    await expect(again.locator("select#club-time-zone"), "the time zone is not chosen after a reload").toHaveValue("Europe/London");
+    await expect(again.getByLabel("Season starts", { exact: true }), "the season's first day is not in its box after a reload").toHaveValue("2026-04-01");
+    await expect(again.getByLabel("Season ends", { exact: true }), "the season's last day is not in its box after a reload").toHaveValue("2026-03-31");
+    await expect(again.getByRole("radio", { name: /Tournament kitty/ }), "the money is not chosen after a reload").toBeChecked();
+    const stored = await row();
+    expect({ scoreReportingEnabled: stored.scoreReportingEnabled, currency: stored.currency, timeZone: stored.timeZone, seasonStartsOn: stored.seasonStartsOn, seasonEndsOn: stored.seasonEndsOn, moneyMode: stored.moneyMode }, "the club's row after the reload").toEqual({ scoreReportingEnabled: true, currency: "GBP", timeZone: "Europe/London", seasonStartsOn: "04-01", seasonEndsOn: "03-31", moneyMode: "float" });
+  });
+
+  walk("logo", "a logo uploaded, and the spot where Upload an image stood tapped again 250 ms after: the logo is kept, and stored", logoStays(THE_CLUB_SETTINGS_ROOM));
+});
+
+test.describe("today's Club settings", () => {
+  walk("logo-today", "a logo uploaded, and the spot where Upload an image stood tapped again 250 ms after: the logo is kept, and stored", logoStays(TODAYS_CLUB_SETTINGS));
 });
