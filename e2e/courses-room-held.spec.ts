@@ -9,6 +9,8 @@ import { openCourses, library, coursesDock, courseLine, openCourse, pressTheFoot
  *
  *   1. an answer that never comes, to Save tees, Remove them, Add course (pasted) and Add to library: the room stays, with what was typed
  *   2. a card saved after somebody else renamed the course, and a slope after somebody renamed the tees: the new names stay
+ *   2b. a slope or a par somebody else changed meanwhile: a name saved here leaves it, a figure typed over it is refused where Save was
+ *       pressed with the typing kept, and the next press is over the figures now shown (the QA Director's condition, 2 Jan 2027)
  *   3. Verify card over a card changed since this screen was drawn: said, not stored, and the next press is over the card now shown
  *   4. a home course that was refused: the box goes back to the one the club holds
  *   5. a course somebody else removed: pressed here, its line says Removed
@@ -67,13 +69,15 @@ async function losesTheAnswer(page: Page) {
   await page.route("**/*", async (route) => {
     const req = route.request();
     if (req.method() !== "POST" || !req.headers()["next-action"]) return route.fallback();
-    await route.fetch().catch(() => null);
+    // Its own connection: one kept open is handed to the page's next save after this one is dropped.
+    await route.fetch({ headers: { ...req.headers(), connection: "close" } }).catch(() => null);
     await route.abort();
   });
 }
 const signalIsBack = (page: Page) => page.unrouteAll({ behavior: "ignoreErrors" });
-async function theRoomStays(page: Page, after: string) {
-  await expect(page.getByText(/before the answer came back/).first(), `${after}: a lost answer is not said`).toBeVisible({ timeout: 20_000 });
+/** The room is still there, and the lost answer is said in `where`: the part of it the press was in. */
+async function theRoomStays(page: Page, after: string, where: Locator) {
+  await expect(where.getByText(/before the answer came back/).first(), `${after}: a lost answer is not said where the press was`).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(DIDNT_LOAD), `${after}: the screen was taken away`).toHaveCount(0);
   await expect(library(page), `${after}: the room is gone`).toBeVisible();
 }
@@ -91,6 +95,9 @@ test.describe("@redesign the Courses room, in a hurry and by two people", () => 
     test.skip(!["desktop", "phone", "small-phone"].includes(testInfo.project.name), "walked at laptop, phone and small phone size");
     test.setTimeout(180_000);
   });
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
 
   test("row 1a: no answer to Save tees or to removing a set: the room stays with what was typed", async ({ page, baseURL }, testInfo) => {
     await atTheDesk("lost-tees", { page, baseURL }, testInfo, async ({ three }) => {
@@ -100,7 +107,7 @@ test.describe("@redesign the Courses room, in a hurry and by two people", () => 
       await open.getByLabel("Slope").fill("122");
       await losesTheAnswer(page);
       await button(open, "Save tees").click();
-      await theRoomStays(page, "Save tees");
+      await theRoomStays(page, "Save tees", open);
       await expect(open.getByLabel("Name", { exact: true }), "the tees being typed are gone").toHaveValue("Zz Red");
       await expect(open.getByLabel("Slope")).toHaveValue("122");
       await signalIsBack(page);
@@ -109,7 +116,7 @@ test.describe("@redesign the Courses room, in a hurry and by two people", () => 
       await again.getByTitle("Remove these tees").first().click();
       await losesTheAnswer(page);
       await button(again, "Remove them").click();
-      await theRoomStays(page, "Remove them");
+      await theRoomStays(page, "Remove them", again);
     });
   });
 
@@ -120,7 +127,7 @@ test.describe("@redesign the Courses room, in a hurry and by two people", () => 
       await pasteACourse(page, `${club.mark} Pasted`);
       await losesTheAnswer(page);
       await button(library(page), "Add course").click();
-      await theRoomStays(page, "Add course");
+      await theRoomStays(page, "Add course", library(page));
       await expect(library(page).getByLabel("Course name"), "the pasted card is gone").toHaveValue(`${club.mark} Pasted`);
       await signalIsBack(page);
       try {
@@ -132,7 +139,7 @@ test.describe("@redesign the Courses room, in a hurry and by two people", () => 
         await expect(add).toBeVisible({ timeout: 20_000 });
         await losesTheAnswer(page);
         await add.click();
-        await theRoomStays(page, "Add to library");
+        await theRoomStays(page, "Add to library", library(page));
         await signalIsBack(page);
       } finally {
         await prisma.courseCatalog.deleteMany({ where: { id: known } });
@@ -172,6 +179,74 @@ test.describe("@redesign the Courses room, in a hurry and by two people", () => 
       expect((await held(ids[0])).name).toBe(`${club.mark} Typed here`);
       await page.reload();
       await expect(courseLine(page, `${club.mark} Typed here`), "after a reload the room does not show the name typed").toBeVisible();
+    });
+  });
+
+  test("row 2b: a slope or a par somebody else changed meanwhile is never put back, and a figure typed over it is refused with the typing kept", async ({ page, baseURL }, testInfo) => {
+    await atTheDesk("figures", { page, baseURL }, testInfo, async ({ club, three, ids }) => {
+      const saves = savesOf(page);
+      const [set] = (await held(ids[0])).tees;
+      const slopeHeld = async () => (await held(ids[0])).tees[0].slopeRating;
+      const parsHeld = async () => JSON.parse((await held(ids[1])).pars) as number[];
+
+      // THE SLOPE. Only the name of the set is typed here; another desk makes the slope 135 meanwhile.
+      let open = await openCourse(page, three[0]);
+      await open.getByTitle("Edit these tees").first().click();
+      await expect(open.getByLabel("Slope"), "CONTROL: the set did not open on the slope the club held").toHaveValue("125");
+      await open.getByLabel("Name", { exact: true }).fill("Zz Amber");
+      await prisma.tee.update({ where: { id: set.id }, data: { slopeRating: 135 } });
+      await button(open, "Save tees").click();
+      await settled(page, saves, "Save tees");
+      const [renamed] = (await held(ids[0])).tees;
+      expect([renamed.name, renamed.slopeRating], "SERIOUS: a rename of the set put back the slope another desk had changed").toEqual(["Zz Amber", 135]);
+
+      // A slope typed over one this desk never saw: refused under Save tees, the typing kept, nothing stored.
+      await openCourses(page);
+      open = await openCourse(page, three[0]);
+      await open.getByTitle("Edit these tees").first().click();
+      await expect(open.getByLabel("Slope"), "CONTROL: the room was not drawn with the slope of 135").toHaveValue("135");
+      await open.getByLabel("Slope").fill("128");
+      await prisma.tee.update({ where: { id: set.id }, data: { slopeRating: 140 } });
+      await button(open, "Save tees").click();
+      await expect(open, "a slope typed over one nobody here saw is not refused where Save tees was pressed").toContainText("changed to 140 on another screen", { timeout: 20_000 });
+      await settled(page, saves, "Save tees, refused");
+      expect(await slopeHeld(), "SERIOUS: a slope typed over one this desk never saw was stored over it").toBe(140);
+      await expect(open.getByLabel("Slope"), "the refusal threw away the slope that was typed").toHaveValue("128");
+      // Pressed again, over the figure now said: the desk has seen 140, and its 128 is its own.
+      await button(open, "Save tees").click();
+      await expect.poll(slopeHeld, { timeout: 20_000, message: "Save tees, pressed again over the slope now shown, did not save" }).toBe(128);
+      await settled(page, saves, "Save tees, again");
+
+      // THE PARS. The 1st and 2nd are typed here; another desk makes the 17th a 5 and the 18th a 3 meanwhile.
+      const theirs = [...PARS.slice(0, 16), 5, 3];
+      await openCourses(page);
+      open = await openCourse(page, three[1]);
+      await button(open, "Edit the card").click();
+      await page.getByLabel("Par, hole 1", { exact: true }).fill("5");
+      await page.getByLabel("Par, hole 2", { exact: true }).fill("4");
+      await prisma.course.update({ where: { id: ids[1] }, data: { pars: JSON.stringify(theirs) } });
+      await pressTheFoot(page, "Save course");
+      await expect(library(page), "pars typed over a card nobody here saw are not refused in the room").toContainText(`The pars of ${three[1]} were changed on another screen`, { timeout: 20_000 });
+      await settled(page, saves, "Save course, refused");
+      expect(await parsHeld(), "SERIOUS: the pars as this desk first saw them were put back over the ones another desk saved").toEqual(theirs);
+      await expect(page.getByLabel("Par, hole 1", { exact: true }), "the refusal threw away the par that was typed").toHaveValue("5");
+      await expect(page.getByLabel("Par, hole 17", { exact: true }), "a box nobody typed in still shows the par the club no longer holds").toHaveValue("5");
+      // Pressed again, over the card now shown: the two holes typed are stored, and the other desk's two stay.
+      await pressTheFoot(page, "Save course");
+      await expect.poll(parsHeld, { timeout: 20_000, message: "Save course, pressed again over the card now shown, did not save" }).toEqual([5, 4, ...theirs.slice(2)]);
+      await settled(page, saves, "Save course, again");
+
+      // A name typed here, and a par changed there meanwhile: the name is stored and the par is theirs.
+      const theirsAgain = [5, 4, 4, 3, 4, ...theirs.slice(5)];
+      await openCourses(page);
+      open = await openCourse(page, three[1]);
+      await button(open, "Edit the card").click();
+      await page.getByLabel("Course name").fill(`${club.mark} Typed here`);
+      await prisma.course.update({ where: { id: ids[1] }, data: { pars: JSON.stringify(theirsAgain) } });
+      await pressTheFoot(page, "Save course");
+      await expect.poll(async () => (await held(ids[1])).name, { timeout: 20_000, message: "CONTROL: the name typed was not stored" }).toBe(`${club.mark} Typed here`);
+      await settled(page, saves, "Save course, the name");
+      expect(await parsHeld(), "SERIOUS: a rename of the course put back the pars another desk had changed").toEqual(theirsAgain);
     });
   });
 
