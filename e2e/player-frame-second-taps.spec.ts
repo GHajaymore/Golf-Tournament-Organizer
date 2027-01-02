@@ -478,14 +478,16 @@ test.describe("@redesign the player's new look: a tap on the same spot does noth
             ...place,
             says: `Certify my card ${door.name}, in the new look`,
             then: async ({ page }, stood) => {
-              const change = changeMyCard(page);
-              await expect(change, "CONTROL: the certified card does not offer Change my card").toBeVisible({ timeout: 15_000 });
+              // Where it comes up under the finger (at 320 on My card) the repeat has met it, and it asks: its yes stands there instead.
+              const change = changeMyCard(page).or(page.getByRole("button", { name: "Change it", exact: true }));
+              await expect(change, "CONTROL: the certified card offers neither Change my card nor its question").toBeVisible({ timeout: 15_000 });
+              const stands = (await change.innerText()).trim();
               const box = (await change.boundingBox())!;
               // On the screen and not down the page: the card gets shorter as it is certified, and the finger stays where it is.
               const rolled = await page.evaluate(() => window.scrollY);
               const under = box.y + box.height / 2 > (stood.top + stood.bottom) / 2;
               const clear = Math.round(under ? box.y - stood.bottom : stood.top - (box.y + box.height));
-              const measured = `${page.viewportSize()?.width} px: on the screen Certify stood from ${Math.round(stood.top)} to ${Math.round(stood.bottom)}, and Change my card stands from ${Math.round(box.y)} to ${Math.round(box.y + box.height)}, ${clear} px clear ${under ? "under" : "over"} it (the page rolled ${Math.round(stood.rolled)}, then ${Math.round(rolled)})`;
+              const measured = `${page.viewportSize()?.width} px: on the screen Certify stood from ${Math.round(stood.top)} to ${Math.round(stood.bottom)}, and ${stands} stands from ${Math.round(box.y)} to ${Math.round(box.y + box.height)}, ${clear} px clear ${under ? "under" : "over"} it (the page rolled ${Math.round(stood.rolled)}, then ${Math.round(rolled)})`;
               testInfo.annotations.push({ type: "answer", description: measured });
             },
           },
