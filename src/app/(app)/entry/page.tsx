@@ -551,7 +551,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           )}
         </div>
         {isStaff && (
-          <nav aria-label="Matches in this round" style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "12px 0" }}>
+          <nav className="tap-round" aria-label="Matches in this round" style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "12px 0" }}>
             {roundMatches.map((m) => {
               const [a, b] = sidesOf(m);
               return (
@@ -563,26 +563,21 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
                   // Wrapped, not cut off: two pairs' names and the standing are wider than a small phone.
                   style={{ fontSize: 13, whiteSpace: "normal", maxWidth: "100%" }}
                 >
-                  {a} v {b}
-                  {signOff.get(m.id)?.standing ? ` · ${signOff.get(m.id)?.standing}` : ""}
-                  {signOff.get(m.id)?.waiting ? " · Awaiting approval" : signOff.get(m.id)?.disputed ? " · Disputed" : ""}
+                  {/* As tall and as wide from the start as the longest it can say: it changes as the card under it is tapped. */}
+                  <span className="keeps-room">
+                    <span>
+                      {a} v {b}
+                      {signOff.get(m.id)?.standing ? ` · ${signOff.get(m.id)?.standing}` : ""}
+                      {signOff.get(m.id)?.waiting ? " · Awaiting approval" : signOff.get(m.id)?.disputed ? " · Disputed" : ""}
+                    </span>
+                    {[a, b].flatMap((n) => [`${n} 10 up with 10 to play`, `${n} 10 & 8 · Awaiting approval`]).map((longest) => (
+                      <span key={longest} aria-hidden="true" data-room={`${a} v ${b} · ${longest}`} />
+                    ))}
+                  </span>
                 </Link>
               );
             })}
           </nav>
-        )}
-        {/* ABOVE the card, not below it: the card keeps its own bar fixed to
-            the foot of a small phone, and the end of the page sat under it
-            for good at 320px. It is also where somebody sent here by the
-            Dashboard's "Review" looks first. */}
-        {isStaff && row && rowSignOff?.waiting && (
-          <ConfirmMatchResult key={row.id} matchId={row.id} result={rowSignOff.result} seen={rowSignOff.seen} />
-        )}
-        {session.viewRole === "admin" && row && rowSignOff?.signedOff && (
-          <ReopenMatchResult key={`reopen-${row.id}`} matchId={row.id} result={rowSignOff.result} />
-        )}
-        {session.viewRole === "admin" && row && rowSignOff?.disputed && (
-          <ReopenMatchResult key={`disputed-${row.id}`} matchId={row.id} result={rowSignOff.standing} disputed />
         )}
         {/* ONE KEY FOR IT AND THE CARD, as on the cards' view below: the two open together, and again together when another match is opened. */}
         <Fragment key={`${stage.id} ${row?.id ?? ""} ${clearsTapped}`}>
@@ -618,6 +613,21 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               eventName={state.event.name}
               saveHoles={keepMyMatchHoles}
               saveResult={keepMyMatchResult}
+              // Signing off comes with the hole that decides, so it stands under the card, not over what is tapped. Its match says
+              // "Awaiting approval" in the list above.
+              footer={
+                <>
+                  {rowSignOff?.waiting && (
+                    <ConfirmMatchResult key={row.id} matchId={row.id} result={rowSignOff.result} seen={rowSignOff.seen} />
+                  )}
+                  {session.viewRole === "admin" && rowSignOff?.signedOff && (
+                    <ReopenMatchResult key={`reopen-${row.id}`} matchId={row.id} result={rowSignOff.result} />
+                  )}
+                  {session.viewRole === "admin" && rowSignOff?.disputed && (
+                    <ReopenMatchResult key={`disputed-${row.id}`} matchId={row.id} result={rowSignOff.standing} disputed />
+                  )}
+                </>
+              }
             />
           </DistanceUnitProvider>
         )}

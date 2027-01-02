@@ -5,6 +5,7 @@ import { keepGroup, handOverGroup, confirmPlayMatch, disputePlayMatch, disputePl
 import { ConcessionBeneath } from "./ConcessionBeneath";
 import { Icon } from "./Icon";
 import { inWords, useAction } from "./useAction";
+import { useSecondTap } from "./useSecondTap";
 import { CERTIFIED_LINE, FOLLOWER_CERTIFIED_LINE } from "@/lib/domain/card-approval";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { answerOf, figuresOf, type KeptHole } from "@/lib/domain/phone-card";
@@ -117,6 +118,7 @@ export function KeepingBar({
 }) {
   const router = useRouter();
   const [asking, setAsking] = useState<null | "take" | { to: string; name: string }>(null);
+  const unread = useSecondTap(String(asking !== null));
   const [handing, setHanding] = useState(false);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -187,7 +189,7 @@ export function KeepingBar({
             <div role="group" aria-label="Hand over the card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <p style={{ margin: 0, fontSize: 15 }}>{handOverQuestion(asking.name)}</p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                <button type="button" className="btn btn-name btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => handTo(asking.to)}>
+                <button type="button" className="btn btn-name btn-primary" style={{ minHeight: 48 }} disabled={pending} {...unread} onClick={() => handTo(asking.to)}>
                   {pending ? "Handing over…" : `Yes, hand it to ${asking.name.split(" ")[0]}`}
                 </button>
                 <button type="button" className="btn btn-secondary" style={{ minHeight: 48 }} disabled={pending} onClick={() => setAsking(null)}>
@@ -211,7 +213,7 @@ export function KeepingBar({
             <div role="group" aria-label="Take over the card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <p style={{ margin: 0, fontSize: 15 }}>{takeOverQuestion(keeperName)}</p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => take(true)}>
+                <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} {...unread} onClick={() => take(true)}>
                   {pending ? "Taking over…" : "Yes, take over"}
                 </button>
                 <button type="button" className="btn btn-secondary" style={{ minHeight: 48 }} disabled={pending} onClick={() => setAsking(null)}>
@@ -405,6 +407,7 @@ export function EndCheckPanel({ check, onSigned }: { check: EndCheckView; /** Th
   // The one way a press reports its refusal (`useAction`): always in words, and the page redrawn after.
   const { run: act, pending, error } = useAction({ refresh: true });
   const [asking, setAsking] = useState(false);
+  const unread = useSecondTap(String(asking));
   const [status, setStatus] = useState<string>(check.status);
   const [agreed, setAgreed] = useState(check.kind === "match" ? check.agreed : false);
   // Whose card, in which round, was on the screen when this was drawn: the one a signature is for.
@@ -453,7 +456,7 @@ export function EndCheckPanel({ check, onSigned }: { check: EndCheckView; /** Th
           <div role="group" aria-label="Dispute the result" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <p style={{ margin: 0, fontSize: 15 }}>Tell the committee this result isn&rsquo;t right? It stays off the leaderboard until they settle it.</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => run(() => disputePlayMatch(check.matchId, check.seen), "disputed")}>
+              <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} {...unread} onClick={() => run(() => disputePlayMatch(check.matchId, check.seen), "disputed")}>
                 Yes, it&rsquo;s not right
               </button>
               <button type="button" className="btn btn-secondary" style={{ minHeight: 48 }} disabled={pending} onClick={() => setAsking(false)}>
@@ -506,7 +509,7 @@ export function EndCheckPanel({ check, onSigned }: { check: EndCheckView; /** Th
         <div role="group" aria-label="Dispute your card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <p style={{ margin: 0, fontSize: 15 }}>Tell the committee something on your card is wrong? It stays off the leaderboard until they settle it.</p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => run(() => disputePlayCard(), "disputed")}>
+            <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} {...unread} onClick={() => run(() => disputePlayCard(), "disputed")}>
               Yes, something&rsquo;s wrong
             </button>
             <button type="button" className="btn btn-secondary" style={{ minHeight: 48 }} disabled={pending} onClick={() => setAsking(false)}>

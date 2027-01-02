@@ -40,6 +40,7 @@ import { holesSkipped } from "@/lib/domain/next-hole";
 import { Icon } from "./Icon";
 import { ConcessionBeneath } from "./ConcessionBeneath";
 import { HoleResultCard } from "./HoleResultCard";
+import { keepsItsRoom } from "@/lib/keeps-its-room";
 import { firstName } from "@/lib/format";
 import { matchSideLabels, sideMarks, wonBy } from "@/lib/domain/match-sides";
 import type { KeptMatch } from "@/lib/services/match-card";
@@ -908,6 +909,50 @@ function TapCard(props: MatchKeeperProps) {
             />
           </div>
         )}
+        {/* ONE HOLE AT A TIME (2026-10-07). This was eighteen tiles of three
+            13px buttons about 28px tall under the thumb of somebody walking
+            off a green. Side A first, as drawn, whoever holds the phone. */}
+        <HoleResultCard
+          holes={Array.from({ length: holeCount }, (_, i) => holes[i] ?? null)}
+          aName={m.aName}
+          bName={m.bName}
+          aLabel={wonBy(sideA)}
+          bLabel={wonBy(sideB)}
+          pars={props.pars ?? []}
+          yards={props.yards ?? []}
+          strokeIndex={props.strokeIndex ?? []}
+          shownStrokeIndex={props.cardStrokeIndex}
+          firstHole={props.firstHole ?? 1}
+          startHole={m.startHole ?? 1}
+          shotsOn={props.matchShots ? (h) => ({ a: props.matchShots?.a[h] ?? 0, b: props.matchShots?.b[h] ?? 0 }) : undefined}
+          marks={marks}
+          // Where each hole's result is — on this phone, sent, or not sent — from the queue itself.
+          // While a copy for another pair is on its way the queue holds THAT card, and none of it is this one's.
+          sync={forAnotherPair ? undefined : withChanged(matchQueue.holes, said.over.map((h) => h.index))}
+          refusal={doing(matchQueue.refusal, `press ${TRY_SAVING_AGAIN}`)}
+          readOnly={!!forAnotherPair}
+          noteFor={
+            m.sideShots
+              ? (h) => {
+                  const four = m.sideShots ?? [];
+                  // First names, unless two of the four share one.
+                  const firsts = four.map((p) => firstName(p.name) || p.name);
+                  const called = (i: number) => (firsts.filter((f) => f === firsts[i]).length > 1 ? four[i].name : firsts[i]);
+                  const getting = four
+                    .map((p, i) => ({ p, i }))
+                    .filter(({ p }) => (p.perHole[h] ?? 0) > 0)
+                    .map(({ p, i }) => `${called(i)}${(p.perHole[h] ?? 0) > 1 ? ` (${p.perHole[h]})` : ""}`);
+                  return getting.length ? `Shots here: ${getting.join(", ")}` : "No shots on this hole";
+                }
+              : undefined
+          }
+          seenOn={sender.seenOn}
+          onPick={setHole}
+        />
+
+        {/* WHAT COMES, GOES OR GROWS AS HOLES ARE TAPPED STANDS UNDER THE CARD (1 Jan 2027). Over it, it moved the answers, and a tap on
+            its way was lost or stepped to another hole. Never shorter while its match is open: at the page's end that moves them too. */}
+        <div ref={keepsItsRoom()} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", gap: 14, fontSize: 13 }}>
           <span>{sideA} <b>{aHoles}</b></span>
           <span>Halved <b>{halved}</b></span>
@@ -958,48 +1003,6 @@ function TapCard(props: MatchKeeperProps) {
           );
         })()}
         <ConcessionBeneath match={m} holes={holes} />
-
-        {/* ONE HOLE AT A TIME (2026-10-07). This was eighteen tiles of three
-            13px buttons about 28px tall under the thumb of somebody walking
-            off a green. Side A first, as drawn, whoever holds the phone. */}
-        <HoleResultCard
-          holes={Array.from({ length: holeCount }, (_, i) => holes[i] ?? null)}
-          aName={m.aName}
-          bName={m.bName}
-          aLabel={wonBy(sideA)}
-          bLabel={wonBy(sideB)}
-          pars={props.pars ?? []}
-          yards={props.yards ?? []}
-          strokeIndex={props.strokeIndex ?? []}
-          shownStrokeIndex={props.cardStrokeIndex}
-          firstHole={props.firstHole ?? 1}
-          startHole={m.startHole ?? 1}
-          shotsOn={props.matchShots ? (h) => ({ a: props.matchShots?.a[h] ?? 0, b: props.matchShots?.b[h] ?? 0 }) : undefined}
-          marks={marks}
-          // Where each hole's result is — on this phone, sent, or not sent — from the queue itself.
-          // While a copy for another pair is on its way the queue holds THAT card, and none of it is this one's.
-          sync={forAnotherPair ? undefined : withChanged(matchQueue.holes, said.over.map((h) => h.index))}
-          refusal={doing(matchQueue.refusal, `press ${TRY_SAVING_AGAIN}`)}
-          readOnly={!!forAnotherPair}
-          noteFor={
-            m.sideShots
-              ? (h) => {
-                  const four = m.sideShots ?? [];
-                  // First names, unless two of the four share one.
-                  const firsts = four.map((p) => firstName(p.name) || p.name);
-                  const called = (i: number) => (firsts.filter((f) => f === firsts[i]).length > 1 ? four[i].name : firsts[i]);
-                  const getting = four
-                    .map((p, i) => ({ p, i }))
-                    .filter(({ p }) => (p.perHole[h] ?? 0) > 0)
-                    .map(({ p, i }) => `${called(i)}${(p.perHole[h] ?? 0) > 1 ? ` (${p.perHole[h]})` : ""}`);
-                  return getting.length ? `Shots here: ${getting.join(", ")}` : "No shots on this hole";
-                }
-              : undefined
-          }
-          seenOn={sender.seenOn}
-          onPick={setHole}
-        />
-
         <ChangedHole {...changed} />
         {/* The club's nines were kept: said where the hole was taken off, never "Result saved" (its own press says that, on the form). */}
         {!resultSaved && filled === 0 && under.current && note}
@@ -1029,10 +1032,11 @@ function TapCard(props: MatchKeeperProps) {
             {TRY_SAVING_AGAIN}
           </button>
         )}
+        </div>
       </div>
       )}
 
-      {props.footer}
+      <div ref={keepsItsRoom()} style={{ display: "flow-root" }}>{props.footer}</div>
     </>
   );
 }

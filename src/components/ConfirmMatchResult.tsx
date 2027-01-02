@@ -55,7 +55,7 @@ export function ConfirmMatchResult({ matchId, result, seen, sides }: { matchId: 
     <div className="card elev-sm" role="group" aria-label={sides ? `Sign off ${sides}` : "Sign off this result"} style={{ marginTop: 12 }}>
       <p style={{ margin: 0, fontWeight: 600, overflowWrap: "anywhere" }}>Awaiting approval: {sides ? `${sides}, ${result}` : result}</p>
       <p className="text-muted" style={{ margin: "4px 0 10px", fontSize: 13.5 }}>
-        The match is finished. Confirm the result to make it official, or correct the {sides ? "cards" : "holes"} below first.
+        The match is finished. Confirm the result to make it official, or correct the {sides ? "cards below" : "holes above"} first.
       </p>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <button type="button" className="btn btn-primary" disabled={pending} onClick={confirm} style={{ minHeight: 44 }}>
@@ -110,10 +110,10 @@ export function ReopenMatchResult({ matchId, result, sides, disputed = false }: 
       <p style={{ margin: 0, fontWeight: 600, overflowWrap: "anywhere" }}>{disputed ? "In dispute" : "Signed off"}: {sides ? `${sides}, ${result}` : result}</p>
       <p className="text-muted" style={{ margin: "4px 0 10px", fontSize: 13.5 }}>
         {disputed
-          ? "A player says this result is wrong. Reopen it, correct it below if it needs it, then confirm it."
+          ? `A player says this result is wrong. Reopen it, correct it ${sides ? "below" : "above"} if it needs it, then confirm it.`
           : sides
             ? "Reopen it to correct the cards below, then confirm it again."
-            : "Taps cannot change a signed-off result. Reopen it to correct the holes below, then confirm it again."}
+            : "Taps cannot change a signed-off result. Reopen it to correct the holes above, then confirm it again."}
       </p>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <button type="button" className="btn btn-secondary" disabled={pending} onClick={reopen} style={{ minHeight: 44 }}>

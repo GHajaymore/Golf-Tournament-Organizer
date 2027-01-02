@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { reinstateWithdrawn } from "@/app/actions/tournament";
 import { Icon } from "./Icon";
+import { useSecondTap } from "./useSecondTap";
 
 /**
  * WHO WITHDREW, AND PUT BACK (day-of field changes, PR A).
@@ -25,6 +26,7 @@ export function WithdrawnList({
   const [said, setSaid] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
+  const moved = useSecondTap(withdrawn.map((p) => p.id));
   // The last one put back empties the list; what Put back did is still said.
   if (withdrawn.length === 0) {
     return said ? (
@@ -59,7 +61,7 @@ export function WithdrawnList({
       </p>
       <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4 }}>
         {withdrawn.map((p) => (
-          <li key={p.id} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 14, minWidth: 0 }}>
+          <li key={p.id} {...moved} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 14, minWidth: 0 }}>
             <span style={{ flex: 1, minWidth: 0 }}>{p.name}</span>
             <button
               type="button"
