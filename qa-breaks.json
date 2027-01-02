@@ -1,0 +1,95 @@
+[
+ {
+  "what": "the words of a match stand at the top of their room in the desk's list",
+  "file": "src/app/design-system.css",
+  "from": ".tap-round .keeps-room { align-items: center; }",
+  "to": ".tap-round .keeps-room { align-items: start; }",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "small-phone",
+  "grep": "the desk's list at 320 holds room for the longest"
+ },
+ {
+  "what": "the sign-off has no mark to open at, so Review opens Score entry at its top",
+  "file": "src/components/ConfirmMatchResult.tsx",
+  "from": "id={sides ? undefined : \"sign-off\"}",
+  "to": "id={undefined}",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "small-phone",
+  "grep": "a result to approve, opened by the Dashboard's Review"
+ },
+ {
+  "what": "the Dashboard's Review names no match, so the round's first one opens",
+  "file": "src/lib/domain/needs-you-now.ts",
+  "from": "const at = q.matches > 0 ? input.firstMatch : undefined;",
+  "to": "const at = q.matches < 0 ? input.firstMatch : undefined;",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "small-phone",
+  "grep": "a result to approve, opened by the Dashboard's Review",
+  "unit": [
+   "src/lib/__tests__/needs-you-now.test.ts"
+  ]
+ },
+ {
+  "what": "Review names the first match of the round and not the first that waits",
+  "file": "src/lib/services/first-match-waiting.ts",
+  "from": "return matchIsOver(JSON.parse(row.holes) as HoleResult[], row.startHole) && effectiveScoreStatus(row, autoConfirm) === \"pending\";",
+  "to": "return Array.isArray(JSON.parse(row.holes) as HoleResult[]) && effectiveScoreStatus(row, autoConfirm) === \"pending\";",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "small-phone",
+  "grep": "a result to approve, opened by the Dashboard's Review"
+ },
+ {
+  "what": "a match of two sides is not known to have a marked sign-off, so Review opens it at the top",
+  "file": "src/lib/services/first-match-waiting.ts",
+  "from": "marked: !!m.teamAId || (isCupSession(stage) && matchKeptBy(stage) === \"holes\")",
+  "to": "marked: !m.teamAId && (isCupSession(stage) && matchKeptBy(stage) === \"holes\")",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "small-phone",
+  "grep": "a result to approve, opened by the Dashboard's Review"
+ },
+ {
+  "what": "a cup's singles kept by tapping are not known to have a marked sign-off",
+  "file": "src/lib/services/first-match-waiting.ts",
+  "from": "marked: !!m.teamAId || (isCupSession(stage) && matchKeptBy(stage) === \"holes\")",
+  "to": "marked: !!m.teamAId",
+  "audit": [
+   "src/lib/__tests__/review-queue.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a match of the list that waits for approval opens at the top of the screen",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "${signOff.get(m.id)?.waiting ? \"#sign-off\" : \"\"}",
+  "to": "${signOff.get(m.id)?.waiting ? \"\" : \"\"}",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "small-phone",
+  "grep": "a result to approve, opened by the Dashboard's Review"
+ },
+ {
+  "what": "Review names a match already signed off",
+  "file": "src/lib/services/first-match-waiting.ts",
+  "from": "return matchIsOver(JSON.parse(row.holes) as HoleResult[], row.startHole) && effectiveScoreStatus(row, autoConfirm) === \"pending\";",
+  "to": "return matchIsOver(JSON.parse(row.holes) as HoleResult[], row.startHole);",
+  "audit": [
+   "src/lib/__tests__/review-queue.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round of pairs kept on cards is not known to have a marked place",
+  "file": "src/lib/services/first-match-waiting.ts",
+  "from": "marked: !!m.teamAId || (isCupSession(stage) && matchKeptBy(stage) === \"holes\")",
+  "to": "marked: (isCupSession(stage) && matchKeptBy(stage) === \"holes\")",
+  "audit": [
+   "src/lib/__tests__/review-queue.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the list of results to approve has no mark to open at",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "<details id=\"sign-off\" open={toSignOff.length <= 2}",
+  "to": "<details open={toSignOff.length <= 2}",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "small-phone",
+  "grep": "a result to approve in a round of pairs kept on cards"
+ }
+]
