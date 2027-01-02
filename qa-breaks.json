@@ -1,0 +1,18 @@
+[
+  {
+    "what": "DA1 a press that asks first does it at once: Draw again draws at one tap",
+    "file": "src/components/ConfirmButton.tsx",
+    "from": "      onClick={() => setArmed(true)}",
+    "to": "      onClick={() => onConfirm()}",
+    "spec": "e2e/draw-again-under-the-finger.spec.ts",
+    "project": "small-phone",
+    "grep": "top left corner"
+  },
+  {
+    "what": "DA2 the same, at the panel's own rows",
+    "file": "src/components/ConfirmButton.tsx",
+    "from": "      onClick={() => setArmed(true)}",
+    "to": "      onClick={() => onConfirm()}",
+    "unit": ["src/lib/__tests__/the-press-the-words-name-is-there.test.tsx"]
+  }
+]
