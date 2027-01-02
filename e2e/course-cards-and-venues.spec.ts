@@ -755,7 +755,7 @@ test.describe("@redesign", () => {
       await signInWith(context, baseURL!, sessionOf(user.id), event.id);
       const library = await openCourses(page);
       await expect(page.getByText(COURSE_KEEPER_WORDS), "no read-only sentence").toBeVisible();
-      await expect(library.getByText(`${mark} Rowan Hill`), "the course is not listed to read").toBeVisible();
+      await expect(library.getByText(`${mark} Rowan Hill`, { exact: true }), "the course is not listed to read").toBeVisible();
       await expect(library.getByRole("button", { name: "Add a course" }), "a control the press would refuse").toHaveCount(0);
       await expect(library.getByRole("button", { name: "Paste a card" })).toHaveCount(0);
       await expect(library.getByRole("button", { name: "Verify card" })).toHaveCount(0);

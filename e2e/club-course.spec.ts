@@ -471,6 +471,7 @@ test("a club's own course is typed in, checked, given rated tees, used and remov
   // row is written before the action's response lands, and the "Unverified" pill then adds a line (about 24 px)
   // and moves every row below it, so a tap on Add tees at that instant landed 2 px above the moved button.
   await expect(listed().getByRole("button", { name: "Unverify" }), "the screen is still busy after the card was checked").toBeEnabled({ timeout: 20_000 });
+  await page.waitForTimeout(1100); // for a second after the card was checked a second tap there takes nothing
   await listed().getByRole("button", { name: "Unverify" }).click();
   await expect.poll(async () => !!(await stored())?.verifiedAt, { timeout: 20_000, message: "unchecking the card was not stored" }).toBe(false);
   await expect(listed().getByRole("button", { name: "Verify card" }), "the screen does not say the card is unchecked").toBeEnabled({ timeout: 20_000 });
