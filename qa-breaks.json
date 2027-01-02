@@ -1,0 +1,91 @@
+[
+  {
+    "what": "the casual round prints its payments whether or not the round is final",
+    "file": "src/lib/services/casual-round.ts",
+    "from": "const final = round.rounds.length > 0 && round.rounds.every((r) => r.final);",
+    "to": "const final = round.rounds.length > 0;",
+    "audit": [
+      "src/lib/__tests__/a-settle-up-print-is-the-last-word.audit.test.ts"
+    ],
+    "row": "3. Bea has paid $4 of her $10 and her 18th is taken off"
+  },
+  {
+    "what": "the casual round's payment names the payer and the payee the wrong way round",
+    "file": "src/lib/services/casual-round.ts",
+    "from": "`${t.fromName} pays ${t.toName} ${write(t.cents)}`",
+    "to": "`${t.toName} pays ${t.fromName} ${write(t.cents)}`",
+    "audit": [
+      "src/lib/__tests__/a-settle-up-print-is-the-last-word.audit.test.ts"
+    ],
+    "row": "CONTROLS: a casual four with skins, every card in"
+  },
+  {
+    "what": "the report prints its settle-up while a pot is still being played: neither the club's pot nor the ledger holds it back",
+    "file": "src/lib/services/event-report-sections.ts",
+    "from": "if (!view?.result || view.result.provisional) {\n      pending = true;",
+    "to": "if (!view?.result || view.result.provisional) {\n      pending = false;",
+    "also": [
+      {
+        "from": "if (view.gamesWait) pending = true;",
+        "to": "if (view.gamesWait) pending = false;"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/a-settle-up-print-is-the-last-word.audit.test.ts"
+    ],
+    "row": "2. the same casual match, the match paid and the skins waiting; 3. the report"
+  },
+  {
+    "what": "the report prints its settle-up while a staked contest is still open",
+    "file": "src/lib/services/event-report-sections.ts",
+    "from": "const waits = !settles || pending || waitingContests.length > 0;",
+    "to": "const waits = !settles || pending;",
+    "audit": [
+      "src/lib/__tests__/a-settle-up-print-is-the-last-word.audit.test.ts"
+    ],
+    "row": "2. a tournament: a group's skins have paid and a staked contest is still open"
+  },
+  {
+    "what": "the report's payment names the payer and the payee the wrong way round",
+    "file": "src/lib/services/event-report-sections.ts",
+    "from": "({ from: t.fromName, to: t.toName, amount: money(t.cents) })",
+    "to": "({ from: t.toName, to: t.fromName, amount: money(t.cents) })",
+    "audit": [
+      "src/lib/__tests__/a-settle-up-print-is-the-last-word.audit.test.ts"
+    ],
+    "row": "CONTROLS: a casual four with skins, every card in"
+  },
+  {
+    "what": "a contest on a casual round is never over, though every card is in",
+    "file": "src/lib/services/expenses.ts",
+    "from": "roundClosed: over.get(stageId) === true",
+    "to": "roundClosed: over.get(stageId) === false",
+    "audit": [
+      "src/lib/__tests__/a-settle-up-print-is-the-last-word.audit.test.ts"
+    ],
+    "row": "a staked contest on a casual round with every card in: never waiting"
+  },
+  {
+    "what": "the casual round says nothing of a skins pot the last holes can still move",
+    "file": "src/lib/services/casual-round.ts",
+    "from": "stillToSettle([], final && book.gamesWait)",
+    "to": "stillToSettle([], final && !book)",
+    "audit": [
+      "src/lib/__tests__/a-settle-up-print-is-the-last-word.audit.test.ts"
+    ],
+    "row": "1. skins alone, and the match paid and the skins still waiting",
+    "spec": "e2e/casual-round.spec.ts",
+    "project": "phone",
+    "grep": "won 5 and 3"
+  },
+  {
+    "what": "the casual round calls somebody square while a pot of it waits",
+    "file": "src/lib/services/casual-round.ts",
+    "from": "s.netCents !== 0 || !waits",
+    "to": "s.netCents !== 0 || waits !== null",
+    "audit": [
+      "src/lib/__tests__/a-settle-up-print-is-the-last-word.audit.test.ts"
+    ],
+    "row": "1b. the match's $10 has been handed over and the skins still wait"
+  }
+]
