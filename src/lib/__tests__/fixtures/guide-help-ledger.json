@@ -1413,7 +1413,7 @@
 {"k":"guide:faq:faq:“another event is open in this browser now”:answer:you opened another event in a second tab ~90125fd5b9","t":"you opened another event in a second tab or window, or the one on this screen was deleted on another device. n","w":79},
 {"k":"guide:faq:faq:handicaps look wrong:answer:check the member's index, the round's course and ~f29129d179","t":"check the member's index, the round's course and tees, and the round's allowance. a round on a course with no ","w":263},
 {"k":"guide:money:list:a round's money is final once every hole","t":"a round's money is final once every hole is in and every card is returned, or once you close the round. until ","w":110},
-{"k":"guide:money:list:a group's own game stays with the people","t":"a group's own game stays with the people who agreed it: drawing the tee sheet again never moves it to whoever ","w":121},
+{"k":"guide:money:list:a group's own game stays with the people","t":"a group's own game stays with the people who agreed it: drawing the tee sheet again never moves it to whoever ","w":209},
 {"k":"help:money:games pay once every card is","t":"games pay once every card is signed or approved. closing the round pays too.","w":14},
 {"k":"help:money:a casual round pays once every","t":"a casual round pays once every hole is in.","w":9},
 {"k":"help:money:a new tee sheet never moves","t":"a new tee sheet never moves a group's game to other people.","w":12},
@@ -1551,8 +1551,10 @@
 {"k":"guide:special:steps:every round in pairs in a league counts","t":"every round in pairs in a league counts as a week of matches. make a medal day for pairs a tournament of its o","w":24},
 {"k":"guide:special:steps:draw the week before you enter its scores.","t":"draw the week before you enter its scores. until then, keep the paper cards.","w":14},
 {"k":"help:pair-missing:scores go in once the week","t":"scores go in once the week is drawn. until then, keep a paper card.","w":14},
-{"k":"guide:money:list:everyone in the field: once the first score","t":"everyone in the field: once the first score of its round is in (of the tournament, for a contest across all of","w":132},
+{"k":"guide:money:list:everyone in the field: once the first score","t":"everyone in the field: once the first score of its round is in (of the tournament, for a contest across all of","w":256},
 {"k":"help:money:everyone in a game? after its","t":"everyone in a game? after its first score, only your {organizer} changes that.","w":13},
 {"k":"help:money:skins nobody has paid into, and","t":"skins nobody has paid into, and no side game? the group now runs them.","w":14},
-{"k":"help:money:agree your group's game first. once","t":"agree your group's game first. once one score is saved, only your {organizer} changes it. card typed at the en","w":25}
+{"k":"help:money:agree your group's game first. once","t":"agree your group's game first. once one score is saved, only your {organizer} changes it. card typed at the en","w":25},
+{"k":"help:money:somebody who paid in has left?","t":"somebody who paid in has left? the stake stays as it is. take them out first, or ask your {organizer}.","w":20},
+{"k":"help:money:moved out of a group? you","t":"moved out of a group? you can still take your name off its game.","w":14}
 ]
