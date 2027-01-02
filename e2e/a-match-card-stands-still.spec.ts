@@ -693,7 +693,9 @@ test("a result to approve in a round of pairs kept on cards, opened by the Dashb
   await expect(page, "Review did not open the match that waits").toHaveURL(new RegExp(`/entry\\?.*m=${m.match}`), { timeout: 30_000 });
   await live(confirm);
   const at = async () => Math.round((await list.boundingBox())!.y);
-  await expect.poll(at, { timeout: 10_000, message: `the screen did not open at the list: it stands ${fromTheTop} px down when nothing is scrolled` }).toBeLessThan(fromTheTop - 30);
+  // At its own mark, 96 px down (the bars' height), and not merely nearer: an address that names no mark rolls the page a little too.
+  expect(fromTheTop, "CONTROL: the list stands at the top of the screen already, so this proves nothing").toBeGreaterThan(200);
+  await expect.poll(at, { timeout: 10_000, message: `the screen did not open at the list: it stands ${fromTheTop} px down when nothing is scrolled` }).toBeLessThanOrEqual(120);
   const seen = await inSight(page, confirm, "Confirm result");
   testInfo.annotations.push({ type: "in sight", description: `the list stood ${fromTheTop} px down the screen, and ${await at()} px as Review opens it` });
   await testInfo.attach("Score entry of a round on cards, as Review opens it at 320", { body: await page.screenshot(), contentType: "image/png" });
