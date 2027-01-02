@@ -399,11 +399,11 @@ test("Go live tapped twice on one spot, 250 ms apart: where the dialog's yes com
   // Go live brought under it, as far as the page scrolls: whatever scrolls the card is moved, the document where nothing else does.
   await page.addStyleTag({ content: "* { overflow-anchor: none !important }" });
   const was = (await goLive.boundingBox())!;
-  await goLive.evaluate((el, by) => {
-    let at: Element | null = el.parentElement;
+  await page.evaluate(({ by, x, y: down }) => {
+    let at: Element | null = document.elementFromPoint(x, down)?.parentElement ?? null;
     while (at && !(at.scrollHeight > at.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(at).overflowY))) at = at.parentElement;
     (at ?? document.scrollingElement ?? document.documentElement).scrollBy(0, by);
-  }, was.y + was.height / 2 - (y.y + y.height / 2));
+  }, { by: was.y + was.height / 2 - (y.y + y.height / 2), x: was.x + was.width / 2, y: was.y + was.height / 2 });
   await page.waitForTimeout(250);
   const p = (await goLive.boundingBox())!;
   const [left, right] = [Math.max(p.x, y.x), Math.min(p.x + p.width, y.x + y.width)];
