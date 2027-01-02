@@ -764,6 +764,10 @@ export const FULL_ONLY = [
   "e2e/a-tap-while-the-match-card-moves.spec.ts",
   // 1 Jan 2027, the whole class: a second tap on the spot of Mark settled (both screens), of a member removed and of an entry accepted stores nothing for the next person.
   "e2e/a-second-tap-takes-nobody-else.spec.ts",
+  // 2 Jan 2027, the places the cure's reader left to a browser: the Bracket's last result approved, Confirm on a round code's card, a tie's winner, the play-off for third, Didn't turn up.
+  "e2e/a-second-tap-in-the-last-places.spec.ts",
+  // 2 Jan 2027, the order D1: the only waiting report turned down, and "Draw again" come up under the finger: it asks, and nothing is drawn.
+  "e2e/draw-again-under-the-finger.spec.ts",
   // 1 Jan 2027, the rows QA 80.1 wants seen on today's screens (pages 81 to 84): a second tap on a remembered spot of Prizes & side games (a tick-in, a removed prize).
   "e2e/prizes-two-taps.spec.ts",
   // 1 Jan 2027, QA 83.9: the press that asks first (Delete club, Withdraw, a concession) tapped twice on one spot, 250 ms apart: the armed yes must not take the second tap.
