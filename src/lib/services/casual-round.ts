@@ -220,17 +220,18 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
    * and is not in it — `rounds[].final` reads the cards, not the viewer.
    */
   const final = round.rounds.length > 0 && round.rounds.every((r) => r.final);
+  const waits = (round.netSkinsWait ?? []).map((game) => netSkinsWords(game, null)).join(" ") || stillToSettle([], final && book.gamesWait);
   return {
     anyGame: round.anyGame,
     final,
     handovers: final ? book.transfers.map((t) => `${t.fromName} pays ${t.toName} ${write(t.cents)}`) : [],
     positions: final
-      ? book.standing.map((s) => ({
+      ? book.standing.filter((s) => s.netCents !== 0 || !waits).map((s) => ({
           name: s.name,
           text: s.netCents === 0 ? "square" : `${s.netCents > 0 ? "+" : "−"}${write(Math.abs(s.netCents))}`,
         }))
       : [],
-    gamesNotWorkedOut: (round.netSkinsWait ?? []).map((game) => netSkinsWords(game, null)).join(" ") || stillToSettle([], final && book.gamesWait),
+    gamesNotWorkedOut: waits,
     nassau: nassauStagesIn(sideGames).size > 0,
     cardsOwed: round.rounds.some((r) => !r.final && r.matchesTotal > 0 && r.matchesOver === r.matchesTotal),
     inDispute: round.rounds.some((r) => r.inDispute),

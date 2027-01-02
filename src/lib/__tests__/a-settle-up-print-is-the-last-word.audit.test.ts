@@ -233,6 +233,19 @@ describe("1. the casual round's screen, with a game of the round still waiting",
   }, LONG);
 });
 
+describe("1b. the match's $10 has been handed over and the skins still wait", () => {
+  it("nobody is called square before the last hole, and Bea owes the $1.00 of the skins after it", async () => {
+    const { e, stageId, playIn } = await theMatch({ andTheMatchBet: true });
+    await prisma.settlement.create({ data: { eventId: e.eventId, fromPlayerId: e.id.Bea, toPlayerId: e.id.Ann, cents: 1000, recordedBy: "zz", settledAt: new Date() } });
+    await theSkinsReallyWait(e, stageId);
+    expect((await ledger(e)).standing.map((s) => s.netCents), "fixture: both stand at nothing for now").toEqual([0, 0]);
+    expect((await onTheRound(e)).stands, "somebody reads square while the skins can still move it").toEqual({});
+    expect(await saysItWaits(e)).toBe(stillToSettle([], true));
+    await playIn();
+    expect(await onTheRound(e)).toEqual({ final: true, lines: ["Bea pays Ann $1.00"], stands: { Ann: "+$1.00", Bea: `${MINUS}$1.00` } });
+  }, LONG);
+});
+
 describe("2. the report's settle-up, the organizer's copy, with a game waiting", () => {
   it("the same casual match, the match paid and the skins waiting: nothing it prints as the last word is changed by the skins", async () => {
     const { e, stageId, playIn } = await theMatch({ andTheMatchBet: true });
