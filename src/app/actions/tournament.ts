@@ -1,6 +1,6 @@
 "use server";
 import { byAddress } from "@/lib/domain/my-entry";
-import { clearsConcession, deriveMatchFromItsCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
+import { clearsConcession, deriveMatchFromItsCards, hisMatchesFromCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
 import { COURSE_REF, roundCard } from "@/lib/services/course-resolution";
 import { playedOnBy } from "@/lib/services/courses";
 import { eventCurrencyRefusal } from "@/lib/services/money-recorded";
@@ -38,7 +38,7 @@ import { getSession, setActiveEvent } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
 import { NoSuchMatch, ScoreBeforePublish, SignedOutOfScoring, notInOpenEvent, orOtherEvent, refusalAnswer } from "@/lib/services/score-refusal";
 import { asCardAnswer, LINES_AT_ONCE, scoresNotTaken, scoresNotTakenRead } from "@/lib/services/scores-not-taken";
-import { leftTheFieldRefusal } from "@/lib/services/left-the-field";
+import { leftTheFieldRefusal, workedAgainWithout } from "@/lib/services/left-the-field";
 import { leftTheFieldWords, notTaken, ROUND_NOT_OPEN_WORDS, ScoreRefused } from "@/lib/domain/score-refusal";
 import { linkLeftTheField } from "@/lib/guest-auth";
 import { screensShownForAction } from "@/lib/services/screens-shown";
@@ -1607,6 +1607,7 @@ async function takeOut(
   // The one keep path (`withdrawEntry`), shared with a replacement on the tee sheet.
   // The draw is asked on this transaction (`keepPublishedDraw`), the event locked first, so a knockout result landing
   // at the same moment waits for it (n14).
+  const his = await hisMatchesFromCards(eventId, player.id, false);
   const gone = await refusedIfBusy(
     () =>
       prisma.$transaction(
@@ -1619,6 +1620,7 @@ async function takeOut(
     EVENT_BUSY_REFUSAL,
   );
   if ("ok" in gone) return gone;
+  await workedAgainWithout(eventId, his, `${player.name} was withdrawn`);
   const { played, keep } = gone;
   if (player.email.trim()) await revokePlayerAccount(eventId, player.email);
   // On the record ("Recent changes to the field") — the organizer's removal, in
@@ -1858,6 +1860,7 @@ export async function reinstateWithdrawn(playerId: string): Promise<{ ok: true; 
    * both were told they were in. Still withdrawn when the lock is had, or it was put back already: nothing more to do.
    */
   const limit = await fieldLimitFor(event);
+  const his = await hisMatchesFromCards(eventId, player.id, true);
   const place = await withEventIntakeLock(eventId, async (tx) => {
     const fresh = await tx.player.findFirst({ where: { id: player.id, eventId }, select: { status: true } });
     if (fresh?.status !== "withdrawn") return null;
@@ -1867,6 +1870,7 @@ export async function reinstateWithdrawn(playerId: string): Promise<{ ok: true; 
     return placed;
   });
   if (place === null) return { ok: false, error: `${player.name} hasn’t withdrawn.` };
+  await workedAgainWithout(eventId, his, `${player.name} was put back`);
   // `removeSignup` took their sign-in away with the place; it comes back with it.
   if (player.email.trim()) await syncPlayerAccount(eventId, player.name, player.email);
   await logAudit(

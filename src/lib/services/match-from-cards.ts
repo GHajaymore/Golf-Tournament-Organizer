@@ -24,14 +24,14 @@ import { hasLeftTheField } from "@/lib/domain/left-the-field";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { matchHolesOffTheLow } from "@/lib/domain/team";
 import { deriveNetHoles, type HoleResult } from "@/lib/domain";
-import { matchIsOver } from "@/lib/domain/match";
+import { matchIsOver, storedMatchIsOver } from "@/lib/domain/match";
 import { asDrawn, drawnAsSeen, sidesOf, STAMPED } from "@/lib/domain/drawn-as-seen";
 import { disputeEnded } from "@/lib/domain/course-put-right";
 import { readResultOnly, workedFromCardsColumn } from "@/lib/domain/result-only";
 import { isNetBasis } from "@/lib/domain/match-entry";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { parseHoleArray } from "@/lib/courses";
-import { keepsConcession } from "@/lib/domain/cup-lineup";
+import { keepsConcession, needsItsWholeSide } from "@/lib/domain/cup-lineup";
 import { ROW_HELD, keptUnder } from "@/lib/domain/entry-under";
 import { asRead, standsKey } from "@/lib/domain/match-started-from";
 import { keptOnceWorked } from "@/lib/services/match-started-from";
@@ -45,6 +45,7 @@ import { roundOrWeekLabel } from "@/lib/domain/round-label";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { IN_ORDER, matchInOrder, overThePresses, stampsOfTheClub, stillInOrder } from "@/lib/services/save-order";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
+import { KNOCKOUT_STAGE_TYPES } from "@/lib/stage-types";
 
 /**
  * What takes a concession off: `{ forfeitedBy: "" }`, and nothing in a cup,
@@ -910,6 +911,38 @@ export async function scoredFromCardsOn(courseId: string, organizationId: string
     if (await cameFromItsCards(match, sides !== null, work)) found.push({ eventId: match.eventId, stageId: match.stageId, matchId: match.id, holes: match.holes });
   }
   return { matches: found, completed: [...completed] };
+}
+
+/**
+ * THE MATCHES A PLAYER LEAVING THE FIELD, OR PUT `back` IN IT, MAY DECIDE (2 Jan 2027). Asked BEFORE his status is written, as above.
+ * Only where each partner plays his own ball, so his blank is a hole lost, or open again. Never a closed round, a knockout or a
+ * concession; as he leaves, never a match already over; and put back, never a cup match a later session has been played on.
+ */
+export async function hisMatchesFromCards(eventId: string, playerId: string, back: boolean): Promise<ScoredFromCards[]> {
+  const his = (await prisma.teamMember.findMany({ where: { playerId }, select: { teamId: true } })).map((m) => m.teamId);
+  if (his.length === 0) return [];
+  const matches = await prisma.match.findMany({
+    where: { eventId, forfeitedBy: "", OR: [{ teamAId: { in: his } }, { teamBId: { in: his } }], stage: { closedAt: null, type: { notIn: [...KNOCKOUT_STAGE_TYPES] } } },
+    orderBy: { id: "asc" },
+    include: { stage: { select: { position: true, type: true } } },
+  });
+  if (matches.length === 0) return [];
+  const startOf = await matchStartsFor(eventId);
+  const found: ScoredFromCards[] = [];
+  for (const match of matches) {
+    const { sides, stage, work } = await workedWith(eventId, match);
+    const over = storedMatchIsOver(match, startOf(match).startHole);
+    if (!sides || needsItsWholeSide(stage?.format ?? "") || (over && (!back || (await playedOnSince(eventId, match.stage))))) continue;
+    if (await cameFromItsCards(match, true, work)) found.push({ eventId, stageId: match.stageId, matchId: match.id, holes: match.holes });
+  }
+  return found;
+}
+
+/** A cup result stays as recorded once a later session has a hole in. A league week is never asked: its table is worked from the cards. */
+async function playedOnSince(eventId: string, round: { position: number; type: string }): Promise<boolean> {
+  if (!keepsConcession(round.type)) return false;
+  const later = await prisma.match.findMany({ where: { eventId, stage: { type: round.type, position: { gt: round.position } } }, select: { holes: true } });
+  return later.some((m) => !isBlank(holesOf(m.holes)));
 }
 
 /**

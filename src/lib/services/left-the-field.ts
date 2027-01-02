@@ -4,6 +4,11 @@ import { hasLeftTheField } from "@/lib/domain/left-the-field";
 import { byAddress } from "@/lib/domain/my-entry";
 import { leftTheFieldWords } from "@/lib/domain/score-refusal";
 import type { Who } from "@/lib/services/me";
+import { SCORE_CORRECTED } from "@/lib/domain/confirm-again";
+import { logAudit } from "@/lib/services/action-shared";
+import { actorName, resultsUnderAwards, takeBackAwardsIfChanged } from "@/lib/services/confirm-again";
+import { drawAgainIfClosed } from "@/lib/services/knockout-result";
+import { workAgainOnTheNewCard, type ScoredFromCards } from "@/lib/services/match-from-cards";
 
 /** One of a person's own entries in an event, as the club holds it. */
 export type Entry = { id: string; name: string; status: string };
@@ -34,4 +39,23 @@ export async function leftTheFieldRefusal(who: Who, eventId: string, playerIds: 
   const left = mine.filter((p) => hasLeftTheField(p.status));
   const theirs = left.find((p) => playerIds.includes(p.id)) ?? (left.length === mine.length ? left[0] : undefined);
   return theirs ? leftTheFieldWords(theirs.status) : null;
+}
+
+/**
+ * HIS MATCHES WORKED AGAIN, once his status is written: `his` is `hisMatchesFromCards`, asked before it (2 Jan 2027). The door tells
+ * the board. The field change stands whatever happens here: a match that is busy stays as it is until its next card is saved, and
+ * prizes that cannot be taken back just now go on the record in the name of whoever pressed.
+ */
+export async function workedAgainWithout(eventId: string, his: readonly ScoredFromCards[], words: string): Promise<void> {
+  for (const was of his) {
+    const stood = await resultsUnderAwards(eventId, was.stageId);
+    const worked = await workAgainOnTheNewCard(was).catch((e: unknown) => {
+      console.error(`[field] a match was not worked again: ${e instanceof Error ? e.message : "unknown"}`);
+      return false as const;
+    });
+    if (!worked || worked.completed) continue;
+    await logAudit(eventId, "score", `${words}; result worked again from the cards`, { matchId: was.matchId });
+    await takeBackAwardsIfChanged(eventId, was.stageId, stood, SCORE_CORRECTED, await actorName());
+    await drawAgainIfClosed(eventId, was.stageId);
+  }
 }

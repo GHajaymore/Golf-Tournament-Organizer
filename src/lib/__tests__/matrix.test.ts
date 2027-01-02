@@ -4083,6 +4083,52 @@ describe("a partner who has left the field, in a match", () => {
     const oneGone = matchSideBalls(foursomes, blankShared, [{ playerId: "d1", exact: 0, withdrawn: true, parStrokes: 0 }, { playerId: "d2", exact: 0, withdrawn: false, parStrokes: 0 }], off);
     expect(matchHolesOffTheLow(oneGone, theirs, [1], 1, 1)).toEqual([null]);
   });
+
+  /**
+   * A PARTNER LEAVES, OR IS PUT BACK, WITH THE CARDS ALREADY IN (2 Jan 2027). Her match is worked again at that press, so what the
+   * press can move is held here: every pair of marks on one hole, a pair against a pair, counting one and counting two, scratch.
+   * A2 is the one who leaves. By hand, from who plays the hole:
+   *   - she returned something on it (a score or a pick-up): the hole is the same with her in the field and out of it;
+   *   - both sides returned their count with her in the field: it is the same once she has gone, so a match that was over as she
+   *     left loses nothing by being left alone;
+   *   - her hole is blank, her partner cannot return the count without her (counting two, or he picked up), and the other side
+   *     has returned theirs: open while her side could still return it, and the other side's once she has gone.
+   * Put back, each is what it was with her in the field: the two are the same cards read with and without her.
+   */
+  it("a partner leaving moves no hole that was played, and loses the one only her blank held open", () => {
+    const MARKS: Mark[] = [3, 4, 5, P, _];
+    const holed = (marks: Mark[]): number[] => marks.filter((m): m is number => typeof m === "number").sort((x, y) => x - y);
+    let heldOpen = 0;
+    for (const count of [1, 2]) {
+      const sum = (scores: number[]) => scores.slice(0, count).reduce((total, n) => total + n, 0);
+      for (const a1 of MARKS) {
+        for (const a2 of MARKS) {
+          for (const b1 of MARKS) {
+            for (const b2 of MARKS) {
+              const cell = `${count} to count, A ${a1} ${a2}, B ${b1} ${b2}`;
+              const b = [ball([b1]), ball([b2])];
+              const [inField] = play([ball([a1]), ball([a2])], b, count);
+              const [gone] = play([ball([a1]), ball([a2], true)], b, count);
+              const as = holed([a1, a2]);
+              const bs = holed([b1, b2]);
+              if (a2 !== _) expect(gone, cell).toBe(inField);
+              if (as.length >= count && bs.length >= count) {
+                const want = sum(as) < sum(bs) ? "A" : sum(as) > sum(bs) ? "B" : "H";
+                expect([inField, gone], cell).toEqual([want, want]);
+              }
+              if (a2 === _ && (count === 2 || a1 === P) && bs.length >= count) {
+                // With her in the field her side could still return its count unless too many of its two balls picked up.
+                const couldStill = (a1 === P ? 1 : 2) >= count;
+                expect([inField, gone], cell).toEqual([couldStill ? null : "B", "B"]);
+                if (couldStill) heldOpen += 1;
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(heldOpen, "CONTROL: her blank held a hole open in some of them").toBeGreaterThan(0);
+  });
 });
 
 /**

@@ -792,6 +792,7 @@ export const FULL_ONLY = [
   "e2e/switched-off-services-answer-in-words.spec.ts",
   "e2e/team-cup.spec.ts",
   // H10 (14 Dec 2026): a cup's pairs are read only on Teams & pairs, a new format asks before it clears the lineup, and a withdrawn player is not announced.
+  // And (#1603, 2 Jan 2027) a four-ball kept on cards when a partner is withdrawn or disqualified and put back: the cards decide it, on Team cup and on the player's Board.
   "e2e/the-cup-lineup-has-one-door.spec.ts",
   "e2e/tee-time-alerts.spec.ts",
   "e2e/teams-and-pairs.spec.ts",

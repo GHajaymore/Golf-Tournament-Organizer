@@ -138,7 +138,8 @@ describe("a score corrected after its round is closed asks the knockout draw aga
   const services = Object.entries(read("src/lib/services")).flatMap(([file, src]) => functionsOf(file, src));
   const sinks = sinksOf(services);
   // Parted from `courses.ts` on 20 Dec 2026: they ask for their doors, so a door is still read with them.
-  const beside = ["corrected-card.ts", "match-played-at.ts"].flatMap((file) => functionsOf(file, readSource(`src/lib/services/${file}`)));
+  // `left-the-field.ts` since 2 Jan 2027: it works a leaver's matches again and asks for the doors that take a player out or put one back.
+  const beside = ["corrected-card.ts", "match-played-at.ts", "left-the-field.ts"].flatMap((file) => functionsOf(file, readSource(`src/lib/services/${file}`)));
   const all = writers(read("src/app/actions"), sinks, beside);
 
   it("CONTROL: the sweep finds the score writers, and sees a planted one that does not ask", () => {
