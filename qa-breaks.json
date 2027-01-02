@@ -1,0 +1,80 @@
+[
+  {
+    "what": "C1-unit Remove these tees is pressed with nothing catching it: the file is back on the list of bare presses",
+    "file": "src/components/TeeEditor.tsx",
+    "from": "      const res = await inWords(() => deleteTee(id), { anyEventOpen, nothingTyped: true });",
+    "to": "      const res = await deleteTee(id);",
+    "unit": ["src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"]
+  },
+  {
+    "what": "C1-walk no answer to Remove them takes the room away",
+    "file": "src/components/TeeEditor.tsx",
+    "from": "      const res = await inWords(() => deleteTee(id), { anyEventOpen, nothingTyped: true });",
+    "to": "      const res = await deleteTee(id);",
+    "spec": "e2e/courses-room-held.spec.ts",
+    "project": "desktop",
+    "grep": "row 1a"
+  },
+  {
+    "what": "C2-screen a card edited sends its name whether or not it was typed: another desk's rename is put back",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "        ...(sends(\"name\") ? { name } : {}),",
+    "to": "        ...(sends(\"name\") || editing ? { name } : {}),",
+    "spec": "e2e/courses-room-held.spec.ts",
+    "project": "desktop",
+    "grep": "row 2: a card"
+  },
+  {
+    "what": "C2-door-card the course door writes every box it filled from its read, not only what was sent: a name landed in between is put back",
+    "file": "src/app/actions/courses.ts",
+    "from": "    const edit: Partial<typeof data> = written ? Object.fromEntries(Object.entries(data).filter(([k]) => written.has(k))) : data;",
+    "to": "    const edit: Partial<typeof data> = written && written.size < 0 ? Object.fromEntries(Object.entries(data).filter(([k]) => written.has(k))) : data;",
+    "audit": ["src/lib/__tests__/the-course-doors-keep-what-another-desk-changed.audit.test.ts"]
+  },
+  {
+    "what": "C2-door-tees the tees door writes the name and who they are rated for with every save: another desk's, landed in between, are put back",
+    "file": "src/app/actions/courses.ts",
+    "from": "      ? Object.fromEntries(Object.entries(data).filter(([k]) => written.has(k) || (k === \"par\" && figuresChanged && (written.has(\"courseRating\") || written.has(\"slopeRating\")))))",
+    "to": "      ? Object.fromEntries(Object.entries(data).filter(([k]) => written.has(k) || k === \"name\" || k === \"gender\" || (k === \"par\" && figuresChanged && (written.has(\"courseRating\") || written.has(\"slopeRating\")))))",
+    "audit": ["src/lib/__tests__/the-course-doors-keep-what-another-desk-changed.audit.test.ts"]
+  },
+  {
+    "what": "C2-figure the pars stop being a fact that decides: pars typed over a card another desk changed are stored over it",
+    "file": "src/app/actions/courses.ts",
+    "from": "  { name: \"pars\", parts: [\"pars\"], decides: true, clean: (_p, v) => holeRow(v) },",
+    "to": "  { name: \"pars\", parts: [\"pars\"], decides: false, clean: (_p, v) => holeRow(v) },",
+    "spec": "e2e/courses-room-held.spec.ts",
+    "project": "desktop",
+    "grep": "row 2b"
+  },
+  {
+    "what": "C3-changed Verify card no longer asks whether the card is the one seen: a card changed since is marked as checked",
+    "file": "src/app/actions/courses.ts",
+    "from": "  const seen = saw?.pars !== undefined && saw.strokeIndex !== undefined && judged.ok && judged.kept.length === 0;",
+    "to": "  const seen = judged.ok;",
+    "audit": ["src/lib/__tests__/the-course-doors-keep-what-another-desk-changed.audit.test.ts"]
+  },
+  {
+    "what": "C3-walk the same, at the desk: Verify card over a card changed since is stored and nothing is said",
+    "file": "src/app/actions/courses.ts",
+    "from": "  const seen = saw?.pars !== undefined && saw.strokeIndex !== undefined && judged.ok && judged.kept.length === 0;",
+    "to": "  const seen = judged.ok;",
+    "spec": "e2e/courses-room-held.spec.ts",
+    "project": "desktop",
+    "grep": "row 3"
+  },
+  {
+    "what": "C3-boundary Verify card takes a press that does not say what it saw",
+    "file": "src/app/actions/courses.ts",
+    "from": "  const seen = saw?.pars !== undefined && saw.strokeIndex !== undefined && judged.ok && judged.kept.length === 0;",
+    "to": "  const seen = judged.ok && judged.kept.length === 0;",
+    "audit": ["src/lib/__tests__/the-course-doors-keep-what-another-desk-changed.audit.test.ts"]
+  },
+  {
+    "what": "C3-between the mark is written whatever card is held by then: one changed between the read and the mark is marked as checked",
+    "file": "src/lib/services/course-card-checked.ts",
+    "from": "    where: { id: courseId, organizationId, ...(asRead ? { pars: asRead.pars, strokeIndex: asRead.strokeIndex } : {}) },",
+    "to": "    where: { id: courseId, organizationId, ...(asRead ? {} : {}) },",
+    "audit": ["src/lib/__tests__/the-course-doors-keep-what-another-desk-changed.audit.test.ts"]
+  }
+]
