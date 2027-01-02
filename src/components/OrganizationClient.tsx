@@ -636,7 +636,7 @@ export function OrganizationClient(props: Props) {
             >
               <Icon name="check" /> {pending ? "Saving…" : saved && !dirty ? "Saved" : "Save changes"}
             </button>
-          ) : (
+          ) : !props.room && (
             <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
               Only a Commissioner or Admin can change these settings.
             </p>

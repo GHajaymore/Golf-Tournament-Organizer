@@ -128,6 +128,9 @@ export function OrganizationAccess({
   /** What was answered on this page, by the row's id: "added as Admin", "declined", "dismissed". */
   const [done, setDone] = useState<Record<string, string>>({});
   const answered = (id: string, how: string) => setDone((all) => ({ ...all, [id]: how }));
+  /** In the room, the rows whose "Add as Admin" has asked: true while the question shows, and its place is kept once it is withdrawn. */
+  const [asking, setAsking] = useState<Record<string, boolean>>({});
+  const askFirst = (id: string, shows: boolean) => setAsking((all) => ({ ...all, [id]: shows }));
   const over = (id: string, gone: boolean) => room && (gone || id in done);
   const keep = <T extends { id: string }>(held: HeldRow<T>[], now: readonly T[]): { row: T; gone: boolean }[] => (room ? held : now.map((row) => ({ row, gone: false })));
   /** How tall a row of the roster stood at its last press, so it is as tall once it says Removed. */
@@ -222,7 +225,7 @@ export function OrganizationAccess({
                       className="input"
                       style={{ width: "auto", fontSize: 13 }}
                       value={grant[ask.id] ?? "admin"}
-                      onChange={(e) => setGrant({ ...grant, [ask.id]: e.target.value })}
+                      onChange={(e) => { setGrant({ ...grant, [ask.id]: e.target.value }); if (ask.id in asking) askFirst(ask.id, false); }}
                       aria-label={`Role for ${ask.name}`}
                     >
                       <option value="admin">Admin</option>
@@ -233,7 +236,8 @@ export function OrganizationAccess({
                       type="button"
                       className={room ? "btn btn-secondary" : "btn btn-primary"}
                       disabled={pending || over(ask.id, gone)}
-                      onClick={() => press(`ask:${ask.id}`, () => approveJoinRequest(ask.id, grant[ask.id] ?? "admin"), () => answered(ask.id, `added as ${orgRoleName(grant[ask.id] ?? "admin")}`))}
+                      // ADMIN ASKS FIRST, in the room, as making somebody an Admin on the roster does.
+                      onClick={() => room && (grant[ask.id] ?? "admin") === "admin" ? askFirst(ask.id, true) : press(`ask:${ask.id}`, () => approveJoinRequest(ask.id, grant[ask.id] ?? "admin"), () => answered(ask.id, `added as ${orgRoleName(grant[ask.id] ?? "admin")}`))}
                     >
                       {room ? `Add as ${orgRoleName(grant[ask.id] ?? "admin")}` : "Add them"}
                     </button>
@@ -245,6 +249,17 @@ export function OrganizationAccess({
                     >
                       Decline
                     </button>
+                  </div>
+                )}
+                {/* Under the row's presses, by the address and not only the name they typed; it keeps its place once answered or withdrawn. */}
+                {canEdit && ask.id in asking && (
+                  <div style={{ flex: "1 1 100%", minWidth: 0, overflowWrap: "anywhere", visibility: asking[ask.id] && !over(ask.id, gone) ? undefined : "hidden" }}>
+                    <RoleChangeConfirm
+                      change={{ ...describeOrgRoleChange({ name: ask.name, role: "" }, "admin", ownerCount, orgRoleName, from)!, question: `Add ${ask.name} (${ask.email}) as Admin?`, yes: "Yes, add as Admin" }}
+                      pending={pending || !asking[ask.id] || over(ask.id, gone)}
+                      onConfirm={() => press(`ask:${ask.id}`, () => approveJoinRequest(ask.id, "admin"), () => answered(ask.id, `added as ${orgRoleName("admin")}`))}
+                      onCancel={() => askFirst(ask.id, false)}
+                    />
                   </div>
                 )}
                 {refusedAt(`ask:${ask.id}`)}

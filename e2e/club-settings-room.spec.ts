@@ -12,7 +12,8 @@ import { planFor } from "../src/lib/plans";
  * THE CLUB SETTINGS ROOM, AS THE SECRETARY USES IT (2 Jan 2027; behind the room's switch). The design's rows, by number:
  *
  *   1. two asked to join; Add on the first, its answer held 1.5 s, the same spot tapped again 250 ms after: one answered, the second
- *      person untouched; then a press meant for the second works. The same with Decline.
+ *      person untouched; then a press meant for the second works. The same with Decline. "Add as Admin" asks first: the taps
+ *      that answer are on its Yes.
  *   2. two same-name notices, Dismiss tapped twice on one spot: one dismissed.
  *   3. three on the roster, the first removed, the same spot tapped again: two remain, and the row removed keeps its place.
  *   4. arrival: seven lines shut and no filled press lit; somebody waiting opens Staff & access; a failed payment opens Plan.
@@ -92,7 +93,19 @@ test.describe("@redesign the Club settings room", () => {
       await live(presses.first(), "the people who asked");
 
       await holdTheNextAnswer(page);
-      const spot = await middleOf(presses.first());
+      let spot = await middleOf(presses.first());
+      const yes = staff.getByRole("button", { name: "Yes, add as Admin", exact: true });
+      if (key === "add") {
+        // Admin asks first, by the address; the same spot tapped again is still the press that asks, and Yes stands below it.
+        await page.mouse.click(spot.x, spot.y);
+        await expect(yes, "Add as Admin did not ask first").toBeVisible();
+        await page.waitForTimeout(250);
+        await page.mouse.click(spot.x, spot.y);
+        await expect(staff.getByText(/^Add Zz (Ann|Ben) \(.+-(ann|ben)@example\.invalid\) as Admin\?/), "the question does not name the address").toBeVisible();
+        const [asked, under] = [await presses.first().boundingBox(), await yes.boundingBox()];
+        expect(under!.y, "Yes stands under the finger that pressed Add as Admin").toBeGreaterThanOrEqual(asked!.y + asked!.height);
+        spot = await middleOf(yes);
+      }
       await page.mouse.click(spot.x, spot.y);
       await expect.poll(async () => (await answered()).length, { timeout: 20_000, message: "the first press answered nobody" }).toBe(1);
       // The answer is back once the other person's press takes a press again.
@@ -108,6 +121,7 @@ test.describe("@redesign the Club settings room", () => {
       // The second person is still there, and a press meant for them works.
       await expect(presses, "the second person's press is gone, or the first's is still offered").toHaveCount(1);
       await presses.click();
+      if (key === "add") await yes.click();
       await expect.poll(async () => (await answered()).length, { timeout: 20_000, message: "the second person could not be answered" }).toBe(2);
       expect(await letIn()).toBe(status === "approved" ? 2 : 0);
       await expect(staff.getByText(new RegExp(`: ${done.replace(".", "\\.")}$`))).toHaveCount(2, { timeout: 20_000 });

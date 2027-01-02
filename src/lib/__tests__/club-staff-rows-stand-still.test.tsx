@@ -81,6 +81,8 @@ const answer = (a: object) =>
     for (let i = 0; i < 10; i++) await Promise.resolve();
   });
 const chooser = (name: string) => on.find(`the role for ${name}`, (n) => n.nodeName === "SELECT" && n.getAttribute("aria-label") === `Role for ${name}`);
+/** The second press of "Add as Admin": the question's own, and only where the question is put. */
+const yes = () => buttons(/Yes, add as Admin$/);
 
 afterEach(async () => {
   // A press left unanswered is left unfinished in every later row.
@@ -94,6 +96,8 @@ describe("somebody asked to join, in the room", () => {
     await draw(screen({ asks: ASKS }));
     expect(buttons("Add as Admin")).toHaveLength(2);
     on.press(buttons("Add as Admin")[0]);
+    expect(club.doors, "Admin was given by one press").toEqual([]);
+    on.press(yes()[0]);
     expect(club.doors).toEqual([["approve", "q1", "admin"]]);
     expect(buttons(/^Add as |^Decline$/).every(isShut), "a press is open while the club answers").toBe(true);
 
@@ -108,11 +112,54 @@ describe("somebody asked to join, in the room", () => {
     expect(() => on.press(hers)).toThrow(/disabled/);
     expect(isShut(buttons("Decline")[0])).toBe(true);
     expect(club.doors, "the second tap reached the club").toHaveLength(1);
+    expect(yes(), "her question still takes a press").toHaveLength(0);
 
-    // The second person is still there to be answered, by a press meant for him.
+    // The second person is still there to be answered, by presses meant for him.
     expect(isShut(his)).toBe(false);
     on.press(his);
+    expect(club.doors, "Admin was given by one press").toHaveLength(1);
+    on.press(yes()[0]);
     expect(club.doors.at(-1)).toEqual(["approve", "q2", "admin"]);
+  });
+
+  it("Admin asks first, by the address, under the row's presses; two taps on one spot send nothing", async () => {
+    await draw(screen({ asks: ASKS }));
+    expect(on.text()).not.toContain("as Admin?");
+    on.press(buttons("Add as Admin")[0]);
+    on.press(buttons("Add as Admin")[0]);
+    expect(club.doors, "the press that asks also answered").toEqual([]);
+    expect(on.text()).toContain("Add zz Ann (ann@example.invalid) as Admin?");
+    expect(on.text()).toContain("zz Ann becomes an organizer on every tournament this club runs.");
+    expect(on.text(), "the other person was asked about too").not.toContain("Add zz Ben");
+    // From the top down: her Decline, her question, his Decline. The question is not among the row's own presses.
+    expect(buttons(/^Decline$|Yes, add as Admin$/).map((b) => b.textContent.trim())).toEqual(["Decline", "Yes, add as Admin", "Decline"]);
+
+    on.press(buttons("Cancel")[0]);
+    expect(yes(), "Cancel left the question standing").toHaveLength(0);
+    expect(club.doors).toEqual([]);
+    expect(buttons("Add as Admin").map(isShut)).toEqual([false, false]);
+
+    on.press(buttons("Add as Admin")[0]);
+    on.press(yes()[0]);
+    expect(club.doors).toEqual([["approve", "q1", "admin"]]);
+    await answer({ ok: true });
+    expect(on.text()).toContain("zz Ann: added as Admin.");
+  });
+
+  it("Member and Guest are one press, and choosing one withdraws the question", async () => {
+    await draw(screen({ asks: ASKS }));
+    on.press(buttons("Add as Admin")[0]);
+    expect(yes()).toHaveLength(1);
+    on.fire(chooser("zz Ann"), "onChange", { target: { value: "member" } });
+    expect(yes(), "the question for Admin stands over a Member").toHaveLength(0);
+    on.press(buttons("Add as Member")[0]);
+    expect(club.doors).toEqual([["approve", "q1", "member"]]);
+    await answer({ ok: true });
+
+    on.fire(chooser("zz Ben"), "onChange", { target: { value: "guest" } });
+    on.press(buttons("Add as Guest")[0]);
+    expect(club.doors.at(-1)).toEqual(["approve", "q2", "guest"]);
+    expect(on.text()).not.toContain("Add zz Ben");
   });
 
   it("the press says what it gives, and follows the chooser beside it", async () => {
@@ -145,6 +192,7 @@ describe("somebody asked to join, in the room", () => {
   it("the last one answered leaves the card where it was", async () => {
     await draw(screen({ asks: [ASKS[0]] }));
     on.press(buttons("Add as Admin")[0]);
+    on.press(yes()[0]);
     await answer({ ok: true });
     on.show(screen({ asks: [] }));
     expect(on.text()).toContain("Asked to join (0)");
@@ -154,6 +202,7 @@ describe("somebody asked to join, in the room", () => {
   it("a refusal holds nothing: it is said in her row, and she can still be answered", async () => {
     await draw(screen({ asks: ASKS }));
     on.press(buttons("Add as Admin")[0]);
+    on.press(yes()[0]);
     await answer({ ok: false, error: "That request is no longer waiting for an answer." });
     expect(on.text()).toContain("That request is no longer waiting for an answer.");
     expect(on.text()).not.toContain("added as");
@@ -165,6 +214,7 @@ describe("somebody asked to join, in the room", () => {
     expect(buttons(/^Add as /)).toHaveLength(0);
     expect(buttons("Add them").map((b) => b.getAttribute("class"))).toEqual(["btn btn-primary", "btn btn-primary"]);
     on.press(buttons("Add them")[0]);
+    expect(club.doors, "today's look asks nothing").toEqual([["approve", "q1", "admin"]]);
     await answer({ ok: true });
     on.show(screen({ asks: [ASKS[1]], room: false }));
     expect(on.text()).not.toContain("added as");
