@@ -229,6 +229,9 @@ test.describe("@redesign a drawn sheet and a move by hand when the press is cut"
       await (await ready(screen, "Save changes")).click();
       await expect.poll(() => stored(stageId), { timeout: 20_000, message: "the same press with the signal back did not store the move on the screen" }).toEqual(moved);
       expect((await storedSheet(stageId)).shown, "players were shown a sheet she had not published").toBe(false);
+      await savedBeforeReload(screen.foot());
+      await page.reload();
+      await expect.poll(() => onScreen(page, players), { timeout: 20_000, message: "a fresh load does not show the move" }).toEqual(moved);
     });
   });
 });
