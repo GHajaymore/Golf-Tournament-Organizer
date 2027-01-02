@@ -163,21 +163,21 @@ describe("the player's new look: what comes to stand where a press was takes no 
   it("Change my card asks first: tapped, and tapped again 250 ms later, nothing opens the card; the yes, once read, does", async () => {
     const opened = vi.fn();
     screen = await pressable(ownCard(opened, true));
-    expect(tap(screen.button("Change my card")), "it comes up where Certify stood: the repeat of the tap that certified").toBe(true);
+    expect(tap(screen.button(/Change my card$/)), "it comes up where Certify stood: the repeat of the tap that certified").toBe(true);
     later(250);
-    expect(tap(screen.button("Change it")), "the repeat of the tap that asked").toBe(false);
+    expect(tap(screen.button(/Change it$/)), "the repeat of the tap that asked").toBe(false);
     expect(opened).not.toHaveBeenCalled();
     later(750);
-    expect(tap(screen.button("Change it"))).toBe(true);
+    expect(tap(screen.button(/Change it$/))).toBe(true);
     expect(opened).toHaveBeenCalledTimes(1);
   });
 
   it("Keep the certified card puts Change my card back, and opens nothing", async () => {
     const opened = vi.fn();
     screen = await pressable(ownCard(opened, true));
-    tap(screen.button("Change my card"));
+    tap(screen.button(/Change my card$/));
     expect(tap(screen.button("Keep the certified card")), "Keep is never held").toBe(true);
-    expect(screen.button("Change my card")).toBeTruthy();
+    expect(screen.button(/Change my card$/)).toBeTruthy();
     expect(opened).not.toHaveBeenCalled();
   });
 
