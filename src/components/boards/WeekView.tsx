@@ -1,4 +1,4 @@
-import { WeekClient } from "@/components/WeekClient";
+import { WeekClient } from "./lazy";
 import { LeagueWeekSection } from "@/components/LeagueWeekSection";
 import type { WeekView as WeekViewData } from "@/lib/services/week-view";
 

@@ -98,7 +98,9 @@ const EXEMPT: Record<string, string> = {
   // `replaceInTeeSheet` asks the `teeSheet` scope COMPLETION-ONLY, again under its lock; the tee sheet rule shuts it first.
   "src/components/ReplacePlayer.tsx":
     "completion-only: it takes the tee sheet rule’s own `door` (`teeSheetDoors`, shut with its sentence once the tournament is completed) and draws that sentence in place of the press",
-  "src/components/RoundClosedControl.tsx": "completion-only: Score entry passes `lockedBecause` from `completionLockFor(eventId, \"rounds\")`, which disables the tick; the Rounds screen draws it for a round under way",
+  "src/components/RoundClosedControl.tsx": "completion-only: the Rounds screen draws it for a round under way",
+  // S8: the close and Withdrew. Withdrew takes the field rule's own `door` (held in check-cards-on-score-entry.test.tsx).
+  "src/components/entry/CheckCards.tsx": "completion-only: Score entry hands `checkCards` the words of `completionLockFor(eventId, \"rounds\")`, and its locked state has no press and no line (check-cards.test.ts)",
   // T1 (11 Dec 2026): `removeStage` asks the `rounds` scope again under its lock, COMPLETION-ONLY; launch leaves it open
   // (J12, PR 7b). Both presses are drawn from the round card's one context, asserted below.
   "src/components/rounds/RoundDeleteButton.tsx":

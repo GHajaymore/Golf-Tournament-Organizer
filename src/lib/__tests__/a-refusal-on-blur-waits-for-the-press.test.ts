@@ -146,7 +146,7 @@ describe("the boxes that refuse on blur say it through it", () => {
    */
   it("RegistrationClient: the handicap box's refusal is its own, and no press of the table clears it", () => {
     const src = readSource("src", "components", "RegistrationClient.tsx");
-    const start = src.indexOf("const startTransition = (work");
+    const start = src.indexOf("function startTransition(work");
     expect(start, "CONTROL: the table's press start is where it was").toBeGreaterThan(-1);
     const pressStart = src.slice(start, src.indexOf("startRawTransition(work)", start));
     expect(pressStart, "CONTROL: the press start clears the row's refusal").toContain('setRowError("")');

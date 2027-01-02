@@ -1,0 +1,81 @@
+/* Check cards & close on Score entry (S8). Scoped like the room's own sheet, and every colour is a token. */
+[data-look="card"] .cc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-look="card"] .cc-list > li,
+[data-look="card"] .cc-part {
+  min-width: 0;
+  border-top: 1px solid var(--color-rule);
+}
+[data-look="card"] .cc-part {
+  padding: 12px 14px;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .cc-state {
+  border-top: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+[data-look="card"] .cc-note {
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+}
+[data-look="card"] .cc-part p {
+  margin: 0 0 8px;
+}
+[data-look="card"] .cc-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 2px 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+[data-look="card"] .cc-line > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .cc-line > svg {
+  color: var(--color-link);
+}
+[data-look="card"] .cc-line b {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+}
+[data-look="card"] .cc-line:focus-visible,
+[data-look="card"] .cc-part:focus-visible {
+  outline: 3px solid var(--color-link);
+  outline-offset: -3px;
+}
+[data-look="card"] .cc-ask {
+  background: var(--color-tint);
+}
+[data-look="card"] .cc-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+/* The one press of a Waiting card is the whole width of a phone, and its words wrap: a round may have a long name. */
+[data-look="card"] .r-second.cc-second {
+  white-space: normal;
+}
+@media (max-width: 820px) {
+  [data-look="card"] .r-two:has(> .cc-second:only-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -10,6 +10,7 @@
 import { readHandicapIndex } from "./handicap-label";
 import { GUEST_WAITING_WORDS } from "./guest-waiting-words";
 import { PERSON_NAME_MAX } from "./typed-limits";
+import { STAFF_HANDICAP_REFUSAL } from "./registration-intake";
 
 /** The note under "Who invited you?" is staff's to read, never shown to anybody else. */
 export const INVITER_MAX = 80;
@@ -85,6 +86,18 @@ export const GUEST_WORDS = {
   putInGroup: "Put in a group",
   declineConfirm: (name: string) => `Decline ${name}? They are told to see you at the desk.`,
 } as const;
+
+/** The committee's figure in a waiting guest's box: what it reads as, the line under it, and whether the entry may be approved with it. */
+export function guestFigure(typed: string, gave: string, netEvent: boolean): { value: number | null; hint: string; ready: boolean } {
+  const read = readHandicapIndex(typed);
+  const value = read.kind === "index" ? read.value : null;
+  const W = GUEST_WORDS;
+  const hint = !netEvent ? W.grossOnly
+    : read.kind === "unreadable" ? STAFF_HANDICAP_REFUSAL["not-a-number"]
+    : read.kind === "out-of-range" ? STAFF_HANDICAP_REFUSAL["out-of-range"]
+    : gave ? (read.kind === "blank" ? W.figureNeeded(gave) : W.theyGave(gave)) : W.noFigure;
+  return { value, hint, ready: !netEvent || value !== null };
+}
 
 export interface CleanedGuest {
   name: string;

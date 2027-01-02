@@ -281,6 +281,7 @@ import {
   type ScopeLock,
 } from "@/lib/domain/tournament-status";
 import { endOfClubDay } from "@/lib/domain/club-clock";
+import { agreedToClose, closeAsks } from "@/lib/domain/check-cards";
 import { zoneOfEvent } from "@/lib/services/club-clock";
 import { scoreReachedTheRound } from "@/lib/services/casual-day";
 import { ROUND_DELETED_LINE } from "@/lib/domain/round-gone";
@@ -11748,13 +11749,14 @@ export async function setRoundClosed(
   stageId: string,
   closed: boolean,
   /**
-   * Must be exactly `true` to close over what `roundCloseCheck` asks about: a card not yet approved or signed, a round
-   * robin's match nobody has finished, a back nine the close will halve, a round nobody has played a hole in, or contests
-   * nobody is named as the winner of (their stakes go back). ONE flag answers ONE question: whatever there is to ask is
-   * asked in the one sentence, so it cannot confirm a question the caller was not shown. A `"use server"` export
-   * takes whatever it is sent, so anything but the boolean `true` is read as "not asked".
+   * THE QUESTION THIS YES ANSWERS, word for word: what `roundCloseCheck` asks about (a card not returned, not approved or not
+   * signed, a round robin's match nobody has finished, a back nine the close will halve, a round nobody has played a hole in, or
+   * contests nobody is named as the winner of, whose stakes go back) is asked in ONE sentence, worked again here under the lock. If
+   * it is not the one sent back, something changed while she read, and the new one is asked: as Make results final does. A
+   * `"use server"` export takes whatever it is sent, and this is only ever compared (`agreedToClose`). A bare `true` is the
+   * screens of today.
    */
-  confirmUnsigned = false,
+  agreed: string | boolean = false,
 ): Promise<{ ok: boolean; error?: string; needsUnsignedConfirm?: boolean; said?: string; /** The earlier round a refusal asks to be finished first, for the link beside it. */ finishFirst?: { id: string; name: string } }> {
   stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
@@ -11768,6 +11770,9 @@ export async function setRoundClosed(
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
   const which = await roundWordsFor(eventId, stage.id);
   const actor = await actorName();
+  // Who has no card is named where Score entry's new room is shown, which lists them; the screens of today ask what they asked.
+  const presser = closed ? await getSession() : null;
+  const namesNoCard = presser !== null && (await screensShownForAction(presser)).has("scoreEntry");
   const { closingLeavesSomebodyInNoFlight } = await import("@/lib/services/knockout-result");
 
   /**
@@ -11804,12 +11809,12 @@ export async function setRoundClosed(
              * endpoint, so a caller that did not ask is answered with the question, as
              * completing answers a caller that never saw its question.
              */
-            const facts = await roundCloseFactsFor(eventId, stage.id, tx);
+            const facts = await roundCloseFactsFor(eventId, stage.id, tx, namesNoCard);
             const check = facts ? roundCloseCheck(facts) : null;
             if (check && "refuse" in check) return { ok: false, error: check.refuse };
-            // What the cut this makes would do, and nobody has been told (`StrokeCutJudged.ask`), then the round's own question: one flag, one sentence.
-            const asks = [ask, check && "ask" in check ? check.ask : ask && "Finish the round and make the cut anyway?"].filter(Boolean).join(" ");
-            if (asks && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: asks };
+            // What the cut this makes would do, and nobody has been told (`StrokeCutJudged.ask`), then the round's own question: one sentence.
+            const asks = closeAsks(ask, check);
+            if (asks && !agreedToClose(agreed, asks)) return { ok: false, needsUnsignedConfirm: true, error: asks };
             // The close that would publish a knockout in flights waits for everybody who made the cut to have a flight (G4).
             const inNoFlight = await closingLeavesSomebodyInNoFlight(tx, eventId, stage.id);
             if (inNoFlight) return { ok: false, error: inNoFlight };

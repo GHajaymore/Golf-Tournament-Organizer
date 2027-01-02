@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
-import { renderToStaticMarkup } from "react-dom/server";
-import { CloseThisRound } from "@/components/entry/CloseThisRound";
 import { clubToday } from "@/lib/domain/club-clock";
+import { onScoreEntry } from "./check-cards-fixture";
+import { pressable } from "./pressable";
 import { readSource } from "./source";
 
 /**
@@ -36,10 +36,16 @@ const INSTANT = new Date("2026-12-04T15:00:00Z");
 const CLUB_ZONE = "Pacific/Kiritimati";
 const PLAY_BY = "2026-12-04";
 
-const draw = (today: string) =>
-  renderToStaticMarkup(
-    <CloseThisRound stageId="r1" label="Round 1" closed={false} tick tickGoes={false} cardsCounted kind="stroke" matches={null} deadline={PLAY_BY} deadlineOverride={null} today={today} missing={[]} withdrawDoor={null} />,
-  );
+/** The window is a line of the card: its state is read once the line is opened. */
+const draw = async (today: string) => {
+  const drawn = await pressable(onScoreEntry({}, { scoringWindow: { deadline: PLAY_BY, today } }));
+  try {
+    drawn.press(drawn.button("Change Scoring window"));
+    return drawn.text();
+  } finally {
+    drawn.close();
+  }
+};
 
 describe("the scoring window on Score entry, at an hour the club and the server are on different days", () => {
   it("the instant really is two days (the cell is not vacuous)", () => {
@@ -47,21 +53,21 @@ describe("the scoring window on Score entry, at an hour the club and the server 
     expect(clubToday("UTC", INSTANT)).toBe("2026-12-04");
   });
 
-  it("reads Closed when told the club's day, which is ahead of the instant's UTC day", () => {
-    const html = draw(clubToday(CLUB_ZONE, INSTANT));
+  it("reads Closed when told the club's day, which is ahead of the instant's UTC day", async () => {
+    const html = await draw(clubToday(CLUB_ZONE, INSTANT));
     expect(html).toContain("Closed — the deadline has passed");
     expect(html).not.toContain("Open — scores can be entered");
   });
 
-  it("reads Open when told the UTC day, the control: the same play-by date, the server's day", () => {
-    const html = draw(clubToday("UTC", INSTANT));
+  it("reads Open when told the UTC day, the control: the same play-by date, the server's day", async () => {
+    const html = await draw(clubToday("UTC", INSTANT));
     expect(html).toContain("Open — scores can be entered");
     expect(html).not.toContain("Closed — the deadline has passed");
   });
 
   it("is told the day by the page from the state's `today`, which the loader asks of the club", () => {
     const page = readSource("src/app/(app)/entry/page.tsx");
-    expect(page).toMatch(/today=\{state\.today\}/);
+    expect(page).toMatch(/const scoringWindow = \{[^}]*\btoday: state\.today\b/);
     expect(readSource("src/lib/services/tournament.ts")).toMatch(/today: clubToday\(timeZone\)/);
   });
 });

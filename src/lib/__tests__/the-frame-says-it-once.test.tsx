@@ -16,6 +16,8 @@ import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILY_FIXTURES, completed, launched } from "../domain/__tests__/tournament-facts-fixtures";
 import { KEEPS_SIDEBAR, clubScreens, framed, keepsSidebar, roomSaysNext } from "../shell-here";
 import { WHOLE_TREE_SWEEP_TIMEOUT, readSource, stripComments } from "./source";
+// A plain .mjs helper shared with next.config.mjs, which cannot import TypeScript.
+import { leaderboardRule, readSwitch } from "../../../scripts/leaderboard-rewrite.mjs";
 
 const address = vi.hoisted(() => ({ search: "" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/stages", useSearchParams: () => new URLSearchParams(address.search) }));
@@ -222,7 +224,8 @@ describe("said once", () => {
 
   it("the Now's line is in the Now block and is not repeated on its row", () => {
     for (const track of [setUp, live]) {
-      const html = draw(track, "/leaderboard");
+      // A room with no foot of its own.
+      const html = draw(track, "/leaderboard", { docked: [] });
       expect(track.job.text.length, "CONTROL: there is a line to say").toBeGreaterThan(0);
       expect(times(html, track.job.text), track.job.text).toBe(1);
       expect(html.match(/<li[^>]*aria-current="step"/g)).toHaveLength(1);
@@ -236,7 +239,7 @@ describe("said once", () => {
       expect(html, here).not.toContain('class="sh-now"');
       expect(html.match(/<li[^>]*aria-current="step"/g), here).toHaveLength(1);
     }
-    expect(draw(setUp, "/registration"), "CONTROL").toContain('class="sh-now"');
+    expect(draw(setUp, "/money"), "CONTROL").toContain('class="sh-now"');
     // On Home the page's own section holds that name, so the rail's does not.
     expect(draw(setUp, "/dashboard")).not.toContain("Where this tournament is");
   });
@@ -263,7 +266,10 @@ describe("said once", () => {
     const docked = pages.filter((p) => [...reachedFrom(p)].some((f) => f.endsWith(".tsx") && /<Dock[\s/>]/.test(stripComments(readFileSync(join(process.cwd(), f), "utf8")))));
     expect(pages.length, "CONTROL: the pages were found").toBeGreaterThan(20);
     expect(docked.length, "CONTROL: a Dock was found").toBeGreaterThan(0);
-    expect(docked.map((p) => p.slice("src/app/(app)".length, -"/page.tsx".length)).sort(), "name the address on its room's own line in ROOMS (`docks`, src/lib/domain/console-merges.ts)").toEqual(SCREEN_KEYS.flatMap((k) => [...ROOMS[k].docks]).sort());
+    // The redesigned board is a folder of its own, answered at the board's address by the one rewrite.
+    const moved = leaderboardRule(readSwitch());
+    const address = (folder: string) => (folder === moved.destination ? moved.source : folder);
+    expect(docked.map((p) => address(p.slice("src/app/(app)".length, -"/page.tsx".length))).sort(), "name the address on its room's own line in ROOMS (`docks`, src/lib/domain/console-merges.ts)").toEqual(SCREEN_KEYS.flatMap((k) => [...ROOMS[k].docks]).sort());
   });
 });
 
@@ -276,6 +282,14 @@ describe("said once", () => {
  * WHICH PAGE DRAWS A DOCK UNDER WHICH KEY is written here BY HAND, from the pages, and each page is held to it; `ROOMS` is then held
  * to this table, so the declaration and the pages cannot drift apart. A room that gains a Dock adds one line there and one here.
  */
+describe("a player's phone is sent none of the rooms", () => {
+  it("the player's board and the public one reach no file of the kit or of the board's room", () => {
+    const kit = (entry: string) => [...reachedFrom(entry)].filter((f) => /^src\/components\/(room|boards)\//.test(f));
+    for (const page of ["src/app/(player)/me/board/page.tsx", "src/app/live/[token]/page.tsx"]) expect(kit(page), page).toEqual([]);
+    expect(kit("src/app/(app)/leaderboard/views/page.tsx").length, "CONTROL: the board's room is seen").toBeGreaterThan(5);
+  });
+});
+
 describe("what is next is said once, whichever rooms are on", () => {
   const FOUR: readonly ScreenKey[] = ["home", "event", "rounds", "events"];
   const without = (k: ScreenKey): readonly ScreenKey[] => FOUR.filter((x) => x !== k);
@@ -293,7 +307,12 @@ describe("what is next is said once, whichever rooms are on", () => {
     ["/event", "event"],
     ["/stages", "rounds"],
     ["/tournaments", "events"],
+    ["/entry", "scoreEntry"],
     ["/messages", "messages"],
+    ["/roster", "members"],
+    ["/leaderboard", "leaderboard"],
+    ["/reports", "results"],
+    ["/registration", "players"],
   ]);
   /** Home's page draws a Dock too. Nothing is asked of it here: the frame is quiet on Home in either look, and Home's own box says what is next. */
   const HOME = "/dashboard";
@@ -369,7 +388,7 @@ describe("what is next is said once, whichever rooms are on", () => {
 
       it(`${name}, ${device}: Home and the club's own screens are never the frame's to say`, () => {
         for (const here of [HOME, "/tournaments", "/roster", "/organization"]) expect(frameSays(device, shown, here), here).toBe(false);
-        expect(frameSays(device, shown, "/registration"), "CONTROL: a room of the event").toBe(true);
+        expect(frameSays(device, shown, "/money"), "CONTROL: a room of the event").toBe(true);
       });
     }
   }
@@ -417,17 +436,17 @@ describe("what is next is said once, whichever rooms are on", () => {
   });
 
   it("a room that gains a Dock names its address on its own line, and that line is enough", () => {
-    // Entries, as K7-b will declare it: a made-up table with that ONE line changed, and nothing else touched.
-    const later = { ...ROOMS, players: { ...ROOMS.players, docks: ["/registration"] } };
+    // Tee times, as it will declare it: a made-up table with that ONE line changed, and nothing else touched.
+    const later = { ...ROOMS, teeTimes: { ...ROOMS.teeTimes, docks: ["/foursomes"] } };
     const six = new Set<ScreenKey>([...FOUR, "players", "teeTimes"]);
-    expect(docksShown(new Set<ScreenKey>(["players"]), later)).toEqual(["/registration"]);
-    expect(docksShown(new Set(FOUR), later), "off, it hands nothing").not.toContain("/registration");
+    expect(docksShown(new Set<ScreenKey>(["teeTimes"]), later)).toEqual(["/foursomes"]);
+    expect(docksShown(new Set(FOUR), later), "off, it hands nothing").not.toContain("/foursomes");
     for (const device of DEVICES) {
-      expect(frameSays(device, six, "/registration", "admin", docksShown(six, later)), `${device}: Entries on, with its Dock`).toBe(false);
-      expect(frameSays(device, new Set(FOUR), "/registration", "admin", docksShown(new Set(FOUR), later)), `${device}: Entries off`).toBe(true);
-      // Another address of the same room draws no Dock, so the frame still says it there.
+      expect(frameSays(device, six, "/foursomes", "admin", docksShown(six, later)), `${device}: Tee times on, with its Dock`).toBe(false);
+      expect(frameSays(device, new Set(FOUR), "/foursomes", "admin", docksShown(new Set(FOUR), later)), `${device}: Tee times off`).toBe(true);
+      // Another address of a room whose first page has one (Entries) draws no Dock, so the frame still says it there.
       expect(frameSays(device, six, "/grouping", "admin", docksShown(six, later)), `${device}: Flights`).toBe(true);
-      expect(frameSays(device, six, "/registration"), `${device}: CONTROL, today's table`).toBe(true);
+      expect(frameSays(device, six, "/foursomes"), `${device}: CONTROL, today's table`).toBe(true);
     }
   });
 
@@ -450,7 +469,21 @@ describe("what is next is said once, whichever rooms are on", () => {
     expect(messages).toMatch(/if \(announcementsPlace\(shown\.has\("messages"\)\) !== "messages"\) \{/);
     expect(messages.match(/<MessagesRoom\s/g), "the Messages room is drawn in one place").toHaveLength(1);
     expect(messages.indexOf("announcementsPlace(shown.has"), "and that place is after its key was asked").toBeLessThan(messages.indexOf("<MessagesRoom"));
+    const roster = readSource("src/app/(app)/roster/page.tsx");
+    expect(roster).toMatch(/const historyHere = \(await screensShownFor\(session\)\)\.has\("members"\);/);
+    expect(roster).toMatch(/const List = historyHere \? MembersRoom : RosterClient;/);
+    expect(roster.match(/\bMembersRoom\b/g), "the Members room is imported, and named under its key, and nowhere else").toHaveLength(3);
     expect(readSource("src/app/(app)/tournaments/page.tsx")).toMatch(/\(await screensShownFor\(session\)\)\.has\("events"\) \? \(\s*<CreateEvent\s/);
+    // Score entry: the card under the round, or its foot alone, and nothing at all while its key is off.
+    const entry = readSource("src/app/(app)/entry/page.tsx");
+    const draws = entry.slice(entry.indexOf("const closingFor"), entry.indexOf("if (scoringNeedsCourse && !courseKnown)"));
+    expect(draws).toMatch(/=> \{\s*if \(!shown\.has\("scoreEntry"\) \|\| !isStaff \|\| casualRound\) return null;/);
+    expect(draws.match(/<CheckCards\s/g), "the card, and the foot alone").toHaveLength(2);
+    expect(entry.match(/<CheckCards\s/g), "and nowhere else").toHaveLength(2);
+    const entries = readSource("src/app/(app)/registration/page.tsx");
+    expect(entries).toMatch(/const room = [^;]*playersRoomFor\(/);
+    expect(entries).toMatch(/const Screen = room \? EntriesRoom : RegistrationClient;/);
+    expect(entries.match(/EntriesRoom\b(?!Facts)/g), "the Entries room is drawn in one place: its import, and that choice").toHaveLength(3);
     // The one rule, in its two halves, and no list of addresses in the browser's file.
     const here = readSource("src/lib/shell-here.ts");
     expect(here).not.toMatch(/DOCKED_ROOMS|"\/stages"|"\/event"/);
@@ -498,7 +531,7 @@ describe("what the rail says on a row with nothing to do, and on the club's own 
     }
     expect(draw(setUp, "/tournaments"), "Events").not.toContain("Switch event");
     expect(nowRow(draw(setUp, "/members")), "the way back stays").toContain("sh-row");
-    expect(draw(setUp, "/registration"), "CONTROL: an event room keeps its green box").toContain('class="sh-now"');
+    expect(draw(setUp, "/money"), "CONTROL: an event room with no Dock keeps its green box").toContain('class="sh-now"');
   });
   it("on the club's own screens the whole frame says where she is once, in the bar, and the rail marks no row", () => {
     const marks = (html: string) => {

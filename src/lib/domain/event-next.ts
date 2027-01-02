@@ -237,8 +237,8 @@ export interface EventNext {
   launchOffered: boolean;
   /** Where the machine sends a person whose publishing it refuses (a round's own tees, say), whichever job is the Now; null when nothing is refused. */
   launchWayOut: WayOut | null;
-  /** The round the league is held on, by a match still out or by the next round's own day, and the one sentence that says so: Score entry draws it over the close. Null when none is. */
-  held: { roundId: string; text: string } | null;
+  /** The round the league is held on, by a match still out or by the next round's own day, and the one sentence that says so: Score entry draws it over the close, and names the round that waits (`next`). Null when none is. */
+  held: { roundId: string; text: string; next: string } | null;
 }
 
 /* ------------------------------------------------------------------ facts */
@@ -347,13 +347,15 @@ export function eventNext(input: EventNextInput): EventNext | null {
     if (!after) return null;
     const opens = dayOf(after.id, roundIndex(after.id));
     if (on.over >= on.matches && !(opens > today)) return null;
+    const next = openRound(after.id)?.label || "The next round";
     return {
       roundId: on.id,
+      next,
       text: heldRoundWords({
         round: leagueOn.label || "A round",
         finished: on.over,
         total: on.matches,
-        next: openRound(after.id)?.label || "The next round",
+        next,
         nextDay: opens > today ? day(opens) : "",
       }),
     };

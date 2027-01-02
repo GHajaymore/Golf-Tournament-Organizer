@@ -41,7 +41,7 @@ export type FieldRefusal = { error: string; field: AnnouncementField };
 export function postRefusalFor(title: string, body: string): FieldRefusal | null {
   if (title.trim()) return lengthRefusal(title, body);
   if (body.trim()) {
-    return { error: "Give this a title — it's the line players see on their dashboard.", field: "title" };
+    return { error: "Give this a title. It is the line players see on their Today screen.", field: "title" };
   }
   return { error: "Add a title before posting.", field: "title" };
 }

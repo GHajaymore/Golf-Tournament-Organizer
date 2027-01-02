@@ -15,7 +15,7 @@ import { prisma, makeClub, dropClub, makeEvent, memberSession, signIn, signInWit
  *   the secretary    the skins pot on Prizes & side games says the same of itself, and fits at 320; nobody is paid there either
  *   Dot              had the 2nd down wrong. She corrects it with the signal cut, is told it is not saved, and saves it when the
  *                    signal is back. Ann is still shown no amount
- *   the secretary    ticks "This round is finished" on Score entry
+ *   the secretary    closes the round on Score entry
  *   Ann              is shown what the corrected cards pay, and never what the first ones would have
  *
  * CONTROL, before Dot's card: a round with holes still to come keeps its own words, and says nothing of the close.
@@ -175,9 +175,7 @@ test("a four-ball medal's money waits for the secretary to close the round", asy
     };
     await withScoreEntry(browser, baseURL!, testInfo, day, async (screen) => {
       const section = await screen.openClose();
-      await live(screen.finishedTick(section), "This round is finished");
-      await screen.finishedTick(section).click();
-      await expect(screen.finishedTick(section), "the round did not close").toBeChecked({ timeout: 20_000 });
+      await screen.closeRound(section);
     });
     expect((await prisma.stage.findUniqueOrThrow({ where: { id: round.id }, select: { closedAt: true } })).closedAt, "the round is not closed").not.toBeNull();
 

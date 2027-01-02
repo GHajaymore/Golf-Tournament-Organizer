@@ -235,7 +235,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/CasualRoundPanel.tsx": 4,
   "src/components/ClubCalendar.tsx": 1,
   "src/components/ClubHandicapPanel.tsx": 2,
-  "src/components/CommentaryPanel.tsx": 3,
   "src/components/CommitteeCorrection.tsx": 2,
   "src/components/ContestSponsor.tsx": 1,
   "src/components/ContestsClient.tsx": 2,
@@ -358,7 +357,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 270;
+const STILL_BARE_IN_ALL = 267;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through
@@ -377,6 +376,8 @@ const DONE = [
   "src/components/LeagueSettings.tsx",
   "src/components/RoundAllowance.tsx",
   "src/components/RoundTeamScoring.tsx",
+  // The line posted to the boards, typed a word at a time on the course (the Leaderboard room, 1 Jan 2027).
+  "src/components/CommentaryPanel.tsx",
 ];
 
 const ROOT = process.cwd();

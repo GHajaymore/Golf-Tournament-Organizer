@@ -105,7 +105,10 @@ describe("a member's history is mounted once, by one boolean", () => {
     expect(member.indexOf('shown.has("members")')).toBeLessThan(member.indexOf("<MemberHistory"));
     const roster = readSource("src", "app", "(app)", "roster", "page.tsx");
     expect(roster).toMatch(/const historyHere = \(await screensShownFor\(session\)\)\.has\("members"\);/);
-    expect(roster).toMatch(/\{historyHere && \(/);
+    expect(roster).toMatch(/const chosen = historyHere \? members\.find\(\(m\) => m\.id === params\.member\) : undefined;/);
+    expect(roster).toMatch(/historyOf=\{\s*chosen && \{[\s\S]*?<MemberHistory /);
+    // The new look is drawn by the same boolean, and by nothing else.
+    expect(roster).toMatch(/const List = historyHere \? MembersRoom : RosterClient;/);
   });
 
   it("is read for the roster's own roles, and a member's id is checked against THIS club's roster", () => {
@@ -130,7 +133,8 @@ describe("a member's history is mounted once, by one boolean", () => {
 
   it("the roster's name is a link to the history only while Members is shown, through the one address builder", () => {
     const client = readSource("src", "components", "RosterClient.tsx");
-    expect(client).toMatch(/history \? <Link href=\{memberHistoryHref\(m\.id, "\/roster", history\.mode\)\}>/);
+    // Pressed again it closes, which is the same address without the member.
+    expect(client).toMatch(/\{history \? \(\s*<Link href=\{historyFor === m\.id \? "\/roster" : memberHistoryHref\(m\.id, "\/roster", history\.mode\)\}/);
     expect(client).toMatch(/\bhistory: \{ mode: ConsoleMode \| null \} \| null;/);
     const roster = readSource("src", "app", "(app)", "roster", "page.tsx");
     expect(roster).toMatch(/history=\{historyHere \? \{ mode: await previewModeNow\(\) \} : null\}/);

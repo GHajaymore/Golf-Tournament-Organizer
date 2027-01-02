@@ -45,6 +45,7 @@ import { hasKnockoutStage, isKnockoutRound, isStraightKnockout } from "@/lib/sta
 import { playDayOf, type PlayPhase, type RoundToday } from "./play-day";
 import { matchesOwe, type RoundWithoutCard } from "./round-card-status";
 import { isPairsKnockout } from "./round-shape";
+import { holesInWords } from "./cards-returned";
 
 /* ------------------------------------------------------------------ facts */
 
@@ -1704,6 +1705,13 @@ export interface RoundCloseFacts {
    * nobody won, and every stake goes back (`contestState`). REQUIRED, so closing never settles money unsaid.
    */
   unwonContests: readonly string[];
+  /**
+   * The players who owe this round a card and have none (Golf's ruling 7, 1 Jan 2027), A to Z, and what closing over them costs each: the
+   * cut it makes, a place, or ("") nothing but the round's own points. Empty while Score entry's new room is not shown.
+   * In a round played in sides the names are the sides' (Golf, 1 Jan 2027: a side is named as a player is, once), and `sides` holds
+   * those whose card is begun and not whole, and whether the round is on points.
+   */
+  noCard: { names: readonly string[]; costs: "place" | "cut" | ""; sides?: { short: ReadonlyArray<{ name: string; holes: number }>; points: boolean } };
 }
 
 /** "Ann Lee’s", "Ann Lee’s and Bo Park’s", "Ann Lee’s, Bo Park’s and Cy Ode’s". */
@@ -1786,6 +1794,8 @@ export function cardsSentences(rounds: readonly CardsOfARound[], act: "close" | 
  *              of Rule 3.3b(2), whose penalty — disqualification — is the
  *              COMMITTEE's to decide, not the app's: so the app asks rather
  *              than refuses, and the committee may close and chase the card.
+ *   no card    ASKED, naming who, before the two below (Golf, 1 Jan 2027). No card returned is no score for the round
+ *              (Rule 3.3b), and closing over it is the Committee's right.
  *   short      ASKED, naming who, before the unsigned (28 Dec 2026, ruling 2 of sheet h). A stroke card with a
  *              hole never holed out is no score once the round is closed (Rule 3.3c), approved or not, so the
  *              close says what it costs. Named once: never again as unsigned (`cardsAtTheClose`). The
@@ -1851,11 +1861,21 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   const nines = `${unfinished}${halved}`.trim();
   // The cards the close closes over, the short ones first: every sentence of them is `cardsSentences`'s.
   const cards = cardsSentences([r], "close");
-  if (!nines && !goesBack && !cards.facts) return null;
-  // ONE ORDER, card or no card (the signed words of 28 Dec 2026, "A15 point 6"): matches, nines, the short cards, the
+  const { names, costs, sides } = r.noCard;
+  const one = names.length === 1;
+  const unit = sides ? "side" : "player";
+  const lost = costs === "" ? "" : `, so ${one ? `that ${unit}` : `those ${unit}s`} will ${costs === "cut" ? "miss the cut" : "have no place in it"}`;
+  const none = names.length === 0 ? "" : `${names.length <= 3 ? andList(names) : `${names.length} ${unit}s`} ${one ? "has" : "have"} no card for ${r.label}${lost}.`;
+  // A side's card with holes missing: what the round makes of it, said of each up to three.
+  const begun = sides?.short ?? [];
+  const makes = (whose: string) => (sides?.points ? "each hole without a score counts 0 points" : `${whose} no total for ${r.label}`);
+  const notWhole = begun.length <= 3 ? begun.map((s) => `${s.name} has ${holesInWords(s.holes)}, so ${makes("that side has")}.`) : [`${begun.length} sides have holes with no score, so ${makes("those sides have")}.`];
+  const noCard = [none, ...notWhole].filter(Boolean).join(" ");
+  if (!nines && !goesBack && !cards.facts && !noCard) return null;
+  // ONE ORDER, card or no card (the signed words of 28 Dec 2026, "A15 point 6"): matches, nines, no card, the short cards, the
   // unsigned cards and directly behind them what may still be done with them, the contest nobody won, then the one
   // question, and last the contest's way out, said whenever a contest has no winner.
-  return { ask: [nines, cards.facts, cards.tail, goesBack, `Close ${r.label} anyway?`, goesBack && "You can still name a winner afterwards."].filter(Boolean).join(" ") };
+  return { ask: [nines, noCard, cards.facts, cards.tail, goesBack, `Close ${r.label} anyway?`, goesBack && "You can still name a winner afterwards."].filter(Boolean).join(" ") };
 }
 
 /* ---------------------------------------------- what the screens draw (PR 3) */

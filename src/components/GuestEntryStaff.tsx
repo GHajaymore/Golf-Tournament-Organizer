@@ -2,13 +2,12 @@
 import Link from "@/components/RoomLink";
 import { useState, useTransition } from "react";
 import { approveSignup, removeSignup, setGuestEntry } from "@/app/actions/tournament";
-import { GUEST_WORDS } from "@/lib/domain/guest-entry";
-import { readHandicapIndex } from "@/lib/domain/handicap-label";
-import { STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
+import { GUEST_WORDS, guestFigure } from "@/lib/domain/guest-entry";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { useCaughtUp } from "./useAction";
 import { Icon } from "./Icon";
+import type { useSecondTap } from "./useSecondTap";
 
 /** The two of the field's doors (`fieldDoors`) these rows ask: the sentence that shuts the press, or null where it is open. */
 type FieldDoors = { approve: string | null; withdraw: string | null };
@@ -85,12 +84,18 @@ export function GuestApprovals({
   rows,
   netEvent,
   doors,
+  moved,
+  onApproved,
 }: {
   rows: GuestWaitingRow[];
   /** Any round of the event is scored net: the committee's figure is asked (D1). */
   netEvent: boolean;
   /** The field's doors (`fieldDoors`): the sentence that shuts Approve or Decline, or null where it is open. */
   doors: FieldDoors;
+  /** The screen's own hold: the last guest's row leaving brings up an entrant's Accept. */
+  moved: ReturnType<typeof useSecondTap>;
+  /** A guest approved is one short line, then none: what is below comes up both times. */
+  onApproved: () => void;
 }) {
   if (rows.length === 0) return null;
   return (
@@ -107,29 +112,23 @@ export function GuestApprovals({
         </p>
       )}
       {rows.map((r) => (
-        <GuestRow key={r.id} row={r} netEvent={netEvent} approveDoor={doors.approve} withdrawDoor={doors.withdraw} />
+        <div key={r.id} {...moved}>
+          <GuestRow row={r} netEvent={netEvent} approveDoor={doors.approve} withdrawDoor={doors.withdraw} onApproved={onApproved} />
+        </div>
       ))}
     </div>
   );
 }
 
-function GuestRow({ row, netEvent, approveDoor, withdrawDoor }: { row: GuestWaitingRow; netEvent: boolean; approveDoor: string | null; withdrawDoor: string | null }) {
+function GuestRow({ row, netEvent, approveDoor, withdrawDoor, onApproved }: { row: GuestWaitingRow; netEvent: boolean; approveDoor: string | null; withdrawDoor: string | null; onApproved: () => void }) {
   const W = GUEST_WORDS;
   const [figure, setFigure] = useState(row.declared);
   const [error, setError] = useState("");
   const [approved, setApproved] = useState(false);
   const [pending, start] = useTransition();
 
-  const typed = readHandicapIndex(figure);
-  const figureValue = typed.kind === "index" ? typed.value : null;
-  const figureBad = typed.kind === "unreadable" || typed.kind === "out-of-range";
-  // In a net event no figure, no approval: said in words beside the box, not a bare grey button.
-  const needsFigure = netEvent && figureValue === null;
-  // A figure that cannot be read says so here, in the words Entries and Members use: Approve is grey for it.
-  const hint = !netEvent ? W.grossOnly
-    : typed.kind === "unreadable" ? STAFF_HANDICAP_REFUSAL["not-a-number"]
-    : typed.kind === "out-of-range" ? STAFF_HANDICAP_REFUSAL["out-of-range"]
-    : row.declared ? (typed.kind === "blank" ? W.figureNeeded(row.declared) : W.theyGave(row.declared)) : W.noFigure;
+  // In a net event no figure, no approval; and a figure that cannot be read says so here, in the words Entries and Members use.
+  const { value, hint, ready } = guestFigure(figure, row.declared, netEvent);
   const hintId = `fig-hint-${row.id}`;
 
   if (approved) {
@@ -182,14 +181,17 @@ function GuestRow({ row, netEvent, approveDoor, withdrawDoor }: { row: GuestWait
           type="button"
           className="btn btn-primary"
           style={{ minHeight: 48, minWidth: 120, fontSize: 15 }}
-          disabled={pending || !!approveDoor || needsFigure || figureBad}
-          aria-describedby={needsFigure || figureBad ? hintId : undefined}
+          disabled={pending || !!approveDoor || !ready}
+          aria-describedby={ready ? undefined : hintId}
           onClick={() =>
             start(async () => {
               setError("");
-              const res = await approveSignup(row.id, netEvent ? figureValue : undefined);
+              const res = await approveSignup(row.id, netEvent ? value : undefined);
               if (!res.ok) setError(`${row.name}: ${res.error ?? "That did not save."}`);
-              else setApproved(true);
+              else {
+                setApproved(true);
+                onApproved();
+              }
             })
           }
         >

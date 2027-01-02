@@ -225,6 +225,17 @@ describe("the field added to Members", () => {
     expect([father.handicap, son.handicap]).toEqual([12.4, 20.1]);
     expect(await prisma.member.count({ where: { organizationId: t.orgId } })).toBe(3);
   });
+
+  it("adds the confirmed entries, who are the ones the button counted, and nobody waiting, asking or withdrawn", async () => {
+    const t = await twoToms(prisma, organizerId, "father made first", "say counted");
+    const entry = (name: string, seed: number, status: string) => ({ eventId: t.eventId, name, email: at(`say-counted-${seed}`), handicap: 18, seed, status });
+    await prisma.player.createMany({
+      data: [entry(ANN, 1, "confirmed"), entry("zz Waiting", 2, "waitlisted"), entry("zz Asking", 3, "pending"), entry("zz Gone", 4, "withdrawn"), entry("zz Out", 5, "disqualified")],
+    });
+    await asTheSecretary(jar, organizerId, t.eventId);
+    expect(await addFieldToRoster()).toMatchObject({ ok: true, added: 1, linked: 1, notAdded: [] });
+    expect(await prisma.member.findMany({ where: { organizationId: t.orgId, name: { not: TOM } }, select: { name: true } })).toEqual([{ name: ANN }]);
+  });
 });
 
 describe("the entry link, which anybody can open", () => {

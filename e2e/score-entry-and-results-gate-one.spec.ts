@@ -34,29 +34,29 @@ test.describe("@redesign Score entry in an archive says why", () => {
     await dropScoreEntryDay(MARK);
   });
 
-  test("the banner gives the archive's reason in view, a press on the shut tick changes nothing, and the words and the open round are there after a reload", async ({ browser, baseURL }, testInfo) => {
+  test("the banner gives the archive's reason in view, a press on the shut close changes nothing, and the words and the open round are there after a reload", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(120_000);
     await withScoreEntry(browser, baseURL!, testInfo, day, async (screen, page) => {
       const banner = page.locator("[data-archive-banner]");
-      // CONTROL: the screen drew the section and the card of the fixture before the press: the round is open and the tick is there.
+      // CONTROL: the screen drew the card that closes the round before the press: the round is open and the press is there.
       const section = await screen.openClose();
-      const tick = screen.finishedTick(section);
-      await expect(tick).toBeVisible();
-      await expect(tick).not.toBeChecked();
+      const close = screen.closePress(section);
+      await screen.expectOpen(section);
 
       await expect(banner, "the archived Score entry does not say the tournament is read-only").toBeVisible({ timeout: 30_000 });
       await expect(banner).toContainText(/This club.s subscription ended on .+, so this tournament is paused where it stands\./);
       await expect(banner, "the archive's reason is not on the screen of the person who opened Score entry").toBeInViewport();
 
-      await expect(tick).toBeDisabled();
-      await tick.click({ force: true });
-      await expect(tick, "a disabled press ticked the round closed").not.toBeChecked();
+      await expect(close).toBeDisabled();
+      await close.click({ force: true });
+      await expect(screen.question(section), "a disabled press was answered").toHaveCount(0);
+      await expect(screen.reopenPress(section), "a disabled press closed the round").toHaveCount(0);
       await expect(page.getByText("This screen didn't load"), "the error screen came up").toHaveCount(0);
 
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
       await expect(page.locator("[data-archive-banner]")).toContainText(/subscription ended on .+, so this tournament is paused where it stands\./);
-      await expect(screen.closeLine()).not.toContainText("is closed");
+      await screen.expectOpen(await screen.openClose());
       const stage = await prisma.stage.findUniqueOrThrow({ where: { id: day.round1 }, select: { closedAt: true } });
       expect(stage.closedAt, "the round was closed in an archive").toBeNull();
     });

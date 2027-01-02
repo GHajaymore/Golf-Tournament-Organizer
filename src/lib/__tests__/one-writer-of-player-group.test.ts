@@ -76,8 +76,9 @@ describe("who writes Player.groupId", () => {
       .map(rel)
       .sort();
 
-  it("each door's action is imported by exactly one component", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
-    expect(importers("placeInFlight")).toEqual(["components/RegistrationClient.tsx"]);
+  it("each door's action is imported by exactly one component of each look", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    // The older Entries screen, and the one list of the Entries room: the page draws one of the two (`registration/page.tsx`).
+    expect(importers("placeInFlight")).toEqual(["components/RegistrationClient.tsx", "components/players/FieldList.tsx"]);
     expect(importers("movePlayerToGroup")).toEqual(["components/FlightBoard.tsx"]);
     expect(importers("setCupPlayerTeam")).toEqual(["components/CupTeams.tsx"]);
   });

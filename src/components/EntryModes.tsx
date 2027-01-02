@@ -13,6 +13,7 @@ import { cardsForReview } from "@/lib/domain/card-review";
 import { RoundVenue } from "@/components/RoundVenue";
 import { RoundNeedsCourse, type RoundNeedingCourse } from "@/components/entry/RoundNeedsCourse";
 import { ScoresNotTakenNotice } from "@/components/entry/ScoresNotTakenNotice";
+import { useOpenedOnEntry } from "@/components/entry/open-on-entry";
 import { VoiceAsk } from "./VoiceAsk";
 import { entryModeFor } from "@/lib/formats";
 import type { ScoresNotTaken } from "@/lib/services/scores-not-taken";
@@ -316,6 +317,16 @@ export function EntryModes({
   const setMode = (m: "match" | "stroke") => setModeByRound((prev) => ({ ...prev, [roundIdx]: m }));
   /** The card asked for from the notice above the cards. Asked for again, it is opened again. */
   const [asked, setAsked] = useState<{ playerId: string; stageId: string; turn: number } | null>(null);
+  // A line of Check cards & close. A card is opened here, in its own round. A match is opened by the list of matches: this only puts that
+  // list on the screen, so the press still goes to the match's own address.
+  useOpenedOnEntry(({ what, id, stageId }) => {
+    const i = rounds.findIndex((r) => r.stageId === stageId);
+    if (i < 0 || what === "side") return false;
+    setRoundIdx(i);
+    setModeByRound((prev) => ({ ...prev, [i]: what === "card" ? "stroke" : "match" }));
+    if (what === "card") setAsked((was) => ({ playerId: id, stageId, turn: (was?.turn ?? 0) + 1 }));
+    return what === "card";
+  });
   /**
    * A KNOCKOUT ROUND IS RECORDED ON THE BRACKET, and this screen says so.
    *

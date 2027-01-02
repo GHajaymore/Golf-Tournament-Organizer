@@ -116,7 +116,10 @@ describe("Entries under way in a stroke field: the day-of doors are open", () =>
     // The door the press asks: the add door, or — with a flight chosen in the form — the add-with-a-flight door (J12).
     expect(button).toMatch(/disabled=\{pending \|\| !!addRefusal \|\|/);
     expect(src).toMatch(/const addRefusal = addFlight && addFlightId \? doors\["add-to-flight"\] : doors\.add;/);
-    expect(src).toMatch(/type="file"[^>]*onChange=\{onFile\} disabled=\{pending \|\| !!doors\.bulk\}/);
+    // The file way is a piece of its own, drawn here and in the Entries room: handed this screen's doors, and shut by `bulk`.
+    expect(src).toMatch(/useEntryFile\(\{ doors,/);
+    expect(src).toMatch(/\{file\.pick\}/);
+    expect(readSource("src", "components", "players", "EntryFile.tsx")).toMatch(/type="file"[^>]*onChange=\{onFile\} disabled=\{pending \|\| !!doors\.bulk\}/);
     // The roster picker beside it follows the same add door, not the setup lock.
     expect(src).toMatch(/<RosterPicker [^>]*locked=\{!!doors\.add\}/);
   });

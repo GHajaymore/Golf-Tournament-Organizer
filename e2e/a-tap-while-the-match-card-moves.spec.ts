@@ -256,7 +256,7 @@ test("two taps on Save them now clear nothing, and Clear pressed once only asks"
 
   // Clear on its own takes nothing off: it asks, by both names, and Keep stands where it stood.
   await clearButton(page).click();
-  await expect(page.getByText(/Every hole and the result are taken off\.$/)).toContainText(ordinary.a);
+  await expect(page.getByText(/Every hole, the result and both cards are taken off\.$/)).toContainText(ordinary.a);
   await page.waitForTimeout(1500);
   expect(await held(), "one press of Clear cleared the match").toBe(card("AB"));
   await page.getByRole("button", { name: "Keep", exact: true }).click();

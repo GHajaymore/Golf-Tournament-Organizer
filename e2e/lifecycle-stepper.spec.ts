@@ -146,7 +146,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     const lists = page.locator("[data-cards-returned]");
     await expect(lists).toContainText("4 of 6 cards returned");
     await expect(lists.locator("[data-cards-not-returned] li")).toHaveCount(2);
-    await expect(lists.locator("[data-cards-not-returned] li").filter({ hasText: typed.name })).toContainText("9 holes in, not signed yet");
+    await expect(lists.locator("[data-cards-not-returned] li").filter({ hasText: typed.name })).toContainText("9 holes in, not signed or approved yet");
     await expect(lists.locator("[data-cards-not-returned] li").filter({ hasText: silent.name })).toContainText("No card yet");
     await prisma.scorecard.deleteMany({ where: { stageId: r1, playerId: typed.id } });
 

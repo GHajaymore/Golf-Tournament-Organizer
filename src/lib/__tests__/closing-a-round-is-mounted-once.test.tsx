@@ -14,6 +14,7 @@ vi.mock("@/app/actions/auth", () => ({ enterTournament: vi.fn(async () => {}) })
 
 const { LifecycleBar } = await import("@/components/LifecycleBar");
 const { RoundReadyCard } = await import("@/components/RoundReadyCard");
+const { CutReadyCard } = await import("@/components/CutReadyCard");
 const { statusCardOf, tournamentStatus } = await import("@/lib/domain/tournament-status");
 const { tournamentJob } = await import("@/lib/domain/needs-you-now");
 const { shortDate } = await import("@/lib/domain/round-dates");
@@ -120,6 +121,28 @@ describe("the dashboard's every-card-is-in card closes a round in one room only 
 describe("the dashboard hands both doors what the request shows", () => {
   const page = readSource("src", "app", "(app)", "dashboard", "page.tsx");
   const bar = readSource("src", "components", "LifecycleBar.tsx");
+  it("the cut's card goes to Score entry by the same rule, and its tie is still settled on the card", () => {
+    const tie = { tied: ["a", "b"], names: ["zz Ann", "zz Bo"], places: 1, by: "playoff" as const };
+    const cut = (s: (typeof STATES)[number], chosen: string[], owed = false) =>
+      renderToStaticMarkup(<CutReadyCard owed={owed} stays="" ask="" feederId="r1" feederName="Round 1" nextName="Round 2" rule="Top 2" through={2} missed={2} ties={[{ ...tie, chosen }]} shown={s.shown} previewMode={s.mode} />);
+    for (const s of STATES) {
+      const here = s.shown.has("scoreEntry");
+      const settled = cut(s, ["a"]);
+      expect(settled.includes("Approve the cut</button>"), s.name).toBe(!here);
+      expect(hrefOf(settled, /Close Round 1 on Score entry/), s.name).toBe(here ? readyLink(s.shown, s.mode) : "");
+      // The round is closed already and its cut was never made: nothing is left to close, so the cut is made here.
+      const owed = cut(s, ["a"], true);
+      expect(owed, s.name).toContain("Approve the cut</button>");
+      expect(owed, s.name).not.toContain("Close Round 1 on Score entry");
+      // Undecided, there is no way on in either room: the button waits, and the tick boxes that open it are here.
+      const waits = cut(s, []);
+      expect(waits, s.name).toMatch(/disabled=""[^>]*>(?:(?!<\/button>)[\s\S])*Approve the cut<\/button>/);
+      expect(waits, s.name).not.toContain("on Score entry");
+      expect(waits, s.name).toContain("Record the play-off");
+    }
+    expect(readSource("src", "app", "(app)", "dashboard", "page.tsx")).toMatch(/<CutReadyCard[^>]*shown=\{shown\}\s+previewMode=\{previewMode\}/);
+  });
+
   it("passes shown and previewMode to the card", () => {
     expect(page).toMatch(/const shown = await screensShownFor\(session\)/);
     expect(page).toMatch(/const previewMode = await previewModeNow\(\)/);

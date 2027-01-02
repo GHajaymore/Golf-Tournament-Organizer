@@ -253,11 +253,22 @@ describe("the fold", () => {
 describe("club members", () => {
   it("NOBODY ON THE ROSTER: says so, offers 'Import members', and the dock has no press for a roster that is not there", async () => {
     await open({ members: [] });
+    expect(said(), "a club's first field comes from its file, so that way is the one drawn").toContain("The file way, as the room hands it in.");
+    pick("add-way", "members");
     expect(said()).toContain("The roster is empty.");
     expect(offered(/Import members/)).toBe(true);
     expect(offered(/^Add all/)).toBe(false);
     expect(boxes("checkbox")).toHaveLength(0);
     expect(boxes("search")).toHaveLength(0);
+  });
+
+  it("NOBODY ON THE ROSTER, BY TOUCH: starts on one player by hand, and stays there when that player makes the roster one long", async () => {
+    pointer(true);
+    await open({ members: [] });
+    expect(named("add-way", "new").props.checked).toBe(true);
+    expect(has("new-name")).toBe(true);
+    drawnAgain({ entered: 1, members: [{ ...AVERY, entered: true }] });
+    expect(named("add-way", "new").props.checked).toBe(true);
   });
 
   it("EVERYBODY ALREADY ENTERED: nobody is left to tick, it says so, and never that there are no members", async () => {

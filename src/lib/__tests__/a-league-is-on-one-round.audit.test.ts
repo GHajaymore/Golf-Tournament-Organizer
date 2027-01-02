@@ -201,6 +201,7 @@ describe("(a) a week's own day opens it, with a match of the week before still o
     const { home } = await d.names(1, d.scores(1), "the day before");
     expect(home.held, "and the sentence names the day Week 2 opens").toEqual({
       roundId: d.rounds[0],
+      next: "Round 2",
       text: `Round 1: 5 of 6 matches finished. Round 2 opens on ${shortDate(addDays(today(), 1), "en-US")}, or sooner if you close Round 1.`,
     });
   }, 60_000);
@@ -315,7 +316,7 @@ describe("(b) and (c) with no dates: the last match or a close opens the next ro
     const d = await league([{ cards: six(5) }, { cards: nothing() }]);
     const { home } = await d.names(1, d.scores(1), "one out");
     const said = "Round 1: 5 of 6 matches finished. Round 2 opens when the last one is in, or when you close Round 1.";
-    expect(home.held).toEqual({ roundId: d.rounds[0], text: said });
+    expect(home.held).toEqual({ roundId: d.rounds[0], next: "Round 2", text: said });
     expect(home.job).toMatchObject({ text: said, action: "Open Round 1 scores", door: { kind: "go", href: `/entry?round=${d.rounds[0]}` } });
   }, 60_000);
 
@@ -468,7 +469,7 @@ describe("a round with every match over waits for the next round's own day, and 
     ]);
     const { home } = await d.names(1, d.close(1), "every match over");
     expect(home.job.text).toBe(opensOn(6, ALL));
-    expect(home.held).toEqual({ roundId: d.rounds[0], text: opensOn(6, ALL) });
+    expect(home.held).toEqual({ roundId: d.rounds[0], next: "Round 2", text: opensOn(6, ALL) });
     d.asSecretary();
     expect(await setRoundClosed(d.rounds[0], true), "nothing to ask: every match is over").toMatchObject({ ok: true });
     expect((await d.on(2, "closed")).home.held).toBeNull();

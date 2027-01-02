@@ -72,15 +72,15 @@ describe("the actions ask the machine", () => {
     expect(lock).toBeGreaterThan(-1);
     expect(completed).toBeGreaterThan(lock);
     expect(cut).toBeGreaterThan(completed);
-    expect(close).toMatch(/await roundCloseFactsFor\(eventId, stage\.id, tx\)/);
+    expect(close).toMatch(/await roundCloseFactsFor\(eventId, stage\.id, tx, namesNoCard\)/);
     // The cut's refusal stays, and is asked first; both before anything is written.
     // B113: the confirm must be the BOOLEAN true (a public endpoint takes whatever it is sent), so a truthy string never skips the question.
     expect(cut).toBeGreaterThan(-1);
     expect(check).toBeGreaterThan(cut);
     expect(write).toBeGreaterThan(check);
     // The cut's question and the machine's are put as one, and each of them waits for the same yes: neither can hide the other.
-    expect(close).toMatch(/const asks = \[ask, check && "ask" in check \? check\.ask : /);
-    const asked = close.indexOf("if (asks && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: asks };");
+    expect(close).toMatch(/const asks = closeAsks\(ask, check\);/);
+    const asked = close.indexOf("if (asks && !agreedToClose(agreed, asks)) return { ok: false, needsUnsignedConfirm: true, error: asks };");
     expect(asked).toBeGreaterThan(check);
     expect(write).toBeGreaterThan(asked);
   });

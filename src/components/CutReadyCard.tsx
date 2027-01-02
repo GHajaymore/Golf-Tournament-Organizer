@@ -9,6 +9,9 @@ import { RoundCloseAsk } from "./RoundCloseAsk";
 import { useAction } from "./useAction";
 import type { CutLineKind } from "@/lib/domain/cut";
 import type { CutNotStarted } from "@/lib/services/stroke-cut";
+import { movedDoor } from "@/lib/domain/moved-door";
+import type { ConsoleMode } from "@/lib/console-url";
+import type { ScreenKey } from "@/lib/domain/console-merges";
 
 /**
  * THE CUT, WAITING ON THE ORGANIZER — Ajay, 2026-10-05.
@@ -87,7 +90,13 @@ export function CutReadyCard({
   ties = [],
   notStarted = null,
   filled = true,
+  shown,
+  previewMode = null,
 }: {
+  /** While Score entry is shown a round is closed THERE, so the card goes to it, as `RoundReadyCard` does by the same rule. */
+  shown?: ReadonlySet<ScreenKey>;
+  /** The preview the request is in (`previewModeNow`), kept across the move. */
+  previewMode?: ConsoleMode | null;
   /** Drawn filled (the screen's one primary). False where the new Home is shown: its Dock holds the filled press, and this is outlined (K7, H2). */
   filled?: boolean;
   /** The round is finished already, and the cut set after it is still to be made (H7 F6). */
@@ -114,6 +123,7 @@ export function CutReadyCard({
 }) {
   const { pending, error, setError, startTransition } = useAction();
   const waiting = ties.filter((t) => t.chosen.length === 0);
+  const door = movedDoor({ href: `/stages?round=${encodeURIComponent(feederId)}`, job: "close", role: "admin", roundId: feederId }, shown, previewMode);
   /**
    * THE THIRD DOOR THAT CLOSES A ROUND (state machine PR 4), so it hears the
    * same question the other two do (`RoundCloseAsk`). On a cut it should never
@@ -174,17 +184,24 @@ export function CutReadyCard({
         {owed ? "gives" : `marks ${feederName} finished and gives`} {nextName} cards to those going through.
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <ConfirmButton
-          className={filled ? "btn btn-primary" : "btn btn-secondary"}
-          icon="check-circle"
-          label="Approve the cut"
-          title={`Approve the cut after ${feederName}`}
-          confirmLabel="Make the cut"
-          note={`${through} go through to ${nextName}. You can re-open ${feederName} on Rounds & formats to correct a card.`}
-          disabled={pending || waiting.length > 0 || !!asking}
-          onConfirm={() => close()}
-          style={{ minHeight: 44 }}
-        />
+        {/* A cut owed after its round was closed is made here in either look: there is no round left to close on Score entry. */}
+        {door.moved && !owed && waiting.length === 0 ? (
+          <Link href={door.href} className="btn btn-name btn-secondary" style={{ minHeight: 48 }}>
+            Close {feederName} on Score entry <Icon name="arrow-right" />
+          </Link>
+        ) : (
+          <ConfirmButton
+            className={filled ? "btn btn-primary" : "btn btn-secondary"}
+            icon="check-circle"
+            label="Approve the cut"
+            title={`Approve the cut after ${feederName}`}
+            confirmLabel="Make the cut"
+            note={`${through} go through to ${nextName}. You can re-open ${feederName} on ${door.moved ? "Score entry" : "Rounds & formats"} to correct a card.`}
+            disabled={pending || waiting.length > 0 || !!asking}
+            onConfirm={() => close()}
+            style={{ minHeight: 44 }}
+          />
+        )}
         <Link href="/leaderboard" className="btn btn-secondary" style={{ minHeight: 44 }}>
           See the board <Icon name="arrow-right" />
         </Link>

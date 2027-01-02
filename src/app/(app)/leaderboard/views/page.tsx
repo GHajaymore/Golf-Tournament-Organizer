@@ -1,4 +1,6 @@
 import { screenMetadata } from "@/lib/screen-metadata";
+import { screenName } from "@/lib/nav";
+import { bracketScreenName } from "@/lib/domain/bracket-name";
 import Link from "@/components/RoomLink";
 import { requireState } from "@/lib/page-helpers";
 import { cupBoard } from "@/lib/services/cup";
@@ -19,6 +21,9 @@ import { WeekView } from "@/components/boards/WeekView";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { knockoutSetupPlace } from "@/lib/domain/draw-sections";
 import { BOARD_VIEW_LABEL, boardFactsOf, boardViews, navFlagsOf, viewAsked, type BoardView } from "@/lib/domain/board-views";
+import { LiveRefresh } from "@/components/LiveRefresh";
+import { BoardRoom, boardDock } from "@/components/boards/BoardRoom";
+import { eventNextFor } from "@/lib/services/event-next";
 import { defaultBoard } from "../default-board";
 
 export const metadata = screenMetadata("/leaderboard");
@@ -124,32 +129,29 @@ export default async function LeaderboardViewsPage({
     }),
   );
 
+  const next = await eventNextFor(loaded.event.id, loaded.today);
   return (
-    <div data-leaderboard-screen="" style={{ minWidth: 0 }}>
-      {tabs.length > 1 && (
-        <nav aria-label="Boards" style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "0 0 16px", minWidth: 0 }}>
-          {tabs.map((t) => (
-            <Link
-              key={t.view}
-              href={t.href}
-              data-board-view={t.view}
-              aria-current={t.view === asked ? "page" : undefined}
-              className="btn btn-secondary"
-              style={{
-                minHeight: 48,
-                minWidth: 0,
-                display: "inline-flex",
-                alignItems: "center",
-                // The tab you are on is told by weight and its border (and `aria-current`), not by a second filled button.
-                ...(t.view === asked ? { fontWeight: 700, borderColor: "var(--color-accent-200)" } : {}),
-              }}
-            >
-              {BOARD_VIEW_LABEL[t.view]}
-            </Link>
-          ))}
-        </nav>
-      )}
-      {body}
+    <div data-leaderboard-screen="" style={{ minWidth: 0, margin: "0 -14px", padding: "0 14px" }}>
+      <BoardRoom
+        kicker={asked === "week" ? "League" : "Play"}
+        title={asked === "bracket" ? bracketScreenName(true) : asked === "week" && week ? [week.label, week.date].filter(Boolean).join(", ") : screenName("/leaderboard")}
+        dock={await boardDock(session, next)}
+      >
+        {/* How old the board is, whichever board it is. Nothing over the board comes, goes or grows while it is read. */}
+        <div className="b-fresh">
+          <LiveRefresh renderedAt={new Date().toISOString()} compact final={loaded.event.status === "completed"} playDay={!next || next.phase === "live"} waiting={next?.phase === "upcoming"} />
+        </div>
+        {tabs.length > 1 && (
+          <nav aria-label="Boards">
+            {tabs.map((t) => (
+              <Link key={t.view} href={t.href} data-board-view={t.view} aria-current={t.view === asked ? "page" : undefined} className="btn btn-secondary">
+                {BOARD_VIEW_LABEL[t.view]}
+              </Link>
+            ))}
+          </nav>
+        )}
+        {body}
+      </BoardRoom>
     </div>
   );
 }

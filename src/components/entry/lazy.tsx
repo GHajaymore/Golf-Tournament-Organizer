@@ -1,6 +1,9 @@
 "use client";
 import dynamic from "next/dynamic";
 import { untilItComes } from "@/lib/play-files";
+import "../card/card.css"; // here, not in CheckCards: a part loaded late brings no style sheet of its own (docs/claude/design.md)
+import "../room/room.css";
+import "./check-cards.css";
 
 /**
  * THE SCORE-ENTRY PAGE'S RARE PATHS COME IN THEIR OWN FILES (weight slice S4, 11 Dec 2026).
@@ -26,4 +29,5 @@ export const CasualRoundPanel = dynamic(() => untilItComes(() => import("@/compo
 export const MatchKeeper = dynamic(() => untilItComes(() => import(/* webpackChunkName: "entry-match" */ "@/components/MatchKeeper").then((m) => m.MatchKeeper)));
 export const ConfirmMatchResult = dynamic(() => untilItComes(() => import(/* webpackChunkName: "entry-match" */ "@/components/ConfirmMatchResult").then((m) => m.ConfirmMatchResult)));
 export const ReopenMatchResult = dynamic(() => untilItComes(() => import(/* webpackChunkName: "entry-match" */ "@/components/ConfirmMatchResult").then((m) => m.ReopenMatchResult)));
+export const CheckCards = dynamic(() => untilItComes(() => import("@/components/entry/CheckCards").then((m) => m.CheckCards)));
 export const CourseSetupPrompt = dynamic(() => untilItComes(() => import("@/components/CourseSetupPrompt").then((m) => m.CourseSetupPrompt)));

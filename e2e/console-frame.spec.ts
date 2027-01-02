@@ -251,7 +251,8 @@ test("from a set-up room that is not Home she publishes by the rail's green box,
     watchPageErrors(page, errors);
     if (!isWide(page)) return; // the phone's Now line is walked by `phone-frame.spec.ts`; the rail is a desktop's
     expect(isLaunched(await f.status()), "CONTROL: the fixture's event is already published").toBe(false);
-    await open(page, "/registration");
+    // Money: a room with no foot of its own yet, so the rail says what is next.
+    await open(page, "/money");
     const publish = page.locator(".sh-rail").getByRole("button", { name: "Publish to players" });
     await expect(publish, "the rail offers no Publish").toBeVisible({ timeout: 30_000 });
     await expect(publish, "the rail refuses an event the dialog would publish").not.toHaveAttribute("aria-disabled", "true");
@@ -265,7 +266,7 @@ test("from a set-up room that is not Home she publishes by the rail's green box,
     await dialog.getByRole("button", { name: "Publish to players" }).click();
     await expect.poll(() => f.status().then(isLaunched), { timeout: 30_000, message: "the press did not publish the event" }).toBe(true);
     // She is where she pressed it, and the rail has no Publish left to offer.
-    await expect(page).toHaveURL(/\/registration/);
+    await expect(page).toHaveURL(/\/money/);
     await expect(dialog).toBeHidden({ timeout: 20_000 });
     await expect(page.locator(".sh-rail").getByRole("button", { name: "Publish to players" })).toHaveCount(0, { timeout: 30_000 });
     expect(errors).toEqual([]);
@@ -352,7 +353,8 @@ test("on a laptop the rail's head stays: the event, what is next and the marked 
     const page = await f.ctx.newPage();
     if (!isWide(page)) return;
     await page.setViewportSize({ width: 1024, height: 768 });
-    await open(page, "/entry");
+    // Money: a room with no foot of its own yet, so the rail says what is next.
+    await open(page, "/money");
     const rail = page.locator(".sh-rail");
     const box = async (sel: string) => {
       const b = await page.locator(sel).first().boundingBox();
@@ -370,7 +372,7 @@ test("on a laptop the rail's head stays: the event, what is next and the marked 
     expect(now.y + now.height, "what is next is cut by the window").toBeLessThanOrEqual(768);
     expect(now.y, "what is next scrolled away").toBeGreaterThanOrEqual(r.y - 1);
     // And the marked row is brought into view below the head, not under it.
-    await page.goto(`/entry${NEW}`);
+    await page.goto(`/money${NEW}`);
     await expect(rail).toBeVisible({ timeout: 30_000 });
     const head = await box(".sh-event");
     const here = await box('.sh-rail a[aria-current="page"]');

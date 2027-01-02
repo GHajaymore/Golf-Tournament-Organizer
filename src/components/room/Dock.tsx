@@ -85,7 +85,7 @@ export function Dock({ line, press, refused = null, refusedWayOut = null, second
             <button type="button" className="r-second" disabled={Boolean(save.busy)} onClick={room.cancel}>
               Cancel
             </button>
-            <Filled press={{ label: save.label, busy: save.busy, onPress: save.onSave }} room={room} />
+            <Filled press={{ label: save.label, busy: save.busy, onPress: save.onSave }} room={room} quiet={save.quiet} />
           </div>
         ) : second ? (
           <div className="r-two">

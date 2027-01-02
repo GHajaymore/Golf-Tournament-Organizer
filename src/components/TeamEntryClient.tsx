@@ -10,6 +10,7 @@ import { useKeptTyping } from "@/components/useKeptTyping";
 import { NotSavedYet } from "@/components/NotSavedYet";
 import { CardConflict } from "@/components/CardConflict";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { bringToTop, useOpenedOnEntry } from "@/components/entry/open-on-entry";
 import { ChangedOnCards } from "@/components/ChangedHole";
 import { useSaidOverCards } from "@/components/useSaidOver";
 import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, orderOnCard, theirsChosen, type CardOnSave, type SaveAnswer, type SaveCameTo, type SaveGone } from "@/lib/domain/card-saves";
@@ -630,6 +631,13 @@ export function TeamEntryClient({
   const groups = useMemo(() => holeGroups(teams), [teams]);
   const [groupKey, setGroupKey] = useState(groups[0]?.key ?? "");
   const group = groups.find((g) => g.key === groupKey) ?? groups[0];
+  useOpenedOnEntry(({ what, id }) => {
+    const key = what === "side" ? `team:${id}` : id;
+    if (what === "card" || !groups.some((g) => g.key === key)) return false;
+    setGroupKey(key);
+    bringToTop(() => document.getElementById(view === "card" ? `card-${key}` : "team-hole"));
+    return true;
+  });
   /** What the hole view last saved, so "Saved." is only said while true. */
   const [savedDraft, setSavedDraft] = useState("");
   const groupDraft = group
@@ -792,7 +800,7 @@ export function TeamEntryClient({
 
       {view === "hole" && group && (
         // A casual round's hole card is not framed twice.
-        <div className={casual ? undefined : "card elev-sm"} style={{ gap: 12, ...(casual ? { display: "flex", flexDirection: "column" } : {}) }}>
+        <div id="team-hole" className={casual ? undefined : "card elev-sm"} style={{ gap: 12, ...(casual ? { display: "flex", flexDirection: "column" } : {}) }}>
           {groups.length > 1 && (
             <div className="field">
               <label htmlFor="team-hole-group">Scoring</label>
@@ -885,7 +893,7 @@ export function TeamEntryClient({
       )}
 
       {view === "card" && teams.map((t) => (
-        <div key={`${t.teamId}:${t.matchId}`} className="card elev-sm" style={{ gap: 10 }}>
+        <div key={`${t.teamId}:${t.matchId}`} id={`card-${t.matchId || `team:${t.teamId}`}`} className="card elev-sm" style={{ gap: 10 }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
             <span className="card-title" style={{ fontSize: 15 }}>{t.teamName}</span>
             {t.opponentName && (

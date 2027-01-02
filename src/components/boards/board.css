@@ -1,0 +1,143 @@
+/*
+ * THE BOARD ON THE CARD (the Leaderboard and Results rooms). Today's table, laid out by the CARD's width: every column has its class, and
+ * what a narrow card has no column for stands under the name instead, never in both places.
+ */
+[data-look="card"] .r-board {
+  min-width: 0;
+  padding: 10px 14px 16px;
+}
+/* A draw is read across, so it has the room's whole width. */
+[data-look="card"].r-room:has([data-tie]) {
+  max-width: none;
+}
+/* Two lines are held for how old the board is, so a word that grows moves nothing under it. */
+[data-look="card"] .b-fresh {
+  display: flex;
+  align-items: center;
+  min-height: 3em;
+  font-size: 13px;
+}
+[data-look="card"] .r-board > nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+[data-look="card"] .r-board > nav a {
+  min-height: 48px;
+}
+/* The tab you are on is the underlined one; the others are buttons. */
+[data-look="card"] .r-board > nav [aria-current="page"] {
+  border-radius: 0;
+  box-shadow: inset 0 -3px 0 var(--color-link);
+  color: var(--color-link);
+}
+/* Today's own parts on the one card: no card of their own inside it, and the band is the heading. */
+[data-look="card"] .r-board .card {
+  min-width: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+[data-look="card"] .r-board :is(.page-kicker, h1.page-title) {
+  display: none;
+}
+[data-look="card"] .r-board .btn {
+  min-height: 44px;
+}
+/* The facts and the folds run to the card's own edges. */
+[data-look="card"] .r-board > :is(.c-facts, .r-more) {
+  margin: 14px -14px 0;
+}
+/* The console's type floor is 13, and at 13 "Advancing" needs half a phone: two facts across there. */
+[data-look="card"] .r-board .c-facts .c-lab {
+  font-size: 13px;
+}
+@container (max-width: 479px) {
+  [data-look="card"] .r-board .c-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-look="card"] .r-board .c-facts > div:nth-child(odd) {
+    border-left: 0;
+  }
+  [data-look="card"] .r-board .c-facts > div:nth-child(n + 3) {
+    border-top: 1px solid var(--color-rule);
+  }
+}
+[data-look="card"] .r-board .r-more-rows {
+  padding: 14px;
+}
+[data-look="card"] .r-board .r-quiet {
+  padding: 0;
+  border-top: 0;
+}
+/* The Dock's press is the room's one filled button. */
+[data-look="card"] .r-board .btn-primary {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-rule-strong);
+  color: var(--color-link);
+}
+[data-look="card"] .b-sheet td {
+  height: 56px;
+}
+[data-look="card"] .b-sheet tr.b-through {
+  background: var(--color-tint);
+}
+[data-look="card"] .b-sheet td:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+[data-look="card"] .b-sheet td:last-child,
+[data-look="card"] .b-on-net td.b-net,
+[data-look="card"] .b-on-gross td.b-gross {
+  font-size: 17px;
+  font-weight: 700;
+}
+[data-look="card"] .b-under {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+[data-look="card"] .b-under b {
+  color: var(--color-text);
+}
+[data-look="card"] .b-sheet :is(.b-in-gross, .b-in-net) {
+  display: none;
+}
+@container (max-width: 559px) {
+  [data-look="card"] .b-sheet :is(th, td):is(.b-flight, .b-thru, .b-count) {
+    display: none;
+  }
+  [data-look="card"] .b-sheet :is(th, td) {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
+@container (min-width: 560px) {
+  [data-look="card"] .b-sheet :is(.b-in-flight, .b-in-thru, .b-record) {
+    display: none;
+  }
+  [data-look="card"] .b-sheet td {
+    height: 48px;
+  }
+}
+/* A 320 phone: the figure it is ranked on and the one it is read by; the other is under the name. */
+@container (max-width: 340px) {
+  [data-look="card"] .b-on-net .b-gross,
+  [data-look="card"] .b-on-gross .b-net {
+    display: none;
+  }
+  [data-look="card"] .b-on-net .b-in-gross,
+  [data-look="card"] .b-on-gross .b-in-net {
+    display: inline;
+  }
+}
+/* On paper the sheet has its border back, and room inside it. */
+@media print {
+  [data-look="card"] .r-board .print-card {
+    padding: 14px;
+  }
+}

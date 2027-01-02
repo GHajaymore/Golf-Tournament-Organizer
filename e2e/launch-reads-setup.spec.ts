@@ -148,9 +148,9 @@ test("launch is refused in place for a scramble with no sides, and warns about t
  * While Home is shown, Launch is pressed from the stepper's area on EVERY set-up screen, not only the dashboard, and the
  * dashboard's status card draws none: one Launch per page. Walked as the secretary does it, in a build preview:
  *
- *   1. on Rounds & formats, whose own foot says what is next, is sent to Home to publish; on Entries, presses Launch; the dialog says three things under their own headings (what becomes fixed, what
+ *   1. on Rounds & formats, whose own foot says what is next, is sent to Home to publish; on Winners & money, presses Launch; the dialog says three things under their own headings (what becomes fixed, what
  *      players see the moment it is pressed, what is not done yet and not stopping her), confirms, and after a reload is still
- *      on Entries with the stepper saying Live, and the dashboard's card draws no Launch;
+ *      on Winners & money with the stepper saying Live, and the dashboard's card draws no Launch;
  *   2. an event nobody has entered: Launch is refused under the button, in the machine's words, and its way out opens the screen
  *      that puts it right;
  *   3. an assistant is drawn no Launch at all;
@@ -192,7 +192,7 @@ test.describe("@redesign Launch from the shell", () => {
     return { club, event: made.event };
   }
 
-  test("the secretary presses Launch on Entries, reads the three lists, confirms, and is still there after a reload", async ({ browser, baseURL }, testInfo) => {
+  test("the secretary presses Launch on Winners & money, reads the three lists, confirms, and is still there after a reload", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(180_000);
     const { club, event } = await readyEvent(R10B, "Spring Medal", 4);
     const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
@@ -217,9 +217,9 @@ test.describe("@redesign Launch from the shell", () => {
       await expect(roomFoot.getByRole("link", { name: "Go to Home to publish" }), "the rounds' own foot does not say where to publish").toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: "Publish to players" }), "two things say what is next on Rounds & formats").toHaveCount(0);
 
-      // On Entries, a set-up screen with no Launch of its own.
-      await page.goto(consoleUrl("/registration", "build"));
-      await expect(home.launchButton(), "Entries has no Launch").toBeVisible({ timeout: 30_000 });
+      // On Winners & money, a screen with no Launch of its own (Entries has its own foot now, as the rounds do).
+      await page.goto(consoleUrl("/money", "build"));
+      await expect(home.launchButton(), "Winners & money has no Launch").toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: "Publish to players" })).toHaveCount(1);
       await live(home.launchButton(), "Publish to players");
       await home.launchButton().click();
@@ -260,9 +260,9 @@ test.describe("@redesign Launch from the shell", () => {
       await dialog.getByRole("button", { name: "Publish to players" }).click();
       await expect.poll(status, { timeout: 20_000, message: "the same press did not launch it" }).toBe("live");
 
-      // Where the press was: after a fresh load she is still on Entries, and it reads Live.
+      // Where the press was: after a fresh load she is still on Winners & money, and it reads Live.
       await page.reload();
-      expect(new URL(page.url()).pathname, "launching moved her off Entries").toBe("/registration");
+      expect(new URL(page.url()).pathname, "launching moved her off Winners & money").toBe("/money");
       // S2: the phase word is the event's own (Upcoming until its first day, Live on it), so a launch before the day reads Upcoming.
       await expect(page.getByRole("region", { name: "Where this tournament is" })).toContainText(/Upcoming|Live/, { timeout: 30_000 });
       await expect(home.shellLaunch(), "the shell still offers Launch once live").toHaveCount(0);

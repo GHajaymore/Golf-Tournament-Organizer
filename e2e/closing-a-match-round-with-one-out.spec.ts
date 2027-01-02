@@ -10,8 +10,8 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, addDays, dayIn, type Clu
  * CLOSING A MATCH-PLAY ROUND WITH ONE MATCH STILL OUT, ON A PHONE (the Golf Product Lead's ruling of 18 Dec 2026, cases 8 and
  * 12). An undated league waits on Round 1 for a match nobody will play, and a Match Play round had no "This round is finished"
  * tick, so it waited for ever. Walked as the secretary does: the event home says what opens Round 2 (the job, said once in Home's
- * card) and its one filled press, in the card's Dock, opens Round 1's scores, the same sentence stands over the tick, the tick asks about the match out, "Keep it open" writes nothing, "Close
- * anyway" closes the round, and the event home is on Round 2. Match Play and Nassau, which had no tick either. At 320 and at 393 px,
+ * card) and its one filled press, in the card's Dock, opens Round 1's scores, the same sentence heads the card that closes it, the press asks about the match out, Cancel writes nothing, "Close
+ * Round 1 anyway" closes the round, and the event home is on Round 2. Match Play and Nassau, which had no tick either. At 320 and at 393 px,
  * and nothing scrolls sideways.
  *
  * THEN A DATED ONE, EVERY MATCH OVER (the second ruling of that day, cases 1, 2, 5 and 10). Round 1's night has gone by: with a match
@@ -73,7 +73,7 @@ test.describe("@redesign a match-play round closes with one match still out", ()
   });
 
   for (const [format, width] of [["Match Play", 320], ["Match Play", 393], ["Nassau", 320], ["Nassau", 393]] as const) {
-    test(`${format} at ${width} px: the home says what opens Round 2, the tick asks, and closing Round 1 opens it`, async ({ browser, baseURL }, testInfo) => {
+    test(`${format} at ${width} px: the home says what opens Round 2, the press asks, and closing Round 1 opens it`, async ({ browser, baseURL }, testInfo) => {
       test.setTimeout(150_000);
       const { eventId, round1 } = await leagueWithOneOut(club, `Winter ${format} ${width}`, format);
       const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block", viewport: { width, height: 780 } });
@@ -92,25 +92,22 @@ test.describe("@redesign a match-play round closes with one match still out", ()
         expect(new URL(page.url()).searchParams.get("round"), "the press opened another round").toBe(round1);
         const screen = new ScoreEntryPage(page);
         const section = await screen.openClose();
-        await expect(section.locator("[data-round-held]")).toHaveText(HELD);
+        await expect(screen.closeLine()).toHaveText(HELD);
+        await expect(screen.missingLine(section, "Not finished"), "the match still out is the one line").toHaveCount(1);
 
-        const tick = screen.finishedTick(section);
-        const ask = section.getByRole("group", { name: "Close the round anyway?" });
-        await expect(tick).not.toBeChecked();
-        // A press, not `check()`: the tick asks first, so it stays as it was.
-        await tick.click();
-        await expect(ask).toContainText(QUESTION);
+        const ask = screen.question(section);
+        await screen.closePress(section).click();
+        await expect(ask).toHaveText(QUESTION);
         expect(await pageSidewaysPx(page), "the question scrolls Score entry sideways").toBeLessThanOrEqual(0);
-        await ask.getByRole("button", { name: "Keep it open" }).click();
-        await expect(tick).toBeEnabled();
+        await screen.cancel(section).click();
         await expect(ask).toHaveCount(0);
-        await expect(tick).not.toBeChecked();
-        expect(await closedAt(round1), "Keep it open closed the round").toBeNull();
+        await screen.expectOpen(section);
+        expect(await closedAt(round1), "Cancel closed the round").toBeNull();
 
-        await tick.click();
-        await ask.getByRole("button", { name: "Close anyway" }).click();
-        await expect(tick).toBeChecked();
-        await expect.poll(() => closedAt(round1), { message: "Close anyway did not close the round" }).not.toBeNull();
+        await screen.closePress(section).click();
+        await screen.closeAnyway(section).click();
+        await screen.expectClosed(section);
+        await expect.poll(() => closedAt(round1), { message: "Close Round 1 anyway did not close the round" }).not.toBeNull();
 
         // Seen again on fresh loads: Round 1 reads closed, and the event home is on Round 2.
         await page.reload();
@@ -172,7 +169,7 @@ test.describe("@redesign a match-play round closes with one match still out", ()
         await home(2, "Open score entry", "Round 2 is being played");
         expect(await closedAt(round1), "Round 2's day closed Round 1").toBeNull();
 
-        // Sooner, by closing it: the press, the sentence over the tick, and no question, for every match is over.
+        // Sooner, by closing it: the press, the sentence that heads the card, and no question, for every match is over.
         await prisma.stage.update({ where: { id: round2 }, data: { playedOn: addDays(today, 6) } });
         const close = await home(1, "Close Round 1", ALL_IN);
         await expect(close).toHaveAttribute("href", new RegExp(`^/entry\\?.*round=${round1}`));
@@ -180,12 +177,10 @@ test.describe("@redesign a match-play round closes with one match still out", ()
         await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
         const screen = new ScoreEntryPage(page);
         const section = await screen.openClose();
-        await expect(section.locator("[data-round-held]")).toHaveText(ALL_IN);
+        await expect(screen.closeLine()).toHaveText(ALL_IN);
         expect(await pageSidewaysPx(page), "the sentence scrolls Score entry sideways").toBeLessThanOrEqual(0);
-        await screen.finishedTick(section).click();
-        await expect(screen.finishedTick(section)).toBeChecked();
-        await expect(section.getByRole("group", { name: "Close the round anyway?" })).toHaveCount(0);
-        await expect.poll(() => closedAt(round1), { message: "the tick did not close the round" }).not.toBeNull();
+        await screen.closeRound(section);
+        await expect.poll(() => closedAt(round1), { message: "the press did not close the round" }).not.toBeNull();
 
         await page.goto(consoleUrl("/dashboard", "build"));
         // Round 2 is six days ahead, so the job is its wait: the card names Round 2 and no longer Round 1, and nothing offers to close it.

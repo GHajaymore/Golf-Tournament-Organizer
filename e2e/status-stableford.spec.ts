@@ -196,15 +196,19 @@ test("a Stableford says the same thing on every panel through setup and launch (
     await page.getByLabel(/^Email ·/).fill(`${f.mark}-card@example.invalid`);
     await expect(page.getByRole("button", { name: "Add late entry" }), "the first card shut the late entry").toBeEnabled();
     await expect(page.getByText(LATE_CLOSED, { exact: false })).toHaveCount(0);
-    // Closing the round shuts it, and the way out is the correction. Closed as the secretary closes it: the tick on Score entry.
+    // Closing the round shuts it, and the way out is the correction. Closed as the secretary closes it, on Score entry.
     const scoreEntry = new ScoreEntryPage(page);
     await scoreEntry.open(round1);
-    const closeSection = await scoreEntry.openClose();
-    await scoreEntry.finishedTick(closeSection).click();
-    // The tick stays pending until the close answers: round G785-2 server.log measured 4721 ms to first byte, 5403 ms streaming (F-T27-3).
-    await expect(scoreEntry.finishedTick(closeSection)).toBeChecked({ timeout: 20_000 });
+    // The press stays at work until the close answers: round G785-2 server.log measured 4721 ms to first byte, 5403 ms streaming (F-T27-3).
+    const closing = await scoreEntry.openClose();
+    await scoreEntry.closePress(closing).click();
+    // One card of the seven is in: the close says so once, and is told to go on.
+    await expect(scoreEntry.question(closing)).toContainText("6 players have no card for Round 1. Close Round 1 anyway?", { timeout: 20_000 });
+    await live(scoreEntry.closeAnyway(closing), "Close Round 1 anyway");
+    await scoreEntry.closeAnyway(closing).click();
+    await scoreEntry.expectClosed(closing);
     await expect
-      .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: round1 }, select: { closedAt: true } })).closedAt, { message: "the tick did not close the round" })
+      .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: round1 }, select: { closedAt: true } })).closedAt, { message: "the press did not close the round" })
       .not.toBeNull();
     await entries();
     await page.getByLabel("Player name").fill("Maren Holloway");

@@ -1,11 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 import { consoleUrl } from "../../src/lib/console-url";
-import { SCREENS_BUILT, openFold } from "./index";
+import { expect } from "@playwright/test";
+import { SCREENS_BUILT } from "./index";
 
 /**
  * THE CLUB'S MEMBERS (R7), as a person uses it: `/roster`, reached while the redesign is only previewed. A
- * member's history is a section of the same screen (`?member=`), a kit `SectionFold` that a phone folds until a
- * member is chosen.
+ * member's history opens under the name pressed (`?member=`), and above the list for somebody the list does not show.
  */
 export const MEMBERS_PATH = SCREENS_BUILT.members ?? "/roster";
 
@@ -23,9 +23,12 @@ export async function openMembers(page: Page, memberId?: string): Promise<void> 
     });
 }
 
-/** The history section, opened if a phone folded it; find controls INSIDE the section it returns. */
-export async function openHistory(page: Page): Promise<Locator> {
-  const section = page.locator('section[data-section="history"]');
-  await openFold(section.locator("button[aria-expanded]").first());
-  return section;
+/** The history that is open; find controls INSIDE it. One member's at a time. */
+export async function historyOf(page: Page): Promise<Locator> {
+  const history = page.locator("#history");
+  await expect(history, "no member's history is open").toBeVisible();
+  return history;
 }
+
+/** The one press of the room, and the line beside it. */
+export const membersDock = (page: Page): Locator => page.locator("[data-members-screen] [data-dock]");

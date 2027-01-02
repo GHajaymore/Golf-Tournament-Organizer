@@ -38,7 +38,8 @@ export const KNOWN_READ_ONLY_CAP = 0;
 /** The least number of `@redesign` blocks there are today (76: 73 on R10a merged with main 7a7da427, where main's own count is 70 and R10a's three blocks are in dashboard-day, round-code-reissued and round-code-share; R5's one in secretary-first-event; R10b's two in launch-reads-setup). Raise it as screens land, never lower it. */
 export const MIN_BLOCKS = 76;
 
-const WRITE_PRESS = /\.(click|fill|check|selectOption|press)\(/;
+/** `closeRound` is Score entry's own press of Close (held below to be one). */
+const WRITE_PRESS = /\.(click|fill|check|selectOption|press|closeRound)\(/;
 const NOT_A_WRITE = /getByRole\(\s*["']link["']|openSection\(|openFold\(|sectionLine\(|aria-expanded|\.locator\(\s*["']a\b/;
 const LOOK_AGAIN = /\.reload\(|\.goto\(/;
 
@@ -113,6 +114,12 @@ describe("every @redesign block presses something that writes, and looks again",
       expect(names.has(k), `${k} is not a @redesign block any more: take it off the list`).toBe(true);
       expect(pressProblem(names.get(k)!.body), `${k} now presses: take it off the list`).not.toBeNull();
     }
+  });
+
+  it("Score entry's closeRound presses Close, so a block that closes a round by it has pressed", () => {
+    const held = readSource("e2e/console", "scoreEntry.ts").match(/async closeRound\([^)]*\)[^{]*\{([\s\S]*?)\n  \}/);
+    expect(held, "closeRound is not on Score entry's page object").not.toBeNull();
+    expect(held![1]).toMatch(/await this\.closePress\(section\)\.click\(\)/);
   });
 
   it("CONTROL: a planted read-only block is refused", () => {

@@ -16,13 +16,13 @@ import { distanceUnitFor } from "@/lib/services/round-card";
 import { cardBrand } from "@/lib/services/organization";
 import { eventNextFor } from "@/lib/services/event-next";
 import { loadEventState, effectiveScoreStatus, settingsOf, type StartedMatch } from "@/lib/services/tournament";
-import { hasAnyStroke } from "@/lib/domain/cut-ready";
+import { cutRoundAfter } from "@/lib/domain/cut-ready";
 import { canEnterScores, canSeeLeaderboard, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
 import { entitlementForEvent } from "@/lib/services/entitlements";
 import { otherResultsReported } from "@/lib/services/knockout-result";
 import { EntryModes, type EntryRound } from "@/components/EntryModes";
-import { CourseSetupPrompt, TeamEntryClient, TeamScoreImport, TeamClearScores, MatchKeeper, ConfirmMatchResult, ReopenMatchResult } from "@/components/entry/lazy";
+import { CheckCards, CourseSetupPrompt, TeamEntryClient, TeamScoreImport, TeamClearScores, MatchKeeper, ConfirmMatchResult, ReopenMatchResult } from "@/components/entry/lazy";
 import { prisma } from "@/lib/db";
 import { cardKey, numberOfANewCard, numbersLeftForPlayers } from "@/lib/domain/save-order";
 import { resolveCourse, hasCourseData, needsCourseData, parseHoleArray, hasUsableIndex } from "@/lib/courses";
@@ -40,7 +40,7 @@ import { generatesPairings, isHeadToHead, isKnockoutRound, isIndividualStrokeRou
 import { isMatch } from "@/lib/tournament-shape";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { teamsByMatch, effectiveCountBest } from "@/lib/services/teams";
-import { ballsAHoleNeeds } from "@/lib/domain/side-card";
+import { ballsAHoleNeeds, sideCardState } from "@/lib/domain/side-card";
 import { boardRulesFor } from "@/lib/domain/board-rules";
 import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount } from "@/lib/domain/team";
 import type { TeamEntryRow } from "@/components/TeamEntryClient";
@@ -92,11 +92,14 @@ import { scoresNotTakenFor } from "@/lib/services/scores-not-taken";
 import { strokeCutField } from "@/lib/services/stroke-cut";
 import { cutNowOf } from "@/lib/services/cut-now";
 import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
-import { CloseThisRound } from "@/components/entry/CloseThisRound";
 import { CardsReturnedPanel } from "@/components/entry/CardsReturnedPanel";
-import { cardsReturned } from "@/lib/domain/cards-returned";
+import { cardsReturned, sidesReturned } from "@/lib/domain/cards-returned";
+import { checkCards } from "@/lib/domain/check-cards";
+import { relocate } from "@/lib/domain/console-merges";
+import { dockFor } from "@/lib/domain/event-rows";
+import { shutTo } from "@/lib/domain/shut-doors";
 import { closingKind, closingTickShown, tickGoesWhenOpened } from "@/lib/domain/closing-words";
-import { playersWithNoCard } from "@/lib/domain/missing-cards";
+import { WITHDREW_WORDS } from "@/lib/domain/missing-cards";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
 import { keptCard, type KeptHole } from "@/lib/domain/phone-card";
 import { storedPickUpMarks } from "@/lib/domain/pick-up-mark";
@@ -246,14 +249,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   };
 
   /**
-   * CLOSING THE ROUND AND ITS SCORING WINDOW, where the cards are (R12) — drawn only while this key is shown, for staff, on a
-   * tournament round that has play to speak of (`roundUnderWay`, the one rule the Rounds screens ask too, told the CLUB's day:
-   * `state.today`, `clubToday`). EVERY staff branch below carries it (a team round, a cup session and a match kept by tapping
-   * as much as the individual card), because the Rounds screens stop drawing the tick and the window while this key is shown:
-   * a branch that left it out would leave its round closable nowhere (`closing-a-round-has-one-home.test.tsx` holds it).
-   * The cards still to come are asked only of an individual stroke or Stableford round (a match is a result, a side's card is
-   * the side's), of the round's own field (after a cut, the players it left in; never those marked out for the week) and of
-   * the cards that hold a stroke (`hasAnyStroke`, the close check's own line).
+   * CHECK CARDS & CLOSE, and the scoring window, where the cards are (S8, R12): drawn only while this key is shown, for staff. EVERY staff
+   * branch below carries it, because the Rounds screens stop drawing the close and the window while this key is shown: a branch that left
+   * it out would leave its round closable nowhere (`closing-a-round-has-one-home.test.tsx` holds it). The round's own card is drawn for a
+   * tournament round that has play to speak of (`roundUnderWay`, told the CLUB's day: `state.today`); for any other the foot says what the
+   * event does next, which the frame leaves to this room.
+   * Nothing is decided here: who has returned a card (`cardsReturned`, `sidesReturned`), which matches are done (`matchIsDone`, never
+   * `resolveMatch(...).complete`) and what holds a league (`eventNext`) are other rules' answers, handed to `checkCards`.
    */
   /**
    * A COMPLETED TOURNAMENT TAKES NO CORRECTION HERE (WA-7): the `rounds` scope read COMPLETION-ONLY, ONCE, the reading
@@ -275,10 +277,48 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   };
   /** A round's own cards, of the rows `state` was read with: the ones the list below draws, so the two say one thing and are read once. */
   const cardsOf = (stageId: string) => (state.scoreRows?.cards ?? []).filter((c) => c.stageId === stageId);
-  const closingFor = async (markedOut: readonly string[]): Promise<ReactNode> => {
-    if (!shown.has("scoreEntry") || !isStaff || casualRound || !activeStage || !isPlayingRound(activeStage.type)) return null;
+  /** Who has returned a card and who has not, of the round's own field: after a cut, the players it left in. */
+  const cardsBack = async (round: NonNullable<typeof activeStage>, out: ReadonlySet<string>) => {
+    const cutField = await strokeCutField(session.eventId, round.id);
+    return cardsReturned(state.confirmed.filter((p) => !cutField || cutField.has(p.id)).map((p) => ({ id: p.id, name: p.name })), cardsOf(round.id), out);
+  };
+  type Sides = ReadonlyMap<string, { name: string; members: ReadonlyArray<{ playerId: string }> }>;
+  /** The same two lists for a round in sides: who is back is the loader's (`sidesOwed`), the holes off the cards it read. */
+  const sidesBack = (round: NonNullable<typeof activeStage>, sides: Sides) => {
+    const owed = state.sidesOwed(round);
+    const strokesOn = (stored: string): (number | null)[] => {
+      try {
+        const read: unknown = JSON.parse(stored);
+        return Array.isArray(read) ? read : [];
+      } catch {
+        return [];
+      }
+    };
+    return sidesReturned(
+      owed.map((s) => {
+        const side = sides.get(s.teamId);
+        const filed = (state.scoreRows?.sideCards ?? []).filter((c) => c.stageId === round.id && c.teamId === s.teamId);
+        const members = (side?.members ?? []).map((m) => ({ playerId: m.playerId, left: false }));
+        return { ...s, name: side?.name ?? "Side", holes: sideCardState(round, members, filed.map((c) => ({ playerId: c.playerId, strokes: strokesOn(c.strokes) }))).begun };
+      }),
+    );
+  };
+  type OwnMatch = (typeof state.matches)[number];
+  const playersOf = (m: OwnMatch) => [m.playerAId, m.playerBId].map((id) => state.players.find((p) => p.id === id)?.name ?? "—");
+  /** `sidesOf`: a match's two sides by name, from the branch that knows them. `card`: false where the round has no course, so none is drawn. */
+  const closingFor = async (sidesOf: (m: OwnMatch) => string[] = playersOf, card = true, sides?: Sides): Promise<ReactNode> => {
+    if (!shown.has("scoreEntry") || !isStaff || casualRound) return null;
+    const next = await eventNextFor(session.eventId, state.today);
+    const dock = next && dockFor(next, { isAdmin: session.viewRole === "admin", shut: shutTo({ steps: [], job: next.job }, session.viewRole) });
+    const to = dock?.press && "href" in dock.press ? relocate({ href: dock.press.href, job: next?.job.key, role: session.viewRole, roundId: next?.job.roundId ?? undefined }, shown) : "";
+    // A press to the round that is open here would do nothing.
+    const here = activeStage !== null && to.startsWith("/entry") && to.includes(encodeURIComponent(activeStage.id));
+    const nextDock = dock && { line: dock.line, press: dock.press && !here ? { label: dock.press.label, href: to } : null };
     const launched = isLaunched(state.event.status);
     if (
+      !card ||
+      !activeStage ||
+      !isPlayingRound(activeStage.type) ||
       !roundUnderWay({
         hasResult: state.roundsWithResults.has(activeStage.id),
         closed: activeStage.closedAt !== null,
@@ -288,7 +328,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         isActiveRound: state.activeStage?.id === activeStage.id,
       })
     ) {
-      return null;
+      return <CheckCards round={null} next={nextDock} />;
     }
     // The FIELD rule, not the setup lock: after launch Withdraw stays open on the day (`fieldDoors`, the Entries screen's own answer).
     // Before launch a withdrawal with no history DELETES the player, so it is not offered as WD here.
@@ -298,49 +338,31 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       : fieldFacts
         ? fieldDoors(fieldFacts).withdraw
         : null;
-    const individual = isIndividualStrokeRound(activeStage);
-    let missing: { id: string; name: string }[] = [];
-    if (individual) {
-      const cutField = await strokeCutField(session.eventId, activeStage.id);
-      const cards = cardsOf(activeStage.id);
-      missing = playersWithNoCard(
-        state.confirmed.filter((p) => !cutField || cutField.has(p.id)).map((p) => ({ id: p.id, name: p.name })),
-        new Set(cards.filter((c) => hasAnyStroke(c.strokes)).map((c) => c.playerId)),
-        new Set(markedOut),
-      );
-    }
+    const label = roundOrWeekLabel(state.stages, activeStage.id, leagueOf(state.event)) || activeStage.description;
+    const kind = closingKind(activeStage);
+    const inSides = needsTeams(activeStage.format);
     const closed = activeStage.closedAt !== null;
-    const tick = closingTickShown({ ...activeStage, closed });
-    // The sentence What's next says, word for word (`eventNext`): what holds the league on this round, over the tick that lets it go.
-    const held = activeStage.type === "Round Robin" ? (await eventNextFor(session.eventId, state.today))?.held : null;
-    return (
-      <CloseThisRound
-        held={held?.roundId === activeStage.id ? held.text : ""}
-        stageId={activeStage.id}
-        label={roundOrWeekLabel(state.stages, activeStage.id, leagueOf(state.event)) || activeStage.description}
-        closed={closed}
-        tick={tick}
-        tickGoes={tickGoesWhenOpened(activeStage)}
-        cardsCounted={individual}
-        kind={closingKind(activeStage)}
-        // A match round counts its MATCHES, finished by holes or a forfeit, or with neither pair there (`matchIsDone`, never
-        // `resolveMatch(...).complete`).
-        matches={
-          closingKind(activeStage) === "match" && tick
-            ? (() => {
-                const own = state.matches.filter((m) => m.stageId === activeStage.id);
-                return { finished: own.filter((m) => matchIsDone(m, m.startHole)).length, total: own.length };
-              })()
-            : null
-        }
-        deadline={activeStage.deadline}
-        deadlineOverride={activeStage.deadlineOverride}
-        today={state.today}
-        missing={missing}
-        withdrawDoor={withdrawDoor}
-        lockedBecause={completedWords}
-      />
-    );
+    const held = activeStage.type === "Round Robin" && next?.held?.roundId === activeStage.id ? next.held : null;
+    const check = checkCards({
+      round: label,
+      kind,
+      closeOffered: closingTickShown({ ...activeStage, closed }),
+      closed,
+      locked: completedWords,
+      cards: kind === "match" ? null : inSides ? (sides ? sidesBack(activeStage, sides) : null) : isIndividualStrokeRound(activeStage) ? await cardsBack(activeStage, state.outOn(activeStage.id)) : null,
+      inSides,
+      matches:
+        kind === "match"
+          ? state.matches.filter((m) => m.stageId === activeStage.id).map((m) => ({ id: m.id, label: sidesOf(m).join(" v "), done: matchIsDone(m, m.startHole), disputed: m.scoreStatus === "disputed" }))
+          : null,
+      held: held?.text ?? "",
+      nextRound: held?.next ?? "",
+      makesCut: cutRoundAfter(state.stages.filter((s) => isPlayingRound(s.type)), activeStage.id) !== null,
+      league: leagueOf(state.event),
+      tickGoesWhenOpened: tickGoesWhenOpened(activeStage),
+    });
+    const scoringWindow = { deadline: activeStage.deadline, override: activeStage.deadlineOverride, today: state.today, kind };
+    return <CheckCards round={{ stageId: activeStage.id, label, check, withdrawDoor, withdrewWords: WITHDREW_WORDS, scoringWindow }} next={nextDock} />;
   };
 
   /**
@@ -390,7 +412,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           strokeIndex: c.strokeIndex,
         }))}
       />
-      {activeStage?.closedAt && (await closingFor([]))}
+      {await closingFor(undefined, !!activeStage?.closedAt)}
       </>
     );
   }
@@ -414,18 +436,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     ) {
       return null;
     }
-    const cutField = await strokeCutField(session.eventId, activeStage.id);
-    const cards = cardsOf(activeStage.id);
-    return (
-      <CardsReturnedPanel
-        round={roundLabel(state.stages, activeStage.id) || activeStage.description}
-        lists={cardsReturned(
-          state.confirmed.filter((p) => !cutField || cutField.has(p.id)).map((p) => ({ id: p.id, name: p.name })),
-          cards,
-          new Set(markedOut),
-        )}
-      />
-    );
+    return <CardsReturnedPanel round={roundLabel(state.stages, activeStage.id) || activeStage.description} lists={await cardsBack(activeStage, new Set(markedOut))} />;
   };
 
   // The tournament's own current round can be a cup session still in draft —
@@ -540,7 +551,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           )}
         </div>
         {isStaff && (
-          <nav aria-label="Matches in this round" style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "12px 0" }}>
+          <nav className="tap-round" aria-label="Matches in this round" style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "12px 0" }}>
             {roundMatches.map((m) => {
               const [a, b] = sidesOf(m);
               return (
@@ -552,26 +563,21 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
                   // Wrapped, not cut off: two pairs' names and the standing are wider than a small phone.
                   style={{ fontSize: 13, whiteSpace: "normal", maxWidth: "100%" }}
                 >
-                  {a} v {b}
-                  {signOff.get(m.id)?.standing ? ` · ${signOff.get(m.id)?.standing}` : ""}
-                  {signOff.get(m.id)?.waiting ? " · Awaiting approval" : signOff.get(m.id)?.disputed ? " · Disputed" : ""}
+                  {/* As tall and as wide from the start as the longest it can say: it changes as the card under it is tapped. */}
+                  <span className="keeps-room">
+                    <span>
+                      {a} v {b}
+                      {signOff.get(m.id)?.standing ? ` · ${signOff.get(m.id)?.standing}` : ""}
+                      {signOff.get(m.id)?.waiting ? " · Awaiting approval" : signOff.get(m.id)?.disputed ? " · Disputed" : ""}
+                    </span>
+                    {[a, b].flatMap((n) => [`${n} 10 up with 10 to play`, `${n} 10 & 8 · Awaiting approval`]).map((longest) => (
+                      <span key={longest} aria-hidden="true" data-room={`${a} v ${b} · ${longest}`} />
+                    ))}
+                  </span>
                 </Link>
               );
             })}
           </nav>
-        )}
-        {/* ABOVE the card, not below it: the card keeps its own bar fixed to
-            the foot of a small phone, and the end of the page sat under it
-            for good at 320px. It is also where somebody sent here by the
-            Dashboard's "Review" looks first. */}
-        {isStaff && row && rowSignOff?.waiting && (
-          <ConfirmMatchResult key={row.id} matchId={row.id} result={rowSignOff.result} seen={rowSignOff.seen} />
-        )}
-        {session.viewRole === "admin" && row && rowSignOff?.signedOff && (
-          <ReopenMatchResult key={`reopen-${row.id}`} matchId={row.id} result={rowSignOff.result} />
-        )}
-        {session.viewRole === "admin" && row && rowSignOff?.disputed && (
-          <ReopenMatchResult key={`disputed-${row.id}`} matchId={row.id} result={rowSignOff.standing} disputed />
         )}
         {/* ONE KEY FOR IT AND THE CARD, as on the cards' view below: the two open together, and again together when another match is opened. */}
         <Fragment key={`${stage.id} ${row?.id ?? ""} ${clearsTapped}`}>
@@ -607,11 +613,26 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               eventName={state.event.name}
               saveHoles={keepMyMatchHoles}
               saveResult={keepMyMatchResult}
+              // Signing off comes with the hole that decides, so it stands under the card, not over what is tapped. Its match says
+              // "Awaiting approval" in the list above.
+              footer={
+                <>
+                  {rowSignOff?.waiting && (
+                    <ConfirmMatchResult key={row.id} matchId={row.id} result={rowSignOff.result} seen={rowSignOff.seen} />
+                  )}
+                  {session.viewRole === "admin" && rowSignOff?.signedOff && (
+                    <ReopenMatchResult key={`reopen-${row.id}`} matchId={row.id} result={rowSignOff.result} />
+                  )}
+                  {session.viewRole === "admin" && rowSignOff?.disputed && (
+                    <ReopenMatchResult key={`disputed-${row.id}`} matchId={row.id} result={rowSignOff.standing} disputed />
+                  )}
+                </>
+              }
             />
           </DistanceUnitProvider>
         )}
         </Fragment>
-        {await closingFor([])}
+        {await closingFor(sidesOf)}
       </>
     );
   };
@@ -1078,7 +1099,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         )}
         {owed && !owed.scored ? null : teamEntry}
         </Fragment>
-        {await closingFor([])}
+        {await closingFor((m) => [nameOf(m.teamAId), nameOf(m.teamBId)], true, teamById)}
       </>
     );
   }
@@ -1872,7 +1893,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     <>
       {cutNow && (cutNow.feederId === activeStage?.id || cutNow.nextId === activeStage?.id) && <CutOutOfStepCard cut={cutNow} filled />}
       {entry}
-      {await closingFor(absentByStage[activeStage?.id ?? ""] ?? [])}
+      {await closingFor()}
       {await cardsReturnedFor(absentByStage[activeStage?.id ?? ""] ?? [])}
     </>
   );

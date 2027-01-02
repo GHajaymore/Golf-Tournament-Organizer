@@ -1159,6 +1159,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               tieRule={cutPreview.tieRule}
               ties={cutPreview.ties}
               notStarted={cutPreview.notStarted}
+              shown={shown}
+              previewMode={previewMode}
             />
           ) : cutNow ? (
             <CutOutOfStepCard cut={cutNow} filled={!shown.has("home")} />

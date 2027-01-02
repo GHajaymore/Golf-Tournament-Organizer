@@ -104,6 +104,7 @@ import { DeskConfirmedMatch } from "./DeskConfirmedMatch";
 import { startDictation, type Dictation } from "@/lib/dictation";
 import { holeNumber, holesNamed } from "@/lib/domain/hole-number";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { bringToTop, useOpenedOnEntry } from "@/components/entry/open-on-entry";
 import { formatDayAt } from "@/lib/domain/locale";
 import { asksWhereBeforeScoring, scoreEntryAsksWhere } from "@/lib/domain/venue";
 
@@ -1245,6 +1246,13 @@ function EntryScreen({
       );
     }
   };
+
+  useOpenedOnEntry(({ what, id }) => {
+    if (what !== "match" || !matches.some((m) => m.id === id)) return false;
+    openMatch(id);
+    bringToTop(() => entryRef.current);
+    return true;
+  });
 
   const active = matches.find((m) => m.id === selectedId);
 
@@ -3124,7 +3132,7 @@ function EntryScreen({
             <div key={`asked-${active.id}`} style={{ flexBasis: "100%" }} ref={(el) => { if (el) el.style.minHeight = `${el.offsetHeight}px`; }}>
               {clearAsked === active.id && (
                 <AskedUnder
-                  says={`Clear ${versusOf(active)}? Every hole and the result are taken off.`}
+                  says={`Clear ${versusOf(active)}? Every hole, the result and both cards are taken off.`}
                   yes="Clear the match"
                   off={shut}
                   onYes={() => {

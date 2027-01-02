@@ -76,15 +76,29 @@ export function cardsReturned(
   return { returned, notReturned };
 }
 
+/**
+ * THE SAME TWO LISTS FOR A ROUND PLAYED IN SIDES (Golf's ruling 8, 1 Jan 2027): one side, one card (Rule 23.2b), and it is back when the
+ * loader says it is in (`sidesOwed`, the count Home makes), never by its holes; the page that holds the sides adds their names and holes. Nothing stored says a side's card is signed or disputed.
+ */
+export function sidesReturned(sides: ReadonlyArray<{ teamId: string; name: string; holes: number; cardIn: boolean }>): CardsReturned {
+  const lines = [...sides]
+    .sort((a, b) => byNameShown(a.name, b.name))
+    .map((s): CardLine => ({ id: s.teamId, name: s.name, state: s.cardIn ? "returned" : s.holes > 0 ? "writing" : "none", holes: s.holes }));
+  return { returned: lines.filter((l) => l.state === "returned"), notReturned: lines.filter((l) => l.state !== "returned") };
+}
+
 /** The one line over both lists: "4 of 6 cards returned". */
 export function cardsReturnedLine(r: CardsReturned): string {
   const total = r.returned.length + r.notReturned.length;
   return `${r.returned.length} of ${total} ${total === 1 ? "card" : "cards"} returned`;
 }
 
+/** "14 holes in": all there is to say of a side's card, which nobody signs. */
+export const holesInWords = (holes: number): string => `${holes} ${holes === 1 ? "hole" : "holes"} in`;
+
 /** What is said beside a player whose card is not back. */
 export function notReturnedWords(l: CardLine): string {
   if (l.state === "disputed") return "Disputed: waits on a ruling";
-  if (l.state === "writing") return `${l.holes} ${l.holes === 1 ? "hole" : "holes"} in, not signed yet`;
+  if (l.state === "writing") return `${holesInWords(l.holes)}, not signed or approved yet`;
   return "No card yet";
 }

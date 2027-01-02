@@ -211,15 +211,16 @@ test.describe("@redesign players", () => {
       const room = new PlayersPage(page);
       await room.open("Entries");
       await expect(room.current(), "the strip does not mark Entries as the tab you are on").toHaveText("Entries");
+      await room.addBy("Somebody new");
       await page.getByRole("textbox", { name: "Player name" }).fill("Wren Ashby");
-      await page.getByRole("button", { name: /Add to field|Add late entry/ }).click();
+      await room.dock().getByRole("button", { name: /Add to field|Add late entry/ }).click();
       await expect
         .poll(async () => prisma.player.count({ where: { eventId: event.id, name: "Wren Ashby" } }), { message: "the player added was not stored" })
         .toBe(1);
       await savedBeforeReload(page.locator("body"));
       await page.reload();
       await expect(room.current()).toHaveText("Entries");
-      await expect(page.getByText("Wren Ashby").first(), "the player did not survive a reload").toBeVisible();
+      await expect(room.row("Wren Ashby"), "the player did not survive a reload").toBeVisible();
     } finally {
       await dropClub(mark);
     }

@@ -148,7 +148,7 @@ describe("the pair that does not come to the tee", () => {
     await markAbsentPair(MATCH, "both");
     expect(await said()).toEqual({ home: [12, 12], sheet: [12, 12], player: true, money: [6, 6, true], owedACard: 0 });
     // Score entry is a page, so its count is read in its source: the same one answer.
-    expect(readSource("src/app/(app)/entry/page.tsx")).toContain("finished: own.filter((m) => matchIsDone(m, m.startHole)).length");
+    expect(readSource("src/app/(app)/entry/page.tsx")).toContain("done: matchIsDone(m, m.startHole)");
   });
   it("put back, the match is as it was before anybody was marked", async () => {
     const before = { ...matchRow() };

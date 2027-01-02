@@ -43,7 +43,7 @@ describe("what it says when it refuses", () => {
    */
   it("explains what the title is FOR when a message was written without one", () => {
     const why = postRefusal("", "First tee 9:30, back nine start for groups 5-8.");
-    expect(why).toBe("Give this a title — it's the line players see on their dashboard.");
+    expect(why).toBe("Give this a title. It is the line players see on their Today screen.");
   });
 
   it("just asks for one when nothing has been typed at all", () => {

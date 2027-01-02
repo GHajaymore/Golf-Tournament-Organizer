@@ -26,7 +26,7 @@ function files(dir = "src", out: string[] = []): string[] {
 
 /** The faults in one source: each `dynamic(` call that does not wrap its import in `orNeedsSignal` and give `PanelLoading`. */
 /** The screens the server draws, which may keep asking (`untilItComes`). A part opened by a press says it needs signal. */
-const KEEPS_ASKING = ["src/components/PlayClient.tsx", "src/components/PlayCardStep.tsx", "src/components/entry/lazy.tsx", "src/components/KeptRoundCards.tsx"];
+const KEEPS_ASKING = ["src/components/PlayClient.tsx", "src/components/PlayCardStep.tsx", "src/components/entry/lazy.tsx", "src/components/boards/lazy.tsx", "src/components/KeptRoundCards.tsx"];
 
 function bareDynamicCalls(src: string, file = ""): string[] {
   if (!/from\s+["']next\/dynamic["']/.test(src)) return [];
@@ -52,6 +52,11 @@ describe("every next/dynamic goes through LazyPanel", () => {
   it("entry/lazy keeps asking, so only the score-entry page and its casual screen (both drawn by the server) take parts from it", () => {
     expect(entryLazyUsers).toEqual(["src/app/(app)/entry/page.tsx", "src/components/CasualRoundScreen.tsx"]);
     for (const f of entryLazyUsers) expect(readSource(f), f).not.toMatch(/^\s*["']use client["']/);
+  });
+
+  it("boards/lazy keeps asking too: only the week's board takes from it, and the server draws that", () => {
+    expect(all.filter((f) => /["'](?:\.|[^"']*boards)\/lazy["']/.test(readSource(f)))).toEqual(["src/components/boards/WeekView.tsx"]);
+    expect(readSource("src/components/boards/WeekView.tsx")).not.toMatch(/^\s*["']use client["']/);
   });
 
   it("CONTROL: the sweep finds the dynamic users it must (Launch, score entry's panels)", () => {

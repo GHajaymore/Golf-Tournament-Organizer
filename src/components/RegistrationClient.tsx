@@ -1,31 +1,23 @@
 "use client";
 import { useOrgProfile } from "@/components/OrgProfileProvider";
 import { useGolfTerms } from "@/components/GolfTermsProvider";
-import { csvDocument } from "@/lib/domain/csv-export";
 import { entriesOpen, overCapacity, suggestedInvite } from "@/lib/registration";
 import { dayAsDate } from "@/lib/deadline";
 import { parseHandicapInput, STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
-import { promotionState } from "@/lib/domain/promotion";
 import { saidAfterPress } from "@/lib/after-the-press";
 import { setRequirePhone, approveSignup, rotatePublicToken } from "@/app/actions/tournament";
 import { Fragment, useId, useState, useRef, useEffect, useTransition, useSyncExternalStore, useOptimistic } from "react";
 import { setPlayerIndex, indexChangeFacts } from "@/app/actions/player-index";
-import { addSignup, removeSignup, removeSignups, updateSignup, importCsvSignups, previewCsvSignups, setInviteMessage, placeInFlight, type CsvImportResult, type CsvPreviewRow } from "@/app/actions/tournament";
+import { addSignup, removeSignup, removeSignups, updateSignup, setInviteMessage, placeInFlight } from "@/app/actions/tournament";
 import {
-  CHECK_WORDS,
-  CSV_STANDING_GUIDE,
-  CSV_TEMPLATE_HEADER,
   ENTRY_STANDINGS,
-  GUEST_EMAIL_DROPPED,
   NO_EMAIL_YET,
   STANDING_CHOICE,
   STANDING_TAG,
   entryStanding,
-  importButtonWords,
   guestCodesNote,
   isGuest,
   memberWithoutEmail,
-  previewSummary,
   standingHint,
   type EntryStanding,
 } from "@/lib/domain/entry-standing";
@@ -37,11 +29,11 @@ import { ScopeLockBanner } from "./ScopeLockBanner";
 import { SCOPE_LOCK_REASON_ID, scopeLockBannerDrawn } from "./scope-lock-rules";
 import { useCaughtUp } from "./useAction";
 import type { CorrectionFacts, ScopeLock } from "@/lib/domain/tournament-status";
+import { useEntryFile } from "./players/EntryFile";
+import { PromotedBadge } from "./players/PromotedBadge";
+import { removeQuestion, removedSaid } from "@/lib/domain/entries-room";
 import { RosterPicker } from "./RosterPicker";
 import type { RosterCandidate } from "@/lib/services/roster";
-import type { LinesNotPeople } from "@/lib/csv";
-import type { NamedLines } from "@/lib/domain/csv-signups";
-import { readListFile, withTheGuess } from "@/lib/file-text";
 import { playerTeeCounts } from "@/lib/tournament-settings";
 import { contactGaps } from "@/lib/domain/contact-gaps";
 import { setPlayerTee } from "@/app/actions/courses";
@@ -58,6 +50,7 @@ import { GUEST_WORDS } from "@/lib/domain/guest-entry";
 import { parseDeadlineIso } from "@/lib/deadline";
 import { EntryTermsCard } from "./EntryTermsCard";
 import { MoreInfo } from "./MoreInfo";
+import { useSecondTap } from "./useSecondTap";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { PlayerLinkPanel } from "./PlayerLinkPanel";
@@ -65,37 +58,8 @@ import { PLAYER_LINK_WORDS } from "@/lib/domain/player-link";
 import { EMAIL_MAX, PERSON_NAME_MAX, PHONE_MAX, PLACE_MAX } from "@/lib/domain/typed-limits";
 import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById } from "@/lib/domain/handicap-body";
 import Link from "@/components/RoomLink";
-import { EntryListAnswer } from "@/components/EntryListAnswer";
-import { besideOneSay, emailNotAddedSay, ENTRIES_NOT_HEARD, ignoredColumnsSay, inFieldSay, noMobileSay, noNameSay, sameNumberSay, tooManyValuesSay, totalsSay, turnsOnHisEmail, unreadFiguresSay, WAY_IN, type LinesSaid } from "@/lib/domain/left-out-words";
-import { NamesSaid } from "@/components/NamesSaid";
+import { WAY_IN } from "@/lib/domain/left-out-words";
 import "./people-table.css";
-
-/** Why a row of the file will not be entered, in the preview. */
-const SKIPPED_WORDS: Record<NonNullable<CsvPreviewRow["skip"]>, string> = {
-  duplicate: "Already in the field: skipped",
-  invalid: "Skipped: no name, a broken email or no mobile",
-  "same-name": "Left out: nothing tells it apart from another row of that name",
-  "email-taken": "Email used by another player: left out",
-  "in-field": "Left out: that name already has an entry",
-  "email-not-added": "Already entered: left out, and the email not added",
-  "too-many-values": "Left out: too many values on this line",
-  total: "Left out: a total, not a person",
-  "left-out": "Left out: it may be the entry of that name",
-};
-/** The same, where the reason is known more closely than `skip` has it. */
-const BECAUSE_WORDS: Record<NonNullable<CsvPreviewRow["because"]>, string> = {
-  "no-mobile": "Left out: no mobile",
-  "listed-twice": "Left out: on this list twice",
-  "number-on-list": "Left out: same number as another line of that name",
-  "number-entered": "Left out: same number as the entry of that name",
-  members: "Already in the field: skipped",
-  withdrawn: "Left out: that player has withdrawn",
-  disqualified: "Left out: that player was disqualified",
-  "not-members": "Left out: not what Members has for that name",
-  "nothing-tells": "Left out: nothing tells it apart from the entry of that name",
-  "same-email": "Left out: same email, different handicap ID",
-  past: "Left out: Members has no more people of that name and number",
-};
 
 /** The page's origin never changes while it is open, so nothing to subscribe to. */
 const noSubscription = () => () => {};
@@ -220,6 +184,8 @@ export function RegistrationClient({
   handicapBody?: { id: string; label: string; prose: string; number: string };
   /** No round yet and nobody entered: a society taking entries before it chooses a format. */
   noFormatYet?: boolean;
+  /** What only the new room draws (`players/EntriesRoom`): the page hands both screens one set of facts, and this one reads none of it. */
+  room?: unknown;
   event: EventInfo;
   /**
    * Whether this tournament's sign-in actually needs an address — see
@@ -319,20 +285,6 @@ export function RegistrationClient({
   // The hint's {club}: the club's own name where the page has it.
   const golfWords = useGolfTerms();
   const hint = standingHint(event.organizationName ?? "", golfWords);
-  // The CSV preview ("Check the list"): the file's text, what each row will be, and the organizer's switches.
-  // `teeLine`: only for a file with a Tee column, what that column will do on this tournament (E2).
-  // And what the file's own cells will do (K4-A): the lines left out for too many values, the handicaps nobody can read, the column used.
-  const [preview, setPreview] = useState<(LinesNotPeople & NamedLines & {
-    csv: string;
-    /** Which letters its bytes are was a guess (`textFromBytes`): said now, and again after the import. */
-    guessed: boolean;
-    rows: CsvPreviewRow[];
-    teeLine?: string;
-    unread?: LinesSaid;
-    columnsSaid?: string[];
-    unknownColumns?: string[];
-  }) | null>(null);
-  const [choices, setChoices] = useState<Record<number, EntryStanding>>({});
   // The "Add someone new" captions are real <label>s for their controls.
   const fid = useId();
   const [handicap, setHandicap] = useState("");
@@ -352,7 +304,6 @@ export function RegistrationClient({
   const [invite, setInvite] = useState(event.inviteMessage);
   const [copied, setCopied] = useState("");
   const [newHandicapType, setNewHandicapType] = useState("18");
-  const [importResult, setImportResult] = useState<CsvImportResult | null>(null);
   const [addError, setAddError] = useState("");
   /**
    * A refused edit, and the player row it was made on — said under THAT row
@@ -361,6 +312,9 @@ export function RegistrationClient({
    */
   const [rowSaid, setRowSaid] = useState<{ text: string; at: string }>({ text: "", at: "" });
   const rowError = rowSaid.text;
+  // Who waits, guest or entrant, and the words over them: each of these moves somebody else's Accept under the finger.
+  const [approved, setApproved] = useState(0);
+  const moved = useSecondTap([...pendingEntries.map((p) => p.id), ...guestRows.map((g) => g.id), String(approved), rowError]);
   const setRowError = (text: string, at = "") => setRowSaid({ text, at: text ? at : "" });
   /**
    * A HANDICAP BOX'S OWN REFUSAL STANDS UNTIL THAT BOX IS PUT RIGHT (B166). It is not a press's answer, so no
@@ -393,18 +347,20 @@ export function RegistrationClient({
   const [fieldSaid, setFieldSaid] = useState("");
   // What a remove that WORKED left to say (somebody withdrawn, not deleted), said at the head of the lists where Delete was pressed.
   const [removeNote, setRemoveNote] = useState("");
+  // The file way: a piece of its own, which the Entries room draws too. Its presses go through this screen's own `startTransition`.
+  const file = useEntryFile({ doors, underWay: !!underWay, phoneRequired: event.requirePhone, hint, pending, start: (work) => startTransition(work) });
   // B137-b: every press of the table starts here. It clears the refusals the screen holds (the row's, the add form's,
   // the switches', a refused import) so a stale one cannot hide a true "Saved", and the badge is told whether the
   // press that just finished ended in a refusal, never "Saved" beside one.
-  const refusalHeld = Boolean(rowError || addError || switchRefused || importResult?.error);
-  const startTransition = (work: () => Promise<void>) => {
+  const refusalHeld = Boolean(rowError || addError || switchRefused || file.refused);
+  function startTransition(work: () => Promise<void>) {
     setRowError("");
     setAddError("");
     setSwitchRefused("");
     setRemoveNote("");
-    setImportResult((r) => (r?.error ? null : r));
+    file.clearRefusal();
     startRawTransition(work);
-  };
+  }
   const tableSaveStatus = useSaveStatus(pending, refusalHeld);
   const [approvalShown, showApproval] = useOptimistic(event.registrationApproval);
   // What the import and the public form will actually insist on — the page
@@ -513,7 +469,7 @@ export function RegistrationClient({
    */
   const lockSaid = scopeLockBannerDrawn(fieldLocks, correction, underWay) ? SCOPE_LOCK_REASON_ID : undefined;
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const fileRef = useRef<HTMLInputElement>(null);
+
 
   const unlimited = event.capacity <= 0;
   // And the other side of that clamp — see `overCapacity`.
@@ -574,23 +530,9 @@ export function RegistrationClient({
     const ids = rows.filter((r) => selected.has(r.id)).map((r) => r.id);
     if (ids.length === 0) return;
     const names = ids.map((id) => rows.find((r) => r.id === id)?.name ?? "").filter(Boolean);
-    /**
-     * WHO MOVES IN, SAID FIRST (Golf, 22 Dec 2026, Q1): the waiting list moves once, after the removals, and the server
-     * does it; the question says so before the press. Places freed are the confirmed entries removed, against the limit.
-     */
-    const freeing = confirmed.filter((r) => ids.includes(r.id)).length;
-    const room = event.capacity <= 0 ? freeing : Math.max(0, Math.min(freeing, event.capacity - (confirmed.length - freeing)));
-    const moving = Math.min(room, waitlist.filter((r) => !ids.includes(r.id)).length);
-    const whoMoves =
-      moving === 0
-        ? ""
-        : moving === 1
-          ? "1 place will be free, so the first on the waiting list moves in and is emailed."
-          : `${moving} places will be free, so the first ${moving} on the waiting list move in and are emailed.`;
-    // Deleting a signup can end someone's tournament. It is worth a sentence.
-    if (!window.confirm(`Remove ${names.length === 1 ? names[0] : `${names.length} players`}${whoMoves ? `? ${whoMoves}` : " from this tournament?"}\n\nAnyone who has already played is withdrawn instead, so their results stay.`)) {
-      return;
-    }
+    const waiting = waitlist.filter((r) => !ids.includes(r.id)).length;
+    // Deleting a signup can end someone's tournament. It is worth a sentence, and who moves in is part of it.
+    if (!window.confirm(removeQuestion({ names, freeing: confirmed.filter((r) => ids.includes(r.id)).length, confirmed: confirmed.length, waiting, capacity: event.capacity }))) return;
     startTransition(async () => {
       const res = await removeSignups(ids);
       if (res.error) {
@@ -599,18 +541,7 @@ export function RegistrationClient({
       }
       // It WORKED, so the note is not a refusal: said as a note, and the badge says Saved.
       setRowError("");
-      const removed = res.deleted + res.withdrawn;
-      setRemoveNote(
-        [
-          removed ? `${removed} removed.` : "",
-          res.movedIn?.length ? `Moved in from the waiting list: ${res.movedIn.join(", ")}.` : "",
-          res.withdrawn
-            ? `${res.withdrawn} ${res.withdrawn === 1 ? "player has" : "players have"} played, so ${res.withdrawn === 1 ? "that entry was" : "those entries were"} withdrawn rather than deleted — their results are kept.`
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" "),
-      );
+      setRemoveNote(removedSaid(res));
     });
     setSelected((prev) => {
       const next = new Set(prev);
@@ -727,91 +658,6 @@ export function RegistrationClient({
       setVisitorOpen(false);
       setHomeClub("");
     });
-  };
-
-  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    // The file checked before this one goes first: left on the screen beside a refusal of the new one, its Import put the wrong list in.
-    setPreview(null);
-    setChoices({});
-    setImportResult(null);
-    // Checked before the upload, not after. Over the platform's body limit the
-    // request is rejected before any of our code runs — no error, no result,
-    // the screen just does nothing — so the only place this can be caught and
-    // explained is here. And so are its letters: the server is sent text
-    // (`file-text.ts`).
-    const read = await readListFile(file);
-    if ("refusal" in read) {
-      setImportResult({ imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: read.refusal });
-      if (fileRef.current) fileRef.current.value = "";
-      return;
-    }
-    /**
-     * CHECK THE LIST FIRST (no-email player identity, PR 1). The file is read
-     * by the server and shown row by row — member or guest, and why a row is
-     * worth a look — before anything is entered. Import is a second press, and
-     * the server reads the file again rather than trusting this.
-     */
-    startTransition(async () => {
-      try {
-        const res = await previewCsvSignups(read.text);
-        if (!res.ok) {
-          setImportResult({ imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: res.error });
-          return;
-        }
-        setChoices({});
-        const seen = withTheGuess(res, read.guessed);
-        setPreview({ ...seen, csv: read.text, guessed: read.guessed });
-      } catch {
-        setImportResult({
-          imported: 0,
-          skippedDuplicates: 0,
-          skippedInvalid: 0,
-          error: "That file didn't go through. Check your connection and try again — nothing was added.",
-        });
-      }
-    });
-    if (fileRef.current) fileRef.current.value = "";
-  };
-
-  /** The preview's rows with the organizer's switches applied — what Import will do. */
-  const previewRows = (preview?.rows ?? []).map((r) => (choices[r.row] ? { ...r, standing: choices[r.row], check: null } : r));
-  const importing = previewRows.filter((r) => !r.skip);
-  const besideOne = besideOneSay(importing.flatMap((r) => (r.besideOne && (r.standing !== "guest" || !turnsOnHisEmail(r.besideOne)) ? [r.besideOne] : [])), "check", !!underWay);
-  /** A Tees column on Check the list only where a row has something to say about its tees (E2). */
-  const previewTees = previewRows.some((r) => r.tee || r.teeCheck);
-  const confirmImport = () => {
-    if (!preview) return;
-    const { csv, guessed } = preview;
-    startTransition(async () => {
-      try {
-        setImportResult(withTheGuess(await importCsvSignups(csv, choices), guessed));
-        setPreview(null);
-        setChoices({});
-      } catch (e) {
-        // No answer came back: a dropped connection, a timeout. The players
-        // may all be in the field, so it never says "nothing was added" (the
-        // check above writes nothing, and does). Sending the list again is
-        // safe: anybody already entered is skipped.
-        setImportResult({
-          imported: 0,
-          skippedDuplicates: 0,
-          skippedInvalid: 0,
-          error: pressFailure(e, ENTRIES_NOT_HEARD),
-        });
-      }
-    });
-  };
-  /** The template: the header a club fills in (`CSV_TEMPLATE_HEADER`), made in the browser. */
-  const downloadTemplate = () => {
-    const blob = new Blob([csvDocument([CSV_TEMPLATE_HEADER.split(",")], true)], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "entry-list-template.csv";
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   /**
@@ -1839,50 +1685,7 @@ export function RegistrationClient({
               : "Auto-confirms while under capacity; overflow goes to the waitlist."}
           </p>
           <div style={{ borderTop: "1px solid var(--color-divider)", paddingTop: 10 }}>
-            {/* Gated on the field's bulk door: `importCsvSignups` asks the same
-                rule, and a list is not a day-of act, so it stays shut after launch. */}
-            <label
-              className="btn btn-secondary btn-block"
-              aria-disabled={!!doors.bulk || undefined}
-              style={{ cursor: doors.bulk ? "not-allowed" : "pointer", justifyContent: "center", opacity: doors.bulk ? 0.5 : undefined }}
-            >
-              <Icon name="upload-simple" /> Import CSV
-              <input ref={fileRef} type="file" accept=".csv,text/csv" onChange={onFile} disabled={pending || !!doors.bulk} style={{ display: "none" }} />
-            </label>
-            {doors.bulk && (
-              <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
-                {doors.bulk}
-              </p>
-            )}
-            {/* The hint beside the button: a list is where members and guests are told apart (2026-11-07). */}
-            <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }} data-testid="standing-hint">
-              {hint}
-            </p>
-            <button
-              type="button"
-              // A download writes nothing: live in an archived tournament (`archive-read-only.ts`).
-              data-reads=""
-              onClick={downloadTemplate}
-              style={{ background: "none", border: "none", padding: 0, minHeight: "var(--tap-min, 32px)", cursor: "pointer", fontSize: 13, color: "var(--color-accent-200)" }}
-            >
-              <Icon name="download-simple" /> Download template
-            </button>
-            {/* Says what this tournament actually requires, rather than what
-                every tournament used to. No email is required any more
-                (2026-11-07): a member may enter without one, a guest needs none. */}
-            {/* One line, the full rules an ⓘ away (2026-10-05). */}
-            <MoreInfo
-              short={`A header row, then: ${["name", ...(phoneRequired ? ["phone"] : [])].join(", ")}.`}
-              style={{ marginTop: 6 }}
-            >
-              First row must be a header. Required columns: {["name", ...(phoneRequired ? ["phone"] : [])].join(", ")}
-              {phoneRequired ? ", and this tournament collects a mobile for every member" : ""}. Also read: email,{" "}
-              {phoneRequired ? "" : "phone, "}handicap, handicap type (9/18), tee. With no 9/18, a handicap is taken as an 18-hole index. A tee puts the player on the set
-              it names, where you decide player by player. {CSV_STANDING_GUIDE} You check the list before
-              anything is added. Rows with no name or a broken email are skipped, and so is a row whose email (or, with
-              no email, whose name) is already in the field under the same name. A row whose email another player has is left out and named.
-            </MoreInfo>
-            {importResult && <EntryListAnswer result={importResult} />}
+            {file.pick}
           </div>
         </div>
         </div>
@@ -1897,160 +1700,8 @@ export function RegistrationClient({
               <Icon name="info" /> {removeNote}
             </p>
           )}
-          {/* CHECK THE LIST (no-email player identity, PR 1): every row of the file,
-              member or guest, why a default is worth a look, and a switch on each.
-              Nothing is entered until Import is pressed. */}
-          {preview && (
-            <div className="card elev-sm" style={{ borderColor: "var(--color-accent)", gap: 8 }} data-testid="csv-preview" ref={bringIntoView}>
-              <span className="card-title" style={{ fontSize: 15 }}>Check the list</span>
-              <p style={{ fontSize: 13, margin: 0 }} role="status">
-                {previewSummary({
-                  members: importing.filter((r) => r.standing === "member").length,
-                  toCheck: importing.filter((r) => r.standing === "member" && r.check).length,
-                  guests: importing.filter((r) => r.standing === "guest").length,
-                  skipped: previewRows.length - importing.length,
-                })}
-              </p>
-              {/* The file's Tee column, said before Import (E2): only for a file that has one. Not a status: the summary above is. */}
-              {preview.teeLine && (
-                <p style={{ fontSize: 13, margin: 0 }} data-testid="csv-tee-line">
-                  {preview.teeLine}
-                </p>
-              )}
-              {/* THE FILE'S OWN CELLS, said before Import as the import will say them (K4-A, 27 Dec 2026). Not a status: the summary
-                  above is. Each cell is drawn as text. */}
-              {preview.columnsSaid?.map((said) => (
-                <p key={said} style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>
-                  {said}
-                </p>
-              ))}
-              {preview.unknownColumns && (
-                <p className="text-muted" style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>
-                  {ignoredColumnsSay(preview.unknownColumns)}
-                </p>
-              )}
-              {preview.tooManyValues && (
-                <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }} data-testid="csv-too-many-values">
-                  {tooManyValuesSay(preview.tooManyValues, "check")}
-                </p>
-              )}
-              {preview.inField && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{inFieldSay(preview.inField, "check")}</p>}
-              {preview.emailNotAdded && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{emailNotAddedSay(preview.emailNotAdded, "check")}</p>}
-              {[...(preview.leftOutSaid ?? []), ...(preview.oneNumber ?? [])].map((said) => (
-                <p key={said} style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>
-                  {said}
-                </p>
-              ))}
-              {preview.sameNumber && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{sameNumberSay(preview.sameNumber, "check")}</p>}
-              {preview.noMobile && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{noMobileSay(preview.noMobile, "check")}</p>}
-              {besideOne && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{besideOne}</p>}
-              {preview.totals && (
-                <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }} data-testid="csv-totals">
-                  {totalsSay(preview.totals, "check")}
-                </p>
-              )}
-              {preview.noName && <p style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{noNameSay(preview.noName, "check")}</p>}
-              {preview.unread && (
-                <div data-testid="csv-unread">
-                  <NamesSaid say={unreadFiguresSay(preview.unread, "check")} />
-                </div>
-              )}
-              <div className="table-scroll">
-                <table className="table" style={{ fontSize: 13 }}>
-                  <thead>
-                    <tr>
-                      <th>Player</th>
-                      <th style={{ textAlign: "right" }}>Hcp</th>
-                      <th>Email</th>
-                      <th>Handicap ID</th>
-                      <th>Member or guest</th>
-                      {previewTees && <th>Tees</th>}
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {previewRows.map((r) => (
-                      <tr key={r.row} data-row={r.row} style={r.skip ? { opacity: 0.6 } : undefined}>
-                        <td style={{ fontWeight: 500 }}>{r.name || "—"}</td>
-                        <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{r.handicapLabel}</td>
-                        <td className="text-muted">
-                          {r.standing === "guest" ? (r.email ? GUEST_EMAIL_DROPPED : "—") : r.email || NO_EMAIL_YET}
-                        </td>
-                        <td className="text-muted">{r.handicapId || "—"}</td>
-                        <td>
-                          {r.skip ? (
-                            <span className="text-muted">
-                              {r.because ? BECAUSE_WORDS[r.because] : SKIPPED_WORDS[r.skip]}
-                            </span>
-                          ) : (
-                            <>
-                              <span data-standing={r.standing}>{STANDING_CHOICE[r.standing]}</span>
-                              {r.check && (
-                                <span style={{ display: "block", color: "var(--color-accent-200)" }}>
-                                  <Icon name="warning-circle" /> Check: {CHECK_WORDS[r.check]}
-                                  {r.rosterName ? ` (${r.rosterName})` : ""}
-                                </span>
-                              )}
-                              {r.onOneNumber && (
-                                <span style={{ display: "block", color: "var(--color-accent-200)" }}>
-                                  <Icon name="warning-circle" /> Check: same name and member number as another line
-                                </span>
-                              )}
-                            </>
-                          )}
-                        </td>
-                        {previewTees && (
-                          // The set Import will put them on, by its stored name, or why it will not move them (E2).
-                          <td style={{ minWidth: 0, maxWidth: 240 }}>
-                            {r.tee || (r.teeCheck ? null : <span className="text-muted">—</span>)}
-                            {r.teeCheck && (
-                              <span style={{ display: "block", color: "var(--color-accent-200)" }}>
-                                <Icon name="warning-circle" /> {r.skip ? r.teeCheck : `Check: ${r.teeCheck}`}
-                              </span>
-                            )}
-                          </td>
-                        )}
-                        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                          {!r.skip && (
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              style={{ fontSize: 13, padding: "4px 10px", minHeight: 44 }}
-                              disabled={pending}
-                              aria-label={`${r.standing === "member" ? "Make guest" : "Make member"}: ${r.name}`}
-                              onClick={() =>
-                                setChoices((prev) => ({ ...prev, [r.row]: r.standing === "member" ? "guest" : "member" }))
-                              }
-                            >
-                              {r.standing === "member" ? "Make guest" : "Make member"}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button type="button" className="btn btn-primary" disabled={pending || importing.length === 0 || !!doors.bulk} onClick={confirmImport}>
-                  <Icon name="check" /> {importButtonWords(importing.length)}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={pending}
-                  onClick={() => {
-                    setPreview(null);
-                    setChoices({});
-                    fileRef.current?.click();
-                  }}
-                >
-                  Choose another file
-                </button>
-              </div>
-            </div>
-          )}
-          <GuestApprovals rows={guestRows} netEvent={netEvent} doors={doors} />
+          {file.check}
+          <GuestApprovals rows={guestRows} netEvent={netEvent} doors={doors} moved={moved} onApproved={() => setApproved((n) => n + 1)} />
           {pendingEntries.length > 0 && (
             <div className="card elev-sm" style={{ borderColor: "var(--color-accent)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -2081,7 +1732,7 @@ export function RegistrationClient({
                   </thead>
                   <tbody>
                     {pendingEntries.map((p) => (
-                      <tr key={p.id}>
+                      <tr key={p.id} {...moved}>
                         <td style={{ fontWeight: 500 }}>
                           {p.name}
                           <StandingTags p={p} />
@@ -2163,67 +1814,3 @@ function StandingTags({ p }: { p: { standing?: string; email?: string; sameNameA
   );
 }
 
-/**
- * "Promoted 2 days ago", beside a player who came off the waitlist.
- *
- * The organizer's half of the promise the registration email makes. The player
- * is asked to say if they can no longer play (within 48 hours, or sooner
- * when the round is near); this is how
- * somebody notices that they have not, and picks up the phone.
- *
- * It is a prompt to chase, never a status. The player is in the field either
- * way — nothing here is provisional, nothing expires, and no other screen has
- * to know this badge exists.
- *
- * Rendered on the client on purpose: "2 days ago" against the reader's own
- * clock is the point, and computing it on the server would freeze it at
- * whatever the page was last rendered.
- */
-function PromotedBadge({ promotedAt }: { promotedAt?: string | null }) {
-  /**
-   * "Rendered on the client on purpose" above is half right, and the half it
-   * misses is what made this a bug: a `"use client"` component is still
-   * SERVER-rendered for the initial HTML. Both sides ran `Date.now()`, so a
-   * badge sitting either side of the 48-hour line went out as one label and
-   * hydrated as the other — React #418, the same fault as `MessagesClient`'s
-   * relative timestamps and the one `LiveRefresh` documents.
-   *
-   * Mount-only, so the server and the first client render agree. Until then
-   * there is no clock and the badge is not drawn; a waitlist badge is not
-   * worth a mismatch, and it appears on the same tick as everything else.
-   */
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => setNow(Date.now()), []);
-
-  if (now === null) return null;
-  const state = promotionState(promotedAt, now);
-  if (state.kind === "none") return null;
-  const overdue = state.kind === "overdue";
-  return (
-    <span
-      // `text-muted` and the two tokens below are the ones this app actually
-      // defines. `--color-warning` was invented when this was written and
-      // resolved to nothing, which is why it was avoided; it is a real token
-      // since #464. `danger` is still right here — an unanswered promotion is
-      // a problem to chase, not a caution.
-      className={overdue ? undefined : "text-muted"}
-      title={
-        overdue
-          ? "Promoted off the waitlist and not heard from since — worth a call to confirm they are playing."
-          : "Promoted off the waitlist. They were asked to tell you if they cannot play."
-      }
-      style={{
-        marginLeft: 8,
-        fontSize: 13,
-        fontWeight: 500,
-        padding: "1px 7px",
-        borderRadius: 999,
-        whiteSpace: "nowrap",
-        color: overdue ? "var(--color-danger)" : undefined,
-        border: `1px solid ${overdue ? "var(--color-danger)" : "var(--color-divider)"}`,
-      }}
-    >
-      {state.label}
-    </span>
-  );
-}

@@ -1,7 +1,7 @@
-import { cardsReturnedLine, notReturnedWords, type CardsReturned } from "./cards-returned";
+import { cardsReturnedLine, holesInWords, notReturnedWords, type CardsReturned } from "./cards-returned";
 import { closingWords, matchesState, type ClosingKind } from "./closing-words";
 import { ACT_WORDS } from "./event-next";
-import { MARKED_OUT_WORDS, closingState } from "./missing-cards";
+import { MARKED_OUT_WORDS } from "./missing-cards";
 
 /**
  * CHECK CARDS & CLOSE (S8, C1): how a round's cards stand when somebody goes to close it, what is left and in what order, and which
@@ -13,7 +13,7 @@ import { MARKED_OUT_WORDS, closingState } from "./missing-cards";
  *   to settle     a disputed card or match. The press opens it, and there is no way to close
  *   waiting       something is still to come. Closing without it is the second press, never the filled one
  *   held          a league waits for the next round's own day
- *   open          nothing is counted: a round in sides (nothing stored says a side's card is signed), or nobody owes anything
+ *   open          nothing is counted: nobody owes a card, or no match is drawn
  *   ready         all of it is back, and only then is Close the filled press
  *   closed, locked (the tournament is completed), window-only (closing has no place in this round)
  */
@@ -28,12 +28,12 @@ export interface CheckPress {
 
 export interface CheckLine {
   id: string;
-  what: "card" | "match";
+  what: "card" | "side" | "match";
   name: string;
   says: string;
   state: "disputed" | "none" | "writing" | "unfinished";
-  /** "card": opens that card. "here": opens in place (Enter the card, Withdrew). "match": opens the match. */
-  opens: "card" | "here" | "match";
+  /** "card" and "side": opens that card. "here": opens in place (Enter the card, Withdrew). "match": opens the match. */
+  opens: "card" | "side" | "here" | "match";
   warn: boolean;
 }
 
@@ -46,12 +46,16 @@ export interface CheckCardsFacts {
   closed: boolean;
   /** `lockRefusalWords`, "" while the tournament is live. */
   locked: string;
-  /** `cardsReturned` for a round of individual cards; null for matches and for sides. */
+  /** `cardsReturned` for a round of individual cards, `sidesReturned` for one played in sides; null for matches. */
   cards: CardsReturned | null;
+  /** The cards are sides': nothing of one is ever signed or disputed, and nobody is withdrawn from its line. */
+  inSides: boolean;
   /** A match round's matches: `done` by `matchIsDone`, `disputed` by the match's own status, over or not. Null for any other round. */
   matches: ReadonlyArray<{ id: string; label: string; done: boolean; disputed: boolean }> | null;
   /** `heldRoundWords`, "" when the league is not held on this round. */
   held: string;
+  /** The round that waits behind it, by its name; "" when `held` is. */
+  nextRound: string;
   /** Closing this round makes a cut. */
   makesCut: boolean;
   league: boolean;
@@ -90,7 +94,7 @@ interface Count {
 /** A ruling first, then nobody's card, then one waiting for a signature. */
 const CARD_ORDER = ["disputed", "none", "writing"] as const;
 
-function countCards(cards: CardsReturned): Count {
+function countCards(cards: CardsReturned, inSides: boolean): Count {
   const total = cards.returned.length + cards.notReturned.length;
   return {
     total,
@@ -100,11 +104,11 @@ function countCards(cards: CardsReturned): Count {
         .filter((l) => l.state === state)
         .map((l): CheckLine => ({
           id: l.id,
-          what: "card",
+          what: inSides ? "side" : "card",
           name: l.name,
-          says: notReturnedWords(l),
+          says: inSides && state === "writing" ? holesInWords(l.holes) : notReturnedWords(l),
           state,
-          opens: state === "none" ? "here" : "card",
+          opens: inSides ? "side" : state === "none" ? "here" : "card",
           warn: state === "disputed",
         })),
     ),
@@ -133,14 +137,14 @@ function countMatches(matches: NonNullable<CheckCardsFacts["matches"]>, round: s
 
 function countRound(f: CheckCardsFacts): Count {
   if (f.matches) return countMatches(f.matches, f.round);
-  return f.cards ? countCards(f.cards) : { total: 0, cardsIn: "", lines: [] };
+  return f.cards ? countCards(f.cards, f.inSides) : { total: 0, cardsIn: "", lines: [] };
 }
 
 /** A value for every state. A casual round, one scored by hand and one not under way are not drawn: the caller does not ask. */
 export function checkCards(f: CheckCardsFacts): CheckCards {
   const close = ACT_WORDS.closeRound(f.round);
   const press = (label: string): CheckPress => ({ label, act: "close" });
-  const isClosed = `${closingState(true, 0, f.round)}.`;
+  const isClosed = `${matchesState(true, 0, 0, f.round)}.`;
   const nothing = {
     title: f.kind === "match" ? "Check matches & close" : "Check cards & close",
     cardsIn: "",
@@ -149,7 +153,8 @@ export function checkCards(f: CheckCardsFacts): CheckCards {
     reopen: null,
     anyway: "",
     awayNote: "",
-    whatClosingDoes: closingWords(f.kind, f.tickGoesWhenOpened).whole,
+    // The Rounds screen's own paragraph, which speaks of a tick: here it is a press.
+    whatClosingDoes: closingWords(f.kind, f.tickGoesWhenOpened).whole.replace("Leave it unticked", "Leave it open"),
   };
 
   if (f.locked) {
@@ -163,12 +168,12 @@ export function checkCards(f: CheckCardsFacts): CheckCards {
   if (!f.closeOffered) return { ...nothing, state: "window-only", title: "Scoring window", band: "", stateLine: "", whatClosingDoes: "" };
 
   const { total, cardsIn, lines } = countRound(f);
-  const open = { ...nothing, cardsIn, lines, anyway: `${close} anyway`, awayNote: f.league && f.cards ? MARKED_OUT_WORDS : "" };
+  const open = { ...nothing, cardsIn, lines, anyway: `${close} anyway`, awayNote: f.league && f.cards && !f.inSides ? MARKED_OUT_WORDS : "" };
 
   const disputed = lines.filter((l) => l.state === "disputed");
   if (disputed.length > 0) {
     const [first] = disputed;
-    const its = first.what === "card" ? `${first.name}'s card` : first.name;
+    const its = first.what === "card" ? `${first.name}’s card` : first.name;
     return {
       ...open,
       state: "to-settle",
@@ -203,12 +208,13 @@ export function checkCards(f: CheckCardsFacts): CheckCards {
       state: "held",
       band: "Waiting",
       stateLine: f.held,
-      dock: { says: "Waiting for the next round's day.", waiting: true, filled: null, second: press(`${close} now`) },
+      dock: { says: `Waiting for ${f.nextRound}’s day.`, waiting: true, filled: null, second: press(`${close} now`) },
     };
   }
   // Nothing left to come is not everything back: with nothing counted, a round is never Ready.
   if (total === 0) {
-    return { ...open, state: "open", band: "Open", stateLine: `${f.round} is open.`, dock: { says: "", waiting: false, filled: null, second: press(close) } };
+    const says = f.matches ? `No match is drawn in ${f.round} yet.` : `Nobody has a card to return for ${f.round}.`;
+    return { ...open, state: "open", band: "Open", stateLine: `${f.round} is open.`, dock: { says, waiting: false, filled: null, second: press(close) } };
   }
   const then = f.kind === "points" ? closingWords(f.kind, f.tickGoesWhenOpened).short : "The public board will then read Final.";
   return {

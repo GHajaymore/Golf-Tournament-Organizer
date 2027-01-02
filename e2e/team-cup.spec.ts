@@ -728,8 +728,9 @@ test.describe("@redesign players", () => {
       await signIn(context, baseURL!, club, event.id);
       const room = new PlayersPage(page);
       await room.open("Entries");
-      const row = page.getByRole("row").filter({ hasText: late.name });
+      const row = room.row(late.name);
       await expect(row, "an unplaced player in a cup is not told they have no team").toContainText("No team yet");
+      await row.getByRole("button", { name: `Change ${late.name}` }).click();
       await expect(row.getByRole("combobox", { name: `Flight for ${late.name}` }), "Entries still offers a cup's team as a flight").toHaveCount(0);
       await row.getByRole("link", { name: "Put them on one on Cup teams" }).click();
       await expect(room.current(), "the link left the preview or the tab").toHaveText("Cup teams");

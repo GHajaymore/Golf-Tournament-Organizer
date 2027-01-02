@@ -26,11 +26,15 @@ export const RESULTS_GUIDE: GuideVariant = {
         {
           kind: "steps",
           items: [
-            "Finish play: close each round on Score entry, or decide the final of a knockout, or the last match. When play is over Results says what ended it (for example **Every round closed**) and offers [[Make results final]].",
-            "Press [[Make results final]]. It takes you to where the step asks and confirms.",
+            "Finish play: close each round on Score entry, or decide the final of a knockout, or the last match. When play is over Results says what ended it (for example **Every round closed**), and the button at its foot reads **Go to Home to make results final**.",
+            "Press it, then [[Make results final]] on Home, which asks and confirms.",
             "Were two players level for first? The box says who leads on countback. If they played off, press [[Settled by a play-off?]], choose who won and press [[Save]]; then make the results final.",
             "To correct a card afterwards, press **Reopen to correct a card** on Results, correct the card, close the round again and make the results final again.",
           ],
+        },
+        {
+          kind: "p",
+          text: "**From the top, Results shows** where the results stand, the report on one page, the round you are reading and its figures. Then comes the sheet that prints, with [[Print]] under it, and the files to export, one line each. **Who turned out** and **Recent changes** open when you press them. The button at the foot is the event’s next job, the same one as on Home.",
         },
         {
           kind: "p",

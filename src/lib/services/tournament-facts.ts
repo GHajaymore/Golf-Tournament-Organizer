@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import type { Prisma } from "@prisma/client";
+import type { Event, Prisma } from "@prisma/client";
 import { prisma } from "../db";
 
 /** The client a lock is read on: the shared one, or a transaction's own (B124). */
@@ -8,6 +8,13 @@ export type LockDb = Prisma.TransactionClient;
 import { roundKicker, roundOrWeekLabel } from "../domain/round-label";
 import { cardsNotFinal, cutFeederOf, cutHasBeenMade, cutIsRecorded, cutRoundAfter, cutsToMakeAgain } from "../domain/cut-ready";
 import { cardsAtTheClose } from "../domain/cards-at-the-close";
+import { cardsReturned } from "../domain/cards-returned";
+import { sideCardState } from "../domain/side-card";
+import { holesPlayed } from "../domain/handicap";
+import { hasLeftTheField } from "../domain/left-the-field";
+import { byNameShown } from "../domain/by-name-shown";
+import { sidesOfRound } from "../round-allowance";
+import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { allowsAutoConfirm } from "../tournament-settings";
 import { roundIsScheduled, type SetupFacts } from "../domain/setup-flow";
 import { roundShapeMismatch } from "../domain/round-shape";
@@ -41,11 +48,11 @@ import {
   type TournamentStatus,
 } from "../domain/tournament-status";
 import { isMatch, reviewsScores } from "../tournament-shape";
-import { leagueOf } from "../domain/league-of";
+import { everyRoundCounts, leagueOf } from "../domain/league-of";
 import { aNineTheCloseHalves, ninesNobodyGave, ninesNotGiven, ninesTheCloseHalves, type MatchOfTheRound } from "../domain/nines-the-close-halves";
 import { matchStartsOf, withMatchStarts } from "./match-start";
-import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
-import { TEAM_FORMAT_NAMES } from "../formats";
+import { asksTeeSheet, generatesPairings, isHeadToHead, isIndividualStrokeRound, isKnockoutRound, isPlayingRound } from "../stage-types";
+import { needsTeams, TEAM_FORMAT_NAMES } from "../formats";
 import { isWholeCard } from "../courses";
 import { roundsMissingCards } from "./round-card-lines";
 import { unplacedOnSheet } from "./sheet-field";
@@ -59,6 +66,7 @@ import { ALL_WORKED_OUT, type NetSkinsNotWorkedOut } from "../domain/board-witho
 import { cupBoard } from "./cup";
 import { clubToday } from "../domain/club-clock";
 import { lastScoredAt } from "./score-day";
+import { strokeCutField } from "./stroke-cut";
 
 /** A pot or a side game with something to play for: a stake, or what is played for instead of one. One switched off keeps its row at 0. */
 export const SOMETHING_TO_PLAY_FOR = { OR: [{ buyInCents: { gt: 0 } }, { stakeNote: { not: "" } }] };
@@ -676,12 +684,13 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
  * own sentence names a short card (`strokeCutJudged`, asked before this), so it is
  * left out here; worked out below from the rounds this already reads, never handed down.
  *
- * `db`: the transaction the round is closed in, under the event's lock (`setRoundClosed`).
+ * `db`: the transaction the round is closed in, under the event's lock (`setRoundClosed`). `namesNoCard`: Score entry's new room is
+ * shown to whoever closes, so a player with no card is named too; otherwise nothing of it is read and the question is the one it was.
  */
-export async function roundCloseFactsFor(eventId: string, stageId: string, db: LockDb = prisma): Promise<RoundCloseFacts | null> {
+export async function roundCloseFactsFor(eventId: string, stageId: string, db: LockDb = prisma, namesNoCard = false): Promise<RoundCloseFacts | null> {
   const [event, stages] = await Promise.all([
     db.event.findUnique({ where: { id: eventId } }),
-    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true, teeSheet: true, format: true, holes: true, scoringBasis: true, cutEnabled: true, cutMadeAt: true, closedAt: true } }),
+    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true, teeSheet: true, format: true, holes: true, scoringBasis: true, scoreInput: true, countBest: true, cutEnabled: true, cutMadeAt: true, closedAt: true } }),
   ]);
   const stage = stages.find((s) => s.id === stageId);
   if (!event || !stage) return null;
@@ -739,6 +748,64 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     // A round robin only: the league waits for its matches (`currentRoundIndex`), counted as Make results final counts them.
     unfinishedMatches: matchesNotFinished({ type: stage.type, ...matchCounts(started) }),
     unwonContests,
+    noCard: !namesNoCard || !reviewsScores(event.shape) ? { names: [], costs: "" } : isIndividualStrokeRound(stage) ? await noCardAtTheClose(event, stage, field, cards, cutInto !== null, db) : await sidesAtTheClose(event, stage, db),
+  };
+}
+
+/** Who owes the round a card and has none, and what that costs: the list Score entry draws (`cardsReturned`), of the round's own field less who is marked out. */
+async function noCardAtTheClose(
+  event: Event,
+  stage: { id: string; format: string; scoringBasis: string },
+  field: { id: string; name: string }[],
+  cards: { playerId: string; status: string; strokes: string }[],
+  cutFollows: boolean,
+  db: LockDb,
+): Promise<RoundCloseFacts["noCard"]> {
+  const mode = settingsOf(event).attendanceMode as AttendanceMode;
+  const through = await strokeCutField(event.id, stage.id, db);
+  const marks = tracksPerRound(mode) ? await db.roundAttendance.findMany({ where: { eventId: event.id, stageId: stage.id } }) : null;
+  const out = marks ? resolveAttendance(mode, field.map((p) => p.id), marks).rows.filter((r) => r.status === "out") : [];
+  const { notReturned } = cardsReturned(field.filter((p) => !through || through.has(p.id)), cards, new Set(out.map((r) => r.playerId)));
+  return { names: notReturned.filter((l) => l.state === "none").map((l) => l.name), costs: costsNothing(event, stage) ? "" : cutFollows ? "cut" : "place" };
+}
+
+const holesOn = (strokes: string): (number | null)[] => {
+  try {
+    const holes: unknown = JSON.parse(strokes);
+    return Array.isArray(holes) ? holes : [];
+  } catch {
+    return [];
+  }
+};
+
+/** A season's points round takes nobody's place: the points it was worth are already not there (`closingWords`). */
+function costsNothing(event: Event, stage: { format: string; scoringBasis: string }) { return isStablefordRound(stage.scoringBasis, stage.format) && !everyRoundCounts(event); }
+
+/**
+ * THE SAME FOR A ROUND PLAYED IN SIDES ON CARDS (Golf's ruling 4, 1 Jan 2027): a side with no hole on its card (Rule 23.2b: one card for
+ * the side), named once and never as its players, and a side whose card is begun and not whole (`sideCardState`). A side whose every
+ * member has left owes nothing. Sides in matches are not here: a match not finished is `unfinishedMatches`. No cut is ever made of sides.
+ */
+async function sidesAtTheClose(
+  event: Event,
+  stage: { id: string; type: string; format: string; holes: number | null; scoringBasis: string; scoreInput: string; countBest: number },
+  db: LockDb,
+): Promise<RoundCloseFacts["noCard"]> {
+  if (!needsTeams(stage.format) || isHeadToHead(stage.type)) return { names: [], costs: "" };
+  const [teams, filed] = await Promise.all([
+    db.team.findMany({ where: { eventId: event.id, OR: [{ stageId: stage.id }, { stageId: null }] }, select: { id: true, name: true, stageId: true, members: { select: { playerId: true, player: { select: { status: true } } } } } }),
+    db.teamScorecard.findMany({ where: { eventId: event.id, stageId: stage.id }, select: { teamId: true, playerId: true, strokes: true } }),
+  ]);
+  const sides = sidesOfRound(teams, stage.id).flatMap((t) => {
+    const members = t.members.map((m) => ({ playerId: m.playerId, left: hasLeftTheField(m.player.status) }));
+    const card = sideCardState(stage, members, filed.filter((c) => c.teamId === t.id).map((c) => ({ playerId: c.playerId, strokes: holesOn(c.strokes) })));
+    return members.some((m) => !m.left) ? [{ name: t.name, holes: card.complete, begun: card.begun > 0 }] : [];
+  });
+  sides.sort((a, b) => byNameShown(a.name, b.name));
+  return {
+    names: sides.filter((s) => !s.begun).map((s) => s.name),
+    costs: costsNothing(event, stage) ? "" : "place",
+    sides: { short: sides.filter((s) => s.begun && s.holes < holesPlayed(stage.holes)).map(({ name, holes }) => ({ name, holes })), points: isStablefordRound(stage.scoringBasis, stage.format) },
   };
 }
 

@@ -93,8 +93,9 @@ describe("the screens that were gaps now map a refusal to the badge", () => {
       wrapper: /const press = [\s\S]*?startTransition\(work\);/,
     },
     "RegistrationClient.tsx": {
-      reads: ["rowError", "addError", "switchRefused", "importResult"],
-      wrapper: /const startTransition = [\s\S]*?startRawTransition\(work\);/,
+      // `file`: the list's own refusal, held and cleared by `players/EntryFile.tsx` (asserted below).
+      reads: ["rowError", "addError", "switchRefused", "file"],
+      wrapper: /function startTransition\([\s\S]*?startRawTransition\(work\);/,
     },
     "rounds/use-round-ctx.tsx": {
       reads: ["refused", "formatSaid", "dueError", "optError", "dateRefused", "removeRefused", "keptByRefusal", "scoringRefusal", "rescore", "removeCost"],
@@ -109,7 +110,7 @@ describe("the screens that were gaps now map a refusal to the badge", () => {
       for (const n of w.reads) {
         expect(held, `${n} is not in refusalHeld`).toMatch(new RegExp(`\\b${n}\\b`));
         if (n === "rescore" || n === "removeCost") continue; // a warning waiting on a choice: cleared by confirm or cancel, not by the next press
-        const setter = n === "rowError" ? "setRowError" : `set${n[0].toUpperCase()}${n.slice(1)}`;
+        const setter = n === "file" ? "file.clearRefusal" : `set${n[0].toUpperCase()}${n.slice(1)}`;
         expect(wrapper, `${n} is read by the badge but not cleared by the press (a stale one would hide a true Saved)`).toMatch(new RegExp(`\\b${setter}\\b`));
       }
     });
@@ -151,6 +152,11 @@ describe("the screens that were gaps now map a refusal to the badge", () => {
     const src = sourceOf("RegistrationClient.tsx");
     expect(src.match(/<SaveState status=\{tableSaveStatus\}/g)).toHaveLength(1);
     expect(src).not.toMatch(/setRowError\(\s*res\.withdrawn/);
+  });
+  it("the entry list's refusal is the piece's own: it says so to the badge, and the next press takes it down", () => {
+    const file = readSource("src", "components", "players", "EntryFile.tsx");
+    expect(file).toMatch(/refused: Boolean\(importResult\?\.error\), clearRefusal: \(\) => setImportResult\(\(r\) => \(r\?\.error \? null : r\)\)/);
+    expect(sourceOf("RegistrationClient.tsx").match(/const refusalHeld =([\s\S]*?);/)![1]).toMatch(/\bfile\.refused\b/);
   });
   it("Announcements pin and delete clear a stale client refusal", () => {
     const src = sourceOf("AnnouncementsClient.tsx");

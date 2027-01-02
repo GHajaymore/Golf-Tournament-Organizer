@@ -60,10 +60,8 @@ test.describe("@redesign the status card closes a round on Score entry", () => {
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
       expect(new URL(page.url()).searchParams.get("round"), "the press opened another round").toBe(stageId);
       const section = await screen.openClose();
-      await expect(screen.finishedTick(section)).not.toBeChecked();
-      await screen.finishedTick(section).click();
-      await expect(screen.finishedTick(section)).toBeChecked();
-      await expect.poll(() => closedAt(stageId), { message: "the tick did not close the round" }).not.toBeNull();
+      await screen.closeRound(section);
+      await expect.poll(() => closedAt(stageId), { message: "the press did not close the round" }).not.toBeNull();
 
       // Seen again on a fresh load: the round reads closed, and the dashboard's card no longer offers to close it.
       await page.reload();
@@ -127,9 +125,8 @@ test.describe("@redesign the every-card-is-in card closes a round on Score entry
       await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
       expect(new URL(page.url()).searchParams.get("round"), "the press opened another round").toBe(stageId);
       const section = await screen.openClose();
-      await screen.finishedTick(section).click();
-      await expect(screen.finishedTick(section)).toBeChecked();
-      await expect.poll(() => closedAt(stageId), { message: "the tick did not close the round" }).not.toBeNull();
+      await screen.closeRound(section);
+      await expect.poll(() => closedAt(stageId), { message: "the press did not close the round" }).not.toBeNull();
 
       await page.goto(consoleUrl("/dashboard", "build"));
       await expect(homeJobSays(page)).toBeVisible();

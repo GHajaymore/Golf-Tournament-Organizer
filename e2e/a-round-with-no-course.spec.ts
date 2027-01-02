@@ -401,18 +401,17 @@ test("a closed round of singles in the way is opened on Score entry, as the refu
       await expect(which, "a choice is offered that would be refused").toHaveCount(0);
     });
 
-    await test.step("Score entry asks for a course and still draws Round 2's tick, saying what unticking it does", async () => {
+    await test.step("Score entry asks for a course and still draws Round 2's card, closed, with the way to reopen it", async () => {
       await screen.open(two);
       await expect(page.getByText("Set up this course"), "fixture: Score entry has a course to score on").toBeVisible();
-      await expect(screen.closeLine(), "the tick she was sent to is not on the screen").toContainText("Round 2 is closed");
+      await expect(screen.closeLine(), "the closed round she was sent to is not on the screen").toContainText("Round 2 is closed");
       const section = await screen.openClose();
-      await expect(screen.finishedTick(section)).toBeChecked();
-      // A round robin can be ticked again (18 Dec 2026), so it is never told the tick goes, as an open knockout's does.
-      await expect(section).toContainText("Closed. Untick it to correct a match — nothing is lost either way.");
-      await screen.finishedTick(section).click();
+      // A round robin can be closed again (18 Dec 2026), so it is never told it stays open until the results are final, as an open knockout is.
+      await expect(screen.closeLine()).not.toContainText("stays open until");
+      await screen.reopenPress(section).click();
       await expect.poll(closedAt, { timeout: 20_000, message: "Round 2 was not opened" }).toBeNull();
-      // With no course to score on, this screen draws a round's tick only to open a closed one.
-      await expect(screen.closeSection(), "the section stayed after the round was opened").toHaveCount(0, { timeout: 20_000 });
+      // With no course to score on, this screen draws a round's card only to reopen a closed one.
+      await expect(screen.closeSection(), "the card stayed after the round was opened").toHaveCount(0, { timeout: 20_000 });
     });
 
     await test.step("she chooses the course, and the strokes are worked out", async () => {
@@ -435,12 +434,9 @@ test("a closed round of singles in the way is opened on Score entry, as the refu
       ]);
     });
 
-    await test.step("Round 2 is open on Score entry, with the tick to close it again", async () => {
+    await test.step("Round 2 is open on Score entry, with the press to close it again", async () => {
       await screen.open(two);
-      await expect(screen.closeLine(), "an open round robin of singles is not headed for closing it").toContainText("Close Round 2");
-      const section = await screen.openClose();
-      await expect(screen.finishedTick(section), "nothing to close the round robin again with").toBeVisible();
-      await expect(screen.finishedTick(section)).not.toBeChecked();
+      await screen.expectOpen(await screen.openClose());
       expect(await closedAt(), "choosing Round 1's course closed Round 2").toBeNull();
     });
     expect(errors).toEqual([]);
@@ -450,7 +446,7 @@ test("a closed round of singles in the way is opened on Score entry, as the refu
   }
 });
 
-test("Score entry's course prompt fits a screen 320 wide, its boxes folded and open, and the closed round's line takes a press", async ({ browser, baseURL }, testInfo) => {
+test("Score entry's course prompt fits a screen 320 wide, its boxes folded and open, and the closed round's card takes a press", async ({ browser, baseURL }, testInfo) => {
   const mark = markFor("narrow", testInfo);
   const errors: string[] = [];
   let ctx: BrowserContext | null = null;
@@ -497,11 +493,13 @@ test("Score entry's course prompt fits a screen 320 wide, its boxes folded and o
       await nothingPastTheEdge(page, "at the ninth hole");
     });
 
-    await test.step("Round 2's line takes a press, and what it opens fits too", async () => {
+    await test.step("Round 2's scoring window takes a press, and what it opens fits too", async () => {
       await expect(screen.closeLine()).toContainText("Round 2 is closed");
       const section = await screen.openClose();
-      await expect(screen.finishedTick(section)).toBeChecked();
-      await nothingPastTheEdge(page, "the closed round's section open");
+      await expect(screen.reopenPress(section)).toBeVisible();
+      await screen.openWindow(section);
+      await expect(section.getByRole("button", { name: "Keep it open" })).toBeVisible();
+      await nothingPastTheEdge(page, "the closed round's scoring window open");
     });
     expect(errors).toEqual([]);
   } finally {
@@ -664,14 +662,13 @@ test("the way out of a wrong typed card can be pressed from the first step to th
       await keepFixtureCorrectionsOpen();
     };
 
-    await test.step("untick “This round is finished” on Round 1", async () => {
+    await test.step("reopen Round 1 on Score entry", async () => {
       await entry.open(t.stageId);
       const section = await entry.openClose();
-      await expect(entry.finishedTick(section), "fixture: Round 1 is not closed").toBeChecked();
-      await live(entry.finishedTick(section), "This round is finished");
-      await entry.finishedTick(section).click();
+      await expect(entry.reopenPress(section), "fixture: Round 1 is not closed").toBeVisible();
+      await entry.reopenPress(section).click();
       await expect.poll(async () => (await stage()).closedAt, { timeout: 20_000, message: "Round 1 was not opened" }).toBeNull();
-      await expect(entry.finishedTick(section)).not.toBeChecked({ timeout: 20_000 });
+      await entry.expectOpen(section);
       expect(await cards(), "opening the round took its scores").toBe(4);
     });
 

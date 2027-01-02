@@ -1,31 +1,26 @@
 import { test, expect } from "./coverage";
-import type { Locator } from "@playwright/test";
 import { withScoreEntry, type ScoreEntryDay } from "./console/scoreEntry";
 import { prisma, makeClub, dropClub, makeEvent, addDays, dayIn } from "./rounds-fixture";
 
 /**
- * A ROUND NOBODY HAS PLAYED IS ASKED BEFORE IT CLOSES, AND A MATCH ROUND'S CLOSE SECTION COUNTS MATCHES (B113, the Golf Pro's
+ * A ROUND NOBODY HAS PLAYED IS ASKED BEFORE IT CLOSES, AND THE CARD THAT CLOSES A MATCH ROUND COUNTS MATCHES (B113, the Golf Pro's
  * ruling of 27 Nov 2026), pressed as the secretary does on Score entry, on a launched cup whose round is today:
  *
- *   - a tapped four-ball session with NO hole tapped: the tick shows the question beside it ("Nobody has played a hole in …
- *     Close it anyway? …"); Keep it open leaves the round open (after a reload too); the tick again and Close anyway closes it,
- *     and a reload reads it closed;
+ *   - a tapped four-ball session with NO hole tapped: the press shows the question over its two answers ("Nobody has played a hole
+ *     in … Close it anyway? …"); Cancel leaves the round open (after a reload too); the press again and Close Round 1 anyway closes
+ *     it, and a reload reads it closed;
  *   - CONTROL: a session with one hole tapped closes on the first press, no question;
  *   - a session whose only match was CONCEDED (a forfeit is a result, `roundsWithResultsFrom`) closes on the first press;
- *   - a tapped four-ball with two matches, one won 3&2 and one not finished: the section reads "1 of 2 matches finished", the
- *     line beside the tick and the text behind the ⓘ are the match words, and no "card" or "place" is said anywhere in the
- *     section; the tick, then a reload, reads it closed;
+ *   - a tapped four-ball with two matches, one won 3&2 and one not finished: the card reads "1 of 2 matches finished", its
+ *     title and the text behind What closing does are the match words, and no "card" or "place" is said anywhere in it; closed, then
+ *     a reload, it reads closed;
  *   - CONTROL: a four-ball MEDAL (a Stroke Play Round) keeps the stroke words;
  *   - a round with a hole played and a staked closest to the pin nobody has won: the question names the game and says every
- *     stake in it goes back; Keep it open leaves it open; Close anyway closes it (11 Dec 2026).
+ *     stake in it goes back; Cancel leaves it open; Close Round 1 anyway closes it (11 Dec 2026).
  *
- * WHAT THE SCREEN OFFERS FOR THESE FIXTURES (read in the source, never assumed): the close section is drawn by `closingFor`
+ * WHAT THE SCREEN OFFERS FOR THESE FIXTURES (read in the source, never assumed): the card is drawn by `closingFor`
  * (`src/app/(app)/entry/page.tsx`) for staff once `roundUnderWay` holds: a launched event and a round whose day is today
- * (`src/lib/domain/round-under-way.ts`). The tick is `RoundClosedControl`'s checkbox, disabled only while a save is pending or
- * while the question is open (`src/components/RoundClosedControl.tsx`: `disabled={pending || !!asking}`), so it is pressed once and
- * the question's two buttons (`RoundCloseAsk.tsx`, disabled only while pending) are the next presses. The question is the
- * group "Close the round anyway?" (`RoundCloseAsk`), NOT an alert. The ⓘ is "More about what closing a round does"
- * (`FieldInfo`), a button that opens a `role="note"`. On a phone the section is folded unless a card is to come: `openClose()`.
+ * (`src/lib/domain/round-under-way.ts`). Its state, its lines and its press are `checkCards`'s (`src/lib/domain/check-cards.ts`).
  *
  * Each club is `zz-rd-nobody-*`, with invented names and `@example.invalid` addresses, dropped afterwards. Service workers
  * blocked. Memory: one browser context and one page at a time, about 150 MB.
@@ -87,7 +82,6 @@ async function build(mark: string, s: Seed): Promise<Built> {
 }
 
 const closedAt = async (stageId: string) => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { closedAt: true } })).closedAt;
-const question = (section: Locator) => section.getByRole("group", { name: "Close the round anyway?" });
 const TAPPED_ONE_HOLE = (): Array<string | null> => ["A", ...new Array(17).fill(null)];
 /** 3 up with 2 to play after 16 holes: won 3&2, so the match is over. */
 const WON_3_AND_2 = (): Array<string | null> => [...new Array(3).fill("A"), ...new Array(13).fill("H"), null, null];
@@ -104,41 +98,40 @@ test.describe("@redesign closing a tapped four-ball nobody has played", () => {
     await dropClub(MARK);
   });
 
-  test("the tick asks first; Keep it open leaves it open after a reload; Close anyway closes it, kept after a reload", async ({ browser, baseURL }, testInfo) => {
+  test("the press asks first; Cancel leaves it open after a reload; Close Round 1 anyway closes it, kept after a reload", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(150_000);
     await withScoreEntry(browser, baseURL!, testInfo, built.day, async (screen, page) => {
       // The tapped view is the branch under test.
       await expect(page.getByText("Kept by tapping who won each hole")).toBeVisible();
       const section = await screen.openClose();
-      await expect(screen.finishedTick(section)).not.toBeChecked();
+      await screen.expectOpen(section);
+      // Its one match has not begun, so the card waits for it, and closing is the second press.
+      await expect(screen.closePress(section)).toHaveText(/ without them$/);
 
-      await screen.finishedTick(section).click();
-      // The question, beside the tick, in the server's words; nothing has been closed.
-      await expect(question(section)).toContainText(/Nobody has played a hole in .+ yet\. Close it anyway\? If play was rained off, keep it open and change its day/);
-      await expect(question(section).getByRole("button", { name: "Close anyway" })).toBeVisible();
+      await screen.closePress(section).click();
+      // The question, over its two answers, in the server's words; nothing has been closed.
+      await expect(screen.question(section)).toContainText(/Nobody has played a hole in .+ yet\. Close it anyway\? If play was rained off, keep it open and change its day/);
+      await expect(screen.closeAnyway(section)).toBeVisible();
       expect(await closedAt(built.stageId), "an unplayed round was closed without a word").toBeNull();
 
-      await question(section).getByRole("button", { name: "Keep it open" }).click();
-      await expect(question(section)).toHaveCount(0);
-      await expect(screen.finishedTick(section)).not.toBeChecked();
+      await screen.cancel(section).click();
+      await expect(screen.question(section)).toHaveCount(0);
+      await screen.expectOpen(section);
       await screen.page.reload();
       await screen.page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
-      await expect(screen.closeLine()).not.toContainText("is closed");
-      expect(await closedAt(built.stageId), "Keep it open closed the round").toBeNull();
-
       const again = await screen.openClose();
-      await screen.finishedTick(again).click();
-      await expect(question(again)).toBeVisible();
-      await question(again).getByRole("button", { name: "Close anyway" }).click();
-      await expect(screen.finishedTick(again)).toBeChecked();
+      await screen.expectOpen(again);
+      expect(await closedAt(built.stageId), "Cancel closed the round").toBeNull();
+
+      await screen.closePress(again).click();
+      await expect(screen.question(again)).toBeVisible();
+      await screen.closeAnyway(again).click();
+      await screen.expectClosed(again);
 
       await screen.page.reload();
       await screen.page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
-      await expect(screen.closeLine()).toContainText("is closed");
-      const closed = await screen.openClose();
-      await expect(screen.finishedTick(closed)).toBeChecked();
-      await expect(question(closed)).toHaveCount(0);
-      expect(await closedAt(built.stageId), "Close anyway did not close the round in the database").not.toBeNull();
+      await screen.expectClosed(await screen.openClose());
+      expect(await closedAt(built.stageId), "Close Round 1 anyway did not close the round in the database").not.toBeNull();
     });
   });
 });
@@ -157,13 +150,12 @@ test.describe("@redesign closing a tapped four-ball that has been played, or con
     await dropClub(CONCEDED);
   });
 
-  test("CONTROL: with one hole tapped the tick closes it on the first press, with no question", async ({ browser, baseURL }, testInfo) => {
+  test("CONTROL: with one hole tapped it closes on the first press, with no question", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(120_000);
     await withScoreEntry(browser, baseURL!, testInfo, played.day, async (screen) => {
       const section = await screen.openClose();
-      await screen.finishedTick(section).click();
-      await expect(screen.finishedTick(section)).toBeChecked();
-      await expect(question(section)).toHaveCount(0);
+      // `closeRound` holds it: closed by the one press, with no question on the screen.
+      await screen.closeRound(section);
       await screen.page.reload();
       await screen.page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
       await expect(screen.closeLine()).toContainText("is closed");
@@ -171,13 +163,12 @@ test.describe("@redesign closing a tapped four-ball that has been played, or con
     });
   });
 
-  test("a match conceded before play is a result: the tick closes it on the first press, with no question", async ({ browser, baseURL }, testInfo) => {
+  test("a match conceded before play is a result: it closes on the first press, with no question", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(120_000);
     await withScoreEntry(browser, baseURL!, testInfo, conceded.day, async (screen) => {
       const section = await screen.openClose();
-      await screen.finishedTick(section).click();
-      await expect(screen.finishedTick(section)).toBeChecked();
-      await expect(question(section)).toHaveCount(0);
+      // `closeRound` holds it: closed by the one press, with no question on the screen.
+      await screen.closeRound(section);
       await screen.page.reload();
       await screen.page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
       await expect(screen.closeLine()).toContainText("is closed");
@@ -203,27 +194,27 @@ test.describe("@redesign closing a round with a staked side game nobody has won"
     await dropClub(MARK);
   });
 
-  test("the question names the game and says where the stakes go; Keep it open leaves it open; Close anyway closes it", async ({ browser, baseURL }, testInfo) => {
+  test("the question names the game and says where the stakes go; Cancel leaves it open; Close Round 1 anyway closes it", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(150_000);
     await withScoreEntry(browser, baseURL!, testInfo, built.day, async (screen) => {
       const section = await screen.openClose();
-      await screen.finishedTick(section).click();
-      await expect(question(section)).toContainText(`Nobody is named as the winner of ${PIN}, so every stake in it goes back.`);
-      await expect(question(section)).toContainText("You can still name a winner afterwards.");
+      await screen.closePress(section).click();
+      await expect(screen.question(section)).toContainText(`Nobody is named as the winner of ${PIN}, so every stake in it goes back.`);
+      await expect(screen.question(section)).toContainText("You can still name a winner afterwards.");
       expect(await closedAt(built.stageId), "the round was closed and its stakes settled without a word").toBeNull();
 
-      await question(section).getByRole("button", { name: "Keep it open" }).click();
-      await expect(question(section)).toHaveCount(0);
-      expect(await closedAt(built.stageId), "Keep it open closed the round").toBeNull();
+      await screen.cancel(section).click();
+      await expect(screen.question(section)).toHaveCount(0);
+      expect(await closedAt(built.stageId), "Cancel closed the round").toBeNull();
 
-      await screen.finishedTick(section).click();
-      await expect(question(section)).toBeVisible();
-      await question(section).getByRole("button", { name: "Close anyway" }).click();
-      await expect(screen.finishedTick(section)).toBeChecked();
+      await screen.closePress(section).click();
+      await expect(screen.question(section)).toBeVisible();
+      await screen.closeAnyway(section).click();
+      await screen.expectClosed(section);
       await screen.page.reload();
       await screen.page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
       await expect(screen.closeLine()).toContainText("is closed");
-      expect(await closedAt(built.stageId), "Close anyway did not close the round in the database").not.toBeNull();
+      expect(await closedAt(built.stageId), "Close Round 1 anyway did not close the round in the database").not.toBeNull();
     });
   });
 });
@@ -252,27 +243,24 @@ test.describe("@redesign a match round's close section counts matches", () => {
     await dropClub(MEDAL);
   });
 
-  test("1 of 2 matches finished, the match words beside the tick and behind the ⓘ, no card or place; the tick closes it after a reload", async ({ browser, baseURL }, testInfo) => {
+  test("1 of 2 matches finished, the match words in the card and behind What closing does, no card or place; it reads closed after a reload", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(150_000);
     await withScoreEntry(browser, baseURL!, testInfo, cup.day, async (screen) => {
       const section = await screen.openClose();
-      await expect(screen.closeLine()).toContainText("1 of 2 matches finished");
-      await expect(section.getByText("Tell the board this round's matches are over.")).toBeVisible();
-      await section.getByRole("button", { name: "More about what closing a round does" }).click();
-      const note = section.getByRole("note").filter({ hasText: "matches are over" });
-      await expect(note).toContainText("A match that isn't finished keeps the holes it has, and the committee decides it.");
-      // Nothing in the whole section, line, tick, ⓘ and window, says card or place.
+      await expect(screen.closeLine()).toHaveText("1 of 2 matches finished.");
+      await expect(section.getByRole("heading", { name: "Check matches & close" })).toBeVisible();
+      await expect(screen.missingLine(section, "Not finished"), "only the match still out is listed").toHaveCount(1);
+      await section.getByText("What closing does", { exact: true }).click();
+      await expect(section.getByText("A match that isn't finished keeps the holes it has, and the committee decides it.")).toBeVisible();
+      // Nothing in the whole card, its state, its lines, its foot and its window, says card or place.
       await expect(section).not.toContainText(NO_CARD_OR_PLACE);
 
-      await screen.finishedTick(section).click();
       // 1 of 2 matches finished, and a tapped hole on both: played, so no question.
-      await expect(screen.finishedTick(section)).toBeChecked();
-      await expect(question(section)).toHaveCount(0);
+      await screen.closeRound(section);
       await screen.page.reload();
       await screen.page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
-      await expect(screen.closeLine()).toContainText("is closed");
       const again = await screen.openClose();
-      await expect(screen.finishedTick(again)).toBeChecked();
+      await screen.expectClosed(again);
       await expect(again).not.toContainText(NO_CARD_OR_PLACE);
       expect(await closedAt(cup.stageId)).not.toBeNull();
     });
@@ -282,9 +270,9 @@ test.describe("@redesign a match round's close section counts matches", () => {
     test.setTimeout(120_000);
     await withScoreEntry(browser, baseURL!, testInfo, medal.day, async (screen) => {
       const section = await screen.openClose();
-      await expect(section.getByText("Tell the board the round is over.")).toBeVisible();
-      await section.getByRole("button", { name: "More about what closing a round does" }).click();
-      await expect(section.getByRole("note").filter({ hasText: "round is over" })).toContainText("Anybody without a complete card for it is then shown without a place");
+      await expect(section.getByRole("heading", { name: "Check cards & close" })).toBeVisible();
+      await section.getByText("What closing does", { exact: true }).click();
+      await expect(section.getByText("Anybody without a complete card for it is then shown without a place")).toBeVisible();
       await expect(section).not.toContainText("matches are over");
       await expect(screen.closeLine()).not.toContainText("matches finished");
     });

@@ -95,7 +95,7 @@ describe("score entry and the rounds screen load their rare panels when opened",
  * in through `components/entry/lazy.tsx`, `next/dynamic` with the server render ON and `untilItComes` (never `orNeedsSignal`, never
  * `ssr: false`): a part the server draws stays drawn, and a signal lost after the page loaded loses nothing.
  */
-const RARE = ["TeamEntryClient", "TeamScoreImport", "TeamClearScores", "CasualRoundPanel", "MatchKeeper", "ConfirmMatchResult", "ReopenMatchResult", "CourseSetupPrompt"];
+const RARE = ["TeamEntryClient", "TeamScoreImport", "TeamClearScores", "CasualRoundPanel", "MatchKeeper", "ConfirmMatchResult", "ReopenMatchResult", "CheckCards", "CourseSetupPrompt"];
 const RARE_FILES: Record<string, string> = {
   TeamEntryClient: "TeamEntryClient",
   TeamScoreImport: "TeamScoreImport",
@@ -104,6 +104,8 @@ const RARE_FILES: Record<string, string> = {
   MatchKeeper: "MatchKeeper",
   ConfirmMatchResult: "ConfirmMatchResult",
   ReopenMatchResult: "ConfirmMatchResult",
+  // Staff's, and one round's: a player's card never waits for it (S8, 1 Jan 2027).
+  CheckCards: "entry/CheckCards",
   CourseSetupPrompt: "CourseSetupPrompt",
 };
 

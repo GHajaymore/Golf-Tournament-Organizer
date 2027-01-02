@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
-import { openScreen } from "./index";
+import { openDisclosure, openScreen } from "./index";
+import { pressRadio } from "../press-radio";
 import { PLAYER_TABS, playerTabHref } from "../../src/lib/domain/players-tabs";
 
 /**
@@ -34,5 +35,38 @@ export class PlayersPage {
   /** The tab the strip marks as the one you are on. */
   current(): Locator {
     return this.strip().locator('[aria-current="page"]');
+  }
+
+  // ---- THE ENTRIES ROOM (page 80): one card, one list, one Dock
+
+  /** The room's card, on the Entries tab. */
+  entries(): Locator {
+    return this.page.locator("[data-entries-screen]");
+  }
+
+  /** The room's one foot: its line, and the one filled press. */
+  dock(): Locator {
+    return this.entries().locator("[data-dock]");
+  }
+
+  /** "Customise this event", closed on arrival: how players get in, guests, and the public link. */
+  customise(): Locator {
+    return this.entries().getByRole("button", { name: /^Customi[sz]e this event/ });
+  }
+
+  /** Opens "Add players" and one of its three ways. */
+  async addBy(way: "Club members" | "Somebody new" | "From a file"): Promise<void> {
+    await openDisclosure(this.entries().locator("[data-add-players] > button"));
+    await pressRadio(this.entries().getByRole("radio", { name: way, exact: true }));
+  }
+
+  /** One player's row in the list, by name. */
+  row(name: string): Locator {
+    return this.entries().locator("[data-field-row]").filter({ hasText: name });
+  }
+
+  /** One of the four figures over the list, each a press that shows its own rows. */
+  figure(which: "confirmed" | "waitlisted" | "pending" | "no-handicap"): Locator {
+    return this.entries().locator(`[data-figure="${which}"]`);
   }
 }

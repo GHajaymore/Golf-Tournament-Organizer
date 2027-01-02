@@ -1,6 +1,6 @@
 "use client";
 import Link from "@/components/RoomLink";
-import { Fragment, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { isWoman } from "@/lib/domain/handicap";
 import { ClubHandicapPanel } from "@/components/ClubHandicapPanel";
 import { listNames } from "@/lib/format";
@@ -13,9 +13,15 @@ import { rosterSelection } from "@/lib/domain/roster-selection";
 import { indexLabel, indexFigure, hasIndex, NO_INDEX } from "@/lib/domain/handicap-label";
 import { parseHandicapInput, STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
 import { memberHistoryHref, type ConsoleMode } from "@/lib/console-url";
+import { bringIntoView } from "@/lib/bring-into-view";
+import { AskedUnder } from "./AskedUnder";
+import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+import type { DockPress } from "./room/Dock";
+import { useJustChanged } from "./room/useJustChanged";
 import "./people-table.css";
 import { useAction } from "./useAction";
+import { useSecondTap } from "./useSecondTap";
 import { IN_A_WIDE_ROW, RefusalLine } from "./RefusalLine";
 import { pressFailure } from "@/lib/domain/shown-event";
 import {
@@ -64,6 +70,8 @@ export interface RosterRow {
   status: string;
   notes: string;
   entryCount: number;
+  /** A casual round holds them, which `entryCount` leaves out: removing them would be refused. */
+  inCasual?: boolean;
   lastEvent: string;
   /**
    * Has a LIVE entry in the tournament currently open — one that adding them
@@ -84,6 +92,20 @@ export interface RosterRow {
    * question this screen exists to answer.
    */
   entryStatus: "in" | "waitlisted" | "pending" | "out";
+}
+
+/** What the list hands up to Members in the new look (`club/MembersRoom.tsx`), which draws the card and its one press. */
+export interface RosterParts {
+  club: string;
+  totals: string;
+  /** What the last press did, or what is ticked. */
+  line: string;
+  /** Another member was asked for while this one holds a change nobody has saved. */
+  blocked: boolean;
+  press: DockPress;
+  /** Closes the open form; null while none is. */
+  cancel: (() => void) | null;
+  children: ReactNode;
 }
 
 interface Props {
@@ -130,6 +152,10 @@ interface Props {
    * not, and a name is only text. `mode` is the preview the request is in, so the link stays inside it.
    */
   history: { mode: ConsoleMode | null } | null;
+  /** Members in the new look. Absent on today's screen, which is then drawn as it always was. */
+  Room?: ComponentType<RosterParts>;
+  /** In the room: whose history is open, and the history, drawn by the server. */
+  historyOf?: { id: string; body: ReactNode };
   members: RosterRow[];
   /**
    * The FIELD of the open tournament — confirmed entries.
@@ -168,6 +194,8 @@ export function RosterClient({
   eventName,
   fieldLocked,
   history,
+  Room,
+  historyOf,
   members,
   fieldSize,
   unlinkedCount,
@@ -209,6 +237,29 @@ export function RosterClient({
   const [adding, setAdding] = useState(false);
   const { pending, setError, run: runAction, refuse, refusedAt, startTransition } = useAction();
   const [notice, setNotice] = useState("");
+  /** Where the press was that the notice answers. */
+  const [saidAt, setSaidAt] = useState("");
+  const [blocked, setBlocked] = useState(false);
+  /** Who the bin has asked about. */
+  const [asking, setAsking] = useState<string | null>(null);
+  const nameBox = useRef<HTMLInputElement>(null);
+  /** The press that opened a form, and where it stood on the screen. */
+  const stood = useRef<{ at: HTMLElement; top: number } | null>(null);
+  // The room's form opens under the name pressed, which stays where it was on the screen, whichever form closed over it.
+  useLayoutEffect(() => {
+    if (!Room || !(adding || editing)) return;
+    if (stood.current) window.scrollBy(0, stood.current.at.getBoundingClientRect().top - stood.current.top);
+    stood.current = null;
+    nameBox.current?.focus({ preventScroll: true });
+    return bringIntoView(nameBox.current);
+  }, [Room, adding, editing]);
+  const historyBox = useRef<HTMLDivElement>(null);
+  const historyFor = historyOf?.id;
+  useEffect(() => {
+    if (historyFor) return bringIntoView(historyBox.current);
+  }, [historyFor]);
+  /** A member has left the list, and another's presses stand where theirs were: a second tap is not for them. */
+  const listMoved = useJustChanged(members.map((m) => m.id + m.status).join());
 
   /**
    * A thin wrapper, not a second copy of the logic.
@@ -225,6 +276,7 @@ export function RosterClient({
   const run = (where: string, fn: Parameters<typeof runAction>[0], after?: () => void) => {
     setNotice("");
     setNotAdded([]);
+    setSaidAt(where);
     return runAction(fn, after, where);
   };
   const summary = fieldRosterSummary(fieldSize, unlinkedCount);
@@ -256,12 +308,15 @@ export function RosterClient({
       );
     });
   }, [members, query, showInactive, entryFilter]);
+  const moved = useSecondTap(visible.map((m) => m.id));
 
   const activeCount = members.filter((m) => m.status === "active").length;
   const inactiveCount = members.length - activeCount;
   // Only members not already entered can be added, so the button count matches
   // what will actually happen.
-  const chosen = visible.filter((m) => selected.has(m.id));
+  // In the room a search hides a tick and does not change what the press adds.
+  const chosen = (Room ? members : visible).filter((m) => selected.has(m.id));
+  const hidden = chosen.filter((m) => !visible.includes(m)).length;
   const addable = chosen.filter((m) => !m.entered && m.status === "active");
   // What ticking those boxes will actually do, and why the rest will not —
   // decided in the domain, because a static render cannot tick a checkbox and
@@ -282,7 +337,12 @@ export function RosterClient({
     setSelected(allVisibleSelected ? new Set() : new Set(visible.map((m) => m.id)));
   };
 
-  const startEdit = (m: RosterRow) => {
+  const startEdit = (m: RosterRow, at: HTMLElement) => {
+    if (Room) {
+      if (editing === m.id) return;
+      if ((adding || editing) && typed.current.size > 0) return setBlocked(true);
+      stood.current = { at, top: at.getBoundingClientRect().top };
+    }
     setAdding(false);
     setEditing(m.id);
     setError("");
@@ -314,6 +374,12 @@ export function RosterClient({
     setStoredGender("");
     setHcpText("");
     setError("");
+    setBlocked(false);
+    typed.current = new Set();
+  };
+  const startAdd = () => {
+    closeForm();
+    setAdding(true);
   };
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -421,145 +487,23 @@ export function RosterClient({
   const set = (patch: Partial<MemberInput>) => {
     for (const k of Object.keys(patch) as (keyof MemberInput)[]) typed.current.add(k);
     setForm((f) => ({ ...f, ...patch }));
+    setBlocked(false);
   };
+  const editPress = (m: RosterRow) => (
+    <button type="button" className="btn btn-icon" title="Edit" disabled={pending} onClick={(e) => startEdit(m, e.currentTarget)}>
+      <Icon name="pencil-simple" />
+    </button>
+  );
+  const named = form.name.trim().toLowerCase();
+  const fieldSaid = Room && saidAt === "field" ? notice : "";
 
-  return (
-    <>
-      <div style={{ marginBottom: 20 }}>
-        {/* The sidebar's own section word ("Society" for a society), not a
-            hard-coded "Club" under a sidebar that said otherwise. */}
-        <div className="page-kicker">{profile.groupLabel}</div>
-        <h1 className="page-title">Members</h1>
-        <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
-          Everyone who plays at {clubName}. Tournaments draw their field from this list, so contact details
-          and handicaps are kept once, here — not retyped for every event.
-        </p>
-      </div>
-
-      {/* A screen that reports a gap and offers no way to close it is half a
-          fix. This is the whole remedy: everyone playing becomes a member, and
-          the entries point at them, so next season's field is a few clicks
-          rather than a retype — which is what the paragraph above promises. */}
-      {summary.unlinked > 0 && (
-        <div
-          className="card elev-sm"
-          style={{ marginBottom: 16, borderLeft: "3px solid var(--color-accent)", gap: 8 }}
-        >
-          <span className="card-title" style={{ fontSize: 14 }}>
-            <Icon name="users-three" /> {summary.unlinked} in {eventName}{" "}
-            {summary.unlinked === 1 ? "isn’t" : "aren’t"} on the roster
-          </span>
-          <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
-            Their entries are fine and the tournament is unaffected — they were just added before the club
-            list existed, so nothing here knows about them. Adding them keeps their details for next season
-            instead of retyping the field.
-          </p>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={pending}
-            onClick={bringFieldOnto}
-            style={{ alignSelf: "flex-start" }}
-          >
-            <Icon name="user-plus" />{" "}
-            {pending ? "Adding…" : `Add ${summary.unlinked} to the roster`}
-          </button>
-          <RefusalLine words={refusedAt("field")} />
-        </div>
-      )}
-
-      <div className="stat-grid people-tiles" style={{ marginBottom: 16 }}>
-        <div className="card elev-sm" style={{ gap: 2 }}>
-          <span className="card-kicker">Active members</span>
-          <div style={{ fontFamily: "var(--font-heading)", fontSize: 24 }}>{activeCount}</div>
-          <div className="text-muted" style={{ fontSize: 13 }}>available for any tournament</div>
-        </div>
-        <div className="card elev-sm" style={{ gap: 2 }}>
-          <span className="card-kicker">Inactive</span>
-          <div style={{ fontFamily: "var(--font-heading)", fontSize: 24 }}>{inactiveCount}</div>
-          <div className="text-muted" style={{ fontSize: 13 }}>kept for past results</div>
-        </div>
-        {hasTournament && (
-          <div className="card elev-sm" style={{ gap: 2 }}>
-            <span className="card-kicker">In {eventName}</span>
-            {/* "of N" rather than a bare count. The number alone answers "how
-                many of my members are playing" while being read as "how many
-                people are playing", which is how an empty roster beside a full
-                field produced a 0 that flatly contradicted Registration. */}
-            <div style={{ fontFamily: "var(--font-heading)", fontSize: 24 }}>
-              {summary.linked}
-              {summary.fieldSize > 0 && (
-                <span className="text-muted" style={{ fontSize: 15 }}> of {summary.fieldSize}</span>
-              )}
-            </div>
-            <div className="text-muted" style={{ fontSize: 13 }}>{summary.note}</div>
-          </div>
-        )}
-        <div className="card elev-sm" style={{ gap: 2 }}>
-          <span className="card-kicker">Type</span>
-          <div style={{ fontFamily: "var(--font-heading)", fontSize: 18 }}>{profile.label}</div>
-          <div className="text-muted" style={{ fontSize: 13 }}>
-            {profile.sharedRoster ? "shared roster" : "your own list of players"}
-          </div>
-        </div>
-      </div>
-
-      {/* WHY THE INDEXES ARE BLANK, said once at the top rather than implied
-          by a column of empty cells.
-
-          A club that has chosen to play off association indexes and has never
-          successfully fetched one has every member unfinished, and until now
-          the only evidence was a roster full of zeros — which read as a club
-          of scratch golfers. `handicapReadable` was written for this sentence
-          and had no caller.
-
-          Not shown to a club keeping its own handicaps: there is nothing to
-          fetch, so there is nothing wrong. */}
-      {!indexesReadable && handicapPolicy !== "club" && (
-        <div
-          style={{
-            margin: "0 0 12px",
-            padding: "10px 12px",
-            borderRadius: "var(--radius-md)",
-            boxShadow: "inset 0 0 0 1px color-mix(in srgb, var(--color-danger) 32%, transparent)",
-          }}
-        >
-          <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-danger)" }}>
-            <Icon name="warning-circle" /> No indexes have been fetched yet
-          </span>
-          {/* Two clubs reach this, and the sentence written for one was shown
-              to both. A club on "Both" does not "play off association
-              indexes": the members with no association number have the
-              handicap entered here, and only the rest are waiting. */}
-          {handicapPolicy === "hybrid" ? (
-            <p style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.55 }}>
-              The handicap connection isn&rsquo;t working, so members with an association number show no
-              index until it is. Members without one play off the handicap entered here. Finish the
-              connection in settings.
-            </p>
-          ) : (
-            <p style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.55 }}>
-              This club plays off association indexes, and none have come through — so members below
-              show no index rather than a figure. Nobody plays off scratch by accident: finish the
-              handicap connection in settings, or switch the club to its own handicaps.
-            </p>
-          )}
-        </div>
-      )}
-
-      {notice && (
-        <p style={{ fontSize: 13, margin: "0 0 12px", color: "var(--color-accent-200)" }}>
-          <Icon name="check-circle" /> {notice}
-        </p>
-      )}
-      {notAdded.length > 0 && (
-        <div role="status" style={{ margin: "0 0 12px" }}>
-          <NamesSaid say={notAddedSay(notAdded)} />
-        </div>
-      )}
-
-      {/* ── Add / edit form ─────────────────────────────────────────────── */}
-      {(adding || editing) && (
+  const inList = (id: string | null | undefined) => visible.some((m) => m.id === id);
+  const historyOpen = historyOf && (
+    <div ref={historyBox} id="history" role="region" aria-label={`${members.find((m) => m.id === historyFor)?.name ?? "Member"}: history`}>
+      {historyOf.body}
+    </div>
+  );
+  const formBox = (adding || editing) && (
         <div className="card elev-sm" style={{ gap: 12, marginBottom: 16 }}>
           <span className="card-title" style={{ fontSize: 15 }}>
             {editing ? "Edit member" : "Add a member"}
@@ -576,6 +520,7 @@ export function RosterClient({
               <label htmlFor={`${fid}-name`}>Name</label>
               <input
                 id={`${fid}-name`}
+                ref={nameBox}
                 className="input"
                 value={form.name}
                 disabled={pending}
@@ -709,6 +654,12 @@ export function RosterClient({
               placeholder="e.g. prefers early tee times"
             />
           </div>
+          {/* Under every box, so that nothing being typed in moves. */}
+          {Room && adding && named !== "" && !form.email && members.some((m) => m.name.trim().toLowerCase() === named) && (
+            <p role="status" style={{ margin: 0 }}>{form.name.trim()} is already on the list. Add an email if this is somebody else.</p>
+          )}
+          {!Room && (
+          <>
           <div style={{ display: "flex", gap: 8 }}>
             <button type="button" className="btn btn-primary" disabled={pending} onClick={submitForm}>
               <Icon name="check" /> {pending ? "Saving…" : editing ? "Save changes" : "Add member"}
@@ -718,8 +669,154 @@ export function RosterClient({
             </button>
           </div>
           <RefusalLine words={refusedAt("form")} />
+          </>
+          )}
+        </div>
+  );
+  const body = (
+    <>
+      {!Room && (
+      <div style={{ marginBottom: 20 }}>
+        {/* The sidebar's own section word ("Society" for a society), not a
+            hard-coded "Club" under a sidebar that said otherwise. */}
+        <div className="page-kicker">{profile.groupLabel}</div>
+        <h1 className="page-title">Members</h1>
+        <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
+          Everyone who plays at {clubName}. Tournaments draw their field from this list, so contact details
+          and handicaps are kept once, here — not retyped for every event.
+        </p>
+      </div>
+      )}
+
+      {/* A screen that reports a gap and offers no way to close it is half a
+          fix. This is the whole remedy: everyone playing becomes a member, and
+          the entries point at them, so next season's field is a few clicks
+          rather than a retype — which is what the paragraph above promises. */}
+      {(summary.unlinked > 0 || fieldSaid) && (
+        <div
+          className="card elev-sm"
+          style={{ marginBottom: 16, borderLeft: "3px solid var(--color-accent)", gap: 8 }}
+        >
+          {summary.unlinked > 0 && (
+          <>
+          <span className="card-title" style={{ fontSize: 14 }}>
+            <Icon name="users-three" /> {summary.unlinked} in {eventName}{" "}
+            {summary.unlinked === 1 ? "isn’t" : "aren’t"} on the roster
+          </span>
+          <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
+            Their entries are fine. Add them here and their details are kept for next season.
+          </p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={pending}
+            onClick={bringFieldOnto}
+            style={{ alignSelf: "flex-start" }}
+          >
+            <Icon name="user-plus" />{" "}
+            {pending ? "Adding…" : `Add ${summary.unlinked} to the roster`}
+          </button>
+          </>
+          )}
+          {fieldSaid && <p role="status" style={{ margin: 0 }}><Icon name="check-circle" /> {fieldSaid}</p>}
+          <RefusalLine words={refusedAt("field")} />
         </div>
       )}
+
+      {!Room && (
+      <div className="stat-grid people-tiles" style={{ marginBottom: 16 }}>
+        <div className="card elev-sm" style={{ gap: 2 }}>
+          <span className="card-kicker">Active members</span>
+          <div style={{ fontFamily: "var(--font-heading)", fontSize: 24 }}>{activeCount}</div>
+          <div className="text-muted" style={{ fontSize: 13 }}>available for any tournament</div>
+        </div>
+        <div className="card elev-sm" style={{ gap: 2 }}>
+          <span className="card-kicker">Inactive</span>
+          <div style={{ fontFamily: "var(--font-heading)", fontSize: 24 }}>{inactiveCount}</div>
+          <div className="text-muted" style={{ fontSize: 13 }}>kept for past results</div>
+        </div>
+        {hasTournament && (
+          <div className="card elev-sm" style={{ gap: 2 }}>
+            <span className="card-kicker">In {eventName}</span>
+            {/* "of N" rather than a bare count. The number alone answers "how
+                many of my members are playing" while being read as "how many
+                people are playing", which is how an empty roster beside a full
+                field produced a 0 that flatly contradicted Registration. */}
+            <div style={{ fontFamily: "var(--font-heading)", fontSize: 24 }}>
+              {summary.linked}
+              {summary.fieldSize > 0 && (
+                <span className="text-muted" style={{ fontSize: 15 }}> of {summary.fieldSize}</span>
+              )}
+            </div>
+            <div className="text-muted" style={{ fontSize: 13 }}>{summary.note}</div>
+          </div>
+        )}
+        <div className="card elev-sm" style={{ gap: 2 }}>
+          <span className="card-kicker">Type</span>
+          <div style={{ fontFamily: "var(--font-heading)", fontSize: 18 }}>{profile.label}</div>
+          <div className="text-muted" style={{ fontSize: 13 }}>
+            {profile.sharedRoster ? "shared roster" : "your own list of players"}
+          </div>
+        </div>
+      </div>
+      )}
+
+      {/* WHY THE INDEXES ARE BLANK, said once at the top rather than implied
+          by a column of empty cells.
+
+          A club that has chosen to play off association indexes and has never
+          successfully fetched one has every member unfinished, and until now
+          the only evidence was a roster full of zeros — which read as a club
+          of scratch golfers. `handicapReadable` was written for this sentence
+          and had no caller.
+
+          Not shown to a club keeping its own handicaps: there is nothing to
+          fetch, so there is nothing wrong. */}
+      {!indexesReadable && handicapPolicy !== "club" && (
+        <div
+          style={{
+            margin: "0 0 12px",
+            padding: "10px 12px",
+            borderRadius: "var(--radius-md)",
+            boxShadow: "inset 0 0 0 1px color-mix(in srgb, var(--color-danger) 32%, transparent)",
+          }}
+        >
+          <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-danger)" }}>
+            <Icon name="warning-circle" /> No indexes have been fetched yet
+          </span>
+          {/* Two clubs reach this, and the sentence written for one was shown
+              to both. A club on "Both" does not "play off association
+              indexes": the members with no association number have the
+              handicap entered here, and only the rest are waiting. */}
+          {handicapPolicy === "hybrid" ? (
+            <p style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.55 }}>
+              The handicap connection isn&rsquo;t working, so members with an association number show no
+              index until it is. Members without one play off the handicap entered here. Finish the
+              connection in settings.
+            </p>
+          ) : (
+            <p style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.55 }}>
+              This club plays off association indexes, and none have come through — so members below
+              show no index rather than a figure. Nobody plays off scratch by accident: finish the
+              handicap connection in settings, or switch the club to its own handicaps.
+            </p>
+          )}
+        </div>
+      )}
+
+      {notice && !Room && (
+        <p style={{ fontSize: 13, margin: "0 0 12px", color: "var(--color-accent-200)" }}>
+          <Icon name="check-circle" /> {notice}
+        </p>
+      )}
+      {notAdded.length > 0 && (
+        <div role="status" style={{ margin: "0 0 12px" }}>
+          <NamesSaid say={notAddedSay(notAdded)} />
+        </div>
+      )}
+
+      {(!Room || adding || !inList(editing)) && formBox}
+      {Room && !inList(historyFor) && historyOpen}
 
       {/* ── Roster table ────────────────────────────────────────────────── */}
       <div className="card elev-sm">
@@ -729,9 +826,11 @@ export function RosterClient({
               two names — the duplicate door nav.ts warns about in its own
               comment. The word survives in prose, where a synonym is just
               English, but not as a second label. */}
+          {!Room && (
           <span className="card-title" style={{ fontSize: 15, marginRight: "auto" }}>
             Members ({visible.length})
           </span>
+          )}
           <input
             className="input"
             style={{ width: 220 }}
@@ -784,19 +883,11 @@ export function RosterClient({
           )}
           {!adding && !editing && (
             <>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  setAdding(true);
-                  setEditing(null);
-                  setForm(BLANK);
-                  setStoredGender("");
-                  setHcpText("");
-                }}
-              >
-                <Icon name="user-plus" /> Add member
-              </button>
+              {!Room && (
+                <button type="button" className="btn btn-primary" onClick={startAdd}>
+                  <Icon name="user-plus" /> Add member
+                </button>
+              )}
               {/* A club with a membership list already has it in a spreadsheet.
                   Typing it in one member at a time is the reason a roster never
                   gets filled in. */}
@@ -828,7 +919,7 @@ export function RosterClient({
             what was selected. Tick five where two can be added and it read "2
             selected", which reads as the checkboxes being broken. Both numbers
             are stated now — the selection, and what will actually happen. */}
-        {chosen.length > 0 && (
+        {!Room && chosen.length > 0 && (
           <div
             style={{
               display: "flex",
@@ -887,12 +978,23 @@ export function RosterClient({
             style={{ fontSize: 13, textAlign: "center", padding: "20px 4px", margin: "10px 0 0" }}
           >
             {members.length === 0
-              ? "No members yet. Add one above, or import a field on Registration — everyone you enter joins the roster automatically."
+              ? Room
+                ? "No members yet. Add the first one, or import a file. Everyone you enter in a tournament is added here too."
+                : "No members yet. Add one above, or import a field on Registration — everyone you enter joins the roster automatically."
               : "No members match that search."}
           </p>
         ) : (
         <div className="table-scroll" style={{ marginTop: 10 }}>
-          <table className="table people-table people-members" style={{ fontSize: 13 }}>
+          <table
+            className="table people-table people-members"
+            style={{ fontSize: 13 }}
+            aria-disabled={(Room && listMoved) || undefined}
+            onClickCapture={(e) => {
+              if (!Room || !listMoved) return;
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+          >
             <thead>
               <tr>
                 <th style={{ width: 34 }}>
@@ -907,16 +1009,16 @@ export function RosterClient({
                 </th>
                 <th>Name</th>
                 <th style={{ width: 70 }}>Index</th>
-                <th>Contact</th>
-                <th style={{ width: 66 }}>Played</th>
-                <th>Last event</th>
+                {!Room && <th>Contact</th>}
+                <th style={{ width: Room ? 120 : 66 }}>Played</th>
+                {!Room && <th>Last event</th>}
                 <th style={{ width: 122 }} />
               </tr>
             </thead>
             <tbody>
               {visible.map((m) => (
                 <Fragment key={m.id}>
-                <tr style={{ opacity: m.status === "active" ? 1 : 0.55 }}>
+                <tr style={{ opacity: Room || m.status === "active" ? 1 : 0.55 }} {...moved}>
                   <td>
                     <label className="people-tick">
                       <input
@@ -928,7 +1030,13 @@ export function RosterClient({
                     </label>
                   </td>
                   <td className="people-name" style={{ fontWeight: 500 }}>
-                    {history ? <Link href={memberHistoryHref(m.id, "/roster", history.mode)}>{m.name}</Link> : m.name}
+                    {history ? (
+                      <Link href={historyFor === m.id ? "/roster" : memberHistoryHref(m.id, "/roster", history.mode)} scroll={!Room} aria-expanded={Room ? historyFor === m.id : undefined}>
+                        {m.name}
+                      </Link>
+                    ) : (
+                      m.name
+                    )}
                     {m.memberNumber && (
                       <span className="text-muted" style={{ fontSize: 13, marginLeft: 6 }}>
                         #{m.memberNumber}
@@ -963,6 +1071,7 @@ export function RosterClient({
                         inactive
                       </span>
                     )}
+                    {Room && (m.email || m.phone) && <div className="text-muted people-line" style={{ fontWeight: 400 }}>{[m.email, m.phone].filter(Boolean).join(" · ")}</div>}
                   </td>
                   <td style={{ fontVariantNumeric: "tabular-nums" }}>
                     {/**
@@ -1002,18 +1111,24 @@ export function RosterClient({
                       <span className="text-muted" style={{ fontSize: 13 }}>{NO_INDEX} yet</span>
                     )}
                   </td>
+                  {!Room && (
                   <td className="text-muted people-line" style={{ fontSize: 13 }}>
                     {m.email || "—"}
                     {m.phone && <div>{m.phone}</div>}
                   </td>
-                  <td className="people-fact" data-label="Played" style={{ textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{m.entryCount}</td>
-                  <td className="text-muted people-fact people-last" data-label="Last event" style={{ fontSize: 13 }}>{m.lastEvent || "—"}</td>
+                  )}
+                  <td className="people-fact" data-label="Played" style={{ textAlign: "center", fontVariantNumeric: "tabular-nums" }}>
+                    {m.entryCount}
+                    {Room && m.lastEvent && <span className="text-muted">, last in {m.lastEvent}</span>}
+                  </td>
+                  {!Room && <td className="text-muted people-fact people-last" data-label="Last event" style={{ fontSize: 13 }}>{m.lastEvent || "—"}</td>}
                   <td className="people-do" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     {/* What this member's own approved cards say they should
                         play off. Opened one member at a time: the record costs
                         several queries each, and a club of two hundred would
                         pay six hundred of them to draw a list nobody has asked
                         a question about. */}
+                    {Room && editPress(m)}
                     <button
                       type="button"
                       className="btn btn-icon"
@@ -1023,22 +1138,18 @@ export function RosterClient({
                     >
                       <Icon name="list-numbers" />
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-icon"
-                      title="Edit"
-                      disabled={pending}
-                      onClick={() => startEdit(m)}
-                    >
-                      <Icon name="pencil-simple" />
-                    </button>
+                    {!Room && editPress(m)}
                     <button
                       type="button"
                       className="btn btn-icon"
                       title={m.status === "active" ? "Set inactive" : "Reactivate"}
                       disabled={pending}
                       onClick={() =>
-                        run(`row:${m.id}`, () => setMemberStatus(m.id, m.status === "active" ? "inactive" : "active"))
+                        run(
+                          `row:${m.id}`,
+                          () => setMemberStatus(m.id, m.status === "active" ? "inactive" : "active"),
+                          () => Room && setNotice(`${m.name} is now ${m.status === "active" ? "inactive" : "active"}.`),
+                        )
                       }
                     >
                       <Icon name={m.status === "active" ? "ph ph-archive" : "ph ph-arrow-counter-clockwise"} />
@@ -1050,32 +1161,73 @@ export function RosterClient({
                         nothing on screen to read. The reason is in the
                         accessible name, and in a sentence under the table for
                         everybody else; a `title` alone never appears on a phone
-                        and is not announced to a screen reader. */}
-                    <button
-                      type="button"
-                      className="btn btn-icon"
-                      aria-label={
-                        m.entryCount > 0
-                          ? `Cannot remove ${m.name} — they have played in ${m.entryCount} tournament${m.entryCount === 1 ? "" : "s"}. Set them inactive instead.`
-                          : `Remove ${m.name} from the roster`
-                      }
-                      disabled={pending || m.entryCount > 0}
-                      onClick={() => run(`row:${m.id}`, () => deleteMember(m.id))}
-                    >
-                      <Icon name="trash" />
-                    </button>
+                        and is not announced to a screen reader. Asked first:
+                        there is no undo. */}
+                    {Room ? (
+                      <button
+                        type="button"
+                        className={asking === m.id ? "btn" : "btn btn-icon"}
+                        style={{ marginInlineStart: 16 }}
+                        aria-label={
+                          asking === m.id
+                            ? `Keep ${m.name}`
+                            : m.entryCount === 0 && m.inCasual
+                            ? `Cannot remove ${m.name} — they are in a casual round. Set them inactive instead.`
+                            : m.entryCount > 0
+                            ? `Cannot remove ${m.name} — they have played in ${m.entryCount} tournament${m.entryCount === 1 ? "" : "s"}. Set them inactive instead.`
+                            : `Remove ${m.name} from the roster`
+                        }
+                        disabled={pending || m.entryCount > 0 || !!m.inCasual}
+                        onClick={() => setAsking(asking === m.id ? null : m.id)}
+                      >
+                        {asking === m.id ? "Keep" : <Icon name="trash" />}
+                      </button>
+                    ) : (
+                      <ConfirmButton
+                        title={
+                          m.entryCount > 0
+                            ? `Cannot remove ${m.name} — they have played in ${m.entryCount} tournament${m.entryCount === 1 ? "" : "s"}. Set them inactive instead.`
+                            : `Remove ${m.name} from the roster`
+                        }
+                        confirmLabel="Remove member"
+                        disabled={pending || m.entryCount > 0}
+                        onConfirm={() => run(`row:${m.id}`, () => deleteMember(m.id))}
+                      />
+                    )}
                   </td>
                 </tr>
+                {asking === m.id && (
+                  <tr>
+                    <td colSpan={5}>
+                      <AskedUnder
+                        says={`Remove ${m.name}? Their handicap, numbers and notes go too.`}
+                        yes={`Remove ${m.name}`}
+                        off={pending}
+                        onYes={() =>
+                          run(`row:${m.id}`, () => deleteMember(m.id), () => {
+                            setAsking(null);
+                            setNotice(`${m.name} is removed.`);
+                          })
+                        }
+                      />
+                    </td>
+                  </tr>
+                )}
+                {Room && (editing === m.id || historyFor === m.id) && (
+                  <tr>
+                    <td colSpan={5}>{editing === m.id ? formBox : historyOpen}</td>
+                  </tr>
+                )}
                 {refusedAt(`row:${m.id}`) && (
                   <tr>
-                    <td colSpan={7} style={{ paddingTop: 0 }}>
+                    <td colSpan={Room ? 5 : 7} style={{ paddingTop: 0 }}>
                       <RefusalLine words={refusedAt(`row:${m.id}`)} style={IN_A_WIDE_ROW} />
                     </td>
                   </tr>
                 )}
                 {recordFor === m.id && (
                   <tr>
-                    <td colSpan={7} style={{ paddingTop: 0 }}>
+                    <td colSpan={Room ? 5 : 7} style={{ paddingTop: 0 }}>
                       <ClubHandicapPanel
                         memberId={m.id}
                         memberName={m.name}
@@ -1106,6 +1258,23 @@ export function RosterClient({
         )}
       </div>
     </>
+  );
+  if (!Room) return body;
+
+  const open = adding || editing !== null;
+  const enters = hasTournament && chosen.length > 0;
+  const problem = blocked ? null : refusedAt(open ? "form" : "chosen") || null;
+  const press: DockPress = open
+    ? { label: editing ? "Save changes" : "Add member", act: "save", busy: pending ? "Saving…" : null, off: adding && named === "", problem, onPress: submitForm }
+    : enters
+      ? { label: `Add ${addable.length} to ${eventName}`, act: "enter", busy: pending ? "Adding…" : null, off: addable.length === 0, refused: fieldLocked ? { reason: fieldLocked, wayOut: null } : null, problem, onPress: addSelectedToEvent }
+      : { label: "Add member", act: "add", onPress: startAdd };
+  const ticked = `${pick.selected} selected${hidden ? `, ${hidden} not shown` : ""}.${pick.problem ? ` ${pick.problem}.` : ""}`;
+  const totals = [`${activeCount} active`, `${inactiveCount} inactive`, hasTournament && summary.fieldSize > 0 && `${summary.linked} of ${summary.fieldSize} in ${eventName}`].filter(Boolean).join(" · ");
+  return (
+    <Room club={clubName} totals={totals} line={open ? "" : enters ? ticked : fieldSaid ? "" : notice} blocked={blocked} press={press} cancel={open ? closeForm : null}>
+      {body}
+    </Room>
   );
 }
 
