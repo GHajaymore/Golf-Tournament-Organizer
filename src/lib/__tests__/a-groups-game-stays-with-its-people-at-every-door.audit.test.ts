@@ -50,7 +50,7 @@ vi.mock("@/lib/services/push", async (importOriginal) => ({
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { saveTeeSheet } from "@/app/actions/tee-sheet";
 import { removeSideGame, saveSideGame, setSideGameEntrants } from "@/app/actions/side-games";
-import { removeSkinsPot, requestSkinsEntry, saveSkinsPot, setSkinsEntrants } from "@/app/actions/skins";
+import { confirmSkinsEntry, removeSkinsPot, requestSkinsEntry, saveSkinsPot, setSkinsEntrants } from "@/app/actions/skins";
 import { moneyFor } from "@/lib/services/expenses";
 import { gamesShownTo } from "@/lib/services/money-shown";
 import { clubToday } from "@/lib/domain/club-clock";
@@ -368,14 +368,28 @@ const ticked = (stageId: string, playerIds: string[]) => setSkinsEntrants(stageI
 const ONE_NOT_IN_IT = { ok: false, error: "1 of those players aren't in Group 3. A group's pot is for the group playing it." };
 
 describe("the tick list of Group 3's skins game", () => {
-  it.each(["Eve", "the secretary"] as const)("goes by the two who agreed the birdies under the name, with %s ticking: Fay, in Group 2 now, is taken, and Dot, in Group 3 now, is not", async (who) => {
+  it("goes by the two who agreed the birdies under the name, with Eve ticking: Fay, in Group 2 now, is taken, and Dot, in Group 3 now, is not", async () => {
     const { e, ids, stageId } = await redrawn();
     const potId = await emptyPot(e, stageId, "Group 3");
-    await signIn(e.eventId, who === "Eve" ? e.email("Eve") : SECRETARY);
+    await signIn(e.eventId, e.email("Eve"));
     expect(await ticked(stageId, [ids.Fay])).toMatchObject({ ok: true });
     expect((await thePot(potId)).staked).toEqual([ids.Fay]);
     expect(await ticked(stageId, [ids.Fay, ids.Dot])).toEqual(ONE_NOT_IN_IT);
     expect((await thePot(potId)).staked).toEqual([ids.Fay]);
+  });
+
+  // The desk puts a newcomer in (Golf, 28 Dec 2026): somebody the sheet has drawn into the group since is the desk's to tick in.
+  it("with the secretary ticking: Fay, who agreed, is taken; Dot, drawn into Group 3 since, is taken; Gus, in neither, is not", async () => {
+    const { e, ids, stageId } = await redrawn();
+    const potId = await emptyPot(e, stageId, "Group 3");
+    await signIn(e.eventId, SECRETARY);
+    expect(await ticked(stageId, [ids.Fay])).toMatchObject({ ok: true });
+    expect((await thePot(potId)).staked).toEqual([ids.Fay]);
+    const said = await ticked(stageId, [ids.Fay, ids.Dot]);
+    expect((await thePot(potId)).staked, "the desk puts somebody drawn into the group since into its skins game").toEqual([ids.Dot, ids.Fay].sort());
+    expect(said).toMatchObject({ ok: true });
+    expect(await ticked(stageId, [ids.Fay, ids.Dot, ids.Gus])).toEqual(ONE_NOT_IN_IT);
+    expect((await thePot(potId)).staked).toEqual([ids.Dot, ids.Fay].sort());
   });
 
   it("CONTROL: with no game agreed under the name it goes by the sheet: Dot, in Group 3, is taken, and Fay, in Group 2, is not", async () => {
@@ -408,5 +422,186 @@ describe("a parent and a child in the field on one address", () => {
     expect([(await thePot(pot1)).buyInCents, (await thePot(pot2)).buyInCents]).toEqual([300, 200]);
     expect(await requestSkinsEntry(stageId, false, "full", "Group 1", true)).toMatchObject({ ok: true });
     expect((await thePot(pot1)).asked).toEqual([entry("1")]);
+  });
+});
+
+// ── PART 4 ──────────────────────────────────────────────────────────────────
+
+/**
+ * A GAME STARTED UNDER A GROUP'S NAME IS BETWEEN THE PEOPLE WHO AGREED THE GAMES UNDER IT (Golf Product Lead, 28 Dec 2026: one
+ * name is one set of people; hard cases written before the build, 2 Jan 2027).
+ *
+ * After Part 1's redraw Group 3's birdies are still Eve's and Fay's, and the sheet has Eve and Dot in Group 3. A second game
+ * started under the name is between Eve and Fay too: Fay may start it and be named in it, and Dot, drawn in since, is not staked
+ * in it by anybody's press but her own asking.
+ *   Fay starts gross skins at $2 with Eve and herself: two stakes, $4. Eve's 3 on the 1st is the only birdie and the only skin
+ *   won, every other hole is halved in fours. Birdies ($5, Eve and Fay): Eve +$5.00, Fay -$5.00. Skins: Eve +$2.00, Fay -$2.00.
+ *   Together Eve +$7.00, Fay -$7.00, nobody else.
+ */
+describe("a second game started under Group 3's name after the redraw", () => {
+  const lowNet = (stageId: string, who: string[]) => saveSideGame(stageId, "low-net", 500, "Group 3", "", { start: { playerIds: who } });
+  const skins = (stageId: string, who: string[]) => saveSkinsPot(stageId, { buyInCents: 200, net: false, scope: "full", groupKey: "Group 3", start: { playerIds: who } });
+  const theLowNet = async (stageId: string) => {
+    const row = await prisma.sideGame.findFirst({
+      where: { stageId, kind: "low-net", groupKey: "Group 3" },
+      select: { buyInCents: true, entrants: { where: { confirmed: true }, select: { playerId: true } } },
+    });
+    return row && { buyInCents: row.buyInCents, staked: row.entrants.map((r) => r.playerId).sort() };
+  };
+  const theSkins = async (stageId: string) => {
+    const row = await prisma.skinsPot.findFirst({
+      where: { stageId, groupKey: "Group 3" },
+      select: { buyInCents: true, entrants: { where: { confirmed: true }, select: { playerId: true } } },
+    });
+    return row && { buyInCents: row.buyInCents, staked: row.entrants.map((r) => r.playerId).sort() };
+  };
+  /** Every row a player has on any game of the round, paid or only asked. */
+  const rowsOf = async (stageId: string, playerId: string) =>
+    (await prisma.sideGameEntry.count({ where: { playerId, sideGame: { stageId } } })) + (await prisma.skinsEntry.count({ where: { playerId, pot: { stageId } } }));
+  /** A refusal said in words, never a thrown error. */
+  const inWords = (said: unknown) => expect(said).toMatchObject({ ok: false, error: expect.stringMatching(/[a-z]/i) });
+
+  it("Eve starts a low net naming herself and Dot, drawn in since: not started, and Dot has no stake in anything", async () => {
+    const { e, ids, stageId } = await redrawn();
+    await signIn(e.eventId, e.email("Eve"));
+    const said = await lowNet(stageId, [ids.Eve, ids.Dot]);
+    expect(await theLowNet(stageId), "a game started under a group's name is between the people who agreed the games under it").toBeNull();
+    expect(await rowsOf(stageId, ids.Dot)).toBe(0);
+    inWords(said);
+  });
+
+  it("Eve starts a low net naming herself and Fay, who agreed the birdies and tees off elsewhere now: started at $5 with the two of them in it", async () => {
+    const { e, ids, stageId } = await redrawn();
+    await signIn(e.eventId, e.email("Eve"));
+    const said = await lowNet(stageId, [ids.Eve, ids.Fay]);
+    expect(await theLowNet(stageId), "somebody who agreed the games under the name is named in the next one, wherever she tees off").toEqual({
+      buyInCents: 500, staked: [ids.Eve, ids.Fay].sort(),
+    });
+    expect(said).toMatchObject({ ok: true });
+  });
+
+  it("Fay, drawn out of the group, starts a low net naming Eve and herself: started at $5 with the two of them in it", async () => {
+    const { e, ids, stageId } = await redrawn();
+    await signIn(e.eventId, e.email("Fay"));
+    const said = await lowNet(stageId, [ids.Eve, ids.Fay]);
+    expect(await theLowNet(stageId), "somebody who agreed the games under the name starts the next one, wherever she tees off").toEqual({
+      buyInCents: 500, staked: [ids.Eve, ids.Fay].sort(),
+    });
+    expect(said).toMatchObject({ ok: true });
+  });
+
+  it("Fay, drawn out of the group, starts skins at $2 naming Eve and herself: started, and it settles Eve +$7.00, Fay -$7.00 with the birdies", async () => {
+    const { e, ids, stageId } = await redrawn();
+    await signIn(e.eventId, e.email("Fay"));
+    const said = await skins(stageId, [ids.Eve, ids.Fay]);
+    expect(await theSkins(stageId), "somebody who agreed the games under the name starts the next one, wherever she tees off").toEqual({
+      buyInCents: 200, staked: [ids.Eve, ids.Fay].sort(),
+    });
+    expect(said).toMatchObject({ ok: true });
+    for (const w of SEVEN) await e.card(stageId, ids[w], w === "Eve" ? LEVEL.map((s, i) => (i === 0 ? 3 : s)) : LEVEL);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    expect(await figures(e)).toEqual({ Ann: 0, Bea: 0, Cat: 0, Dot: 0, Eve: 700, Fay: -700, Gus: 0 });
+  });
+
+  it("CONTROL: Eve names Gus, who neither agreed the birdies nor is in the group: not started, and Gus has no stake in anything", async () => {
+    const { e, ids, stageId } = await redrawn();
+    await signIn(e.eventId, e.email("Eve"));
+    inWords(await skins(stageId, [ids.Eve, ids.Gus]));
+    expect(await theSkins(stageId)).toBeNull();
+    expect(await rowsOf(stageId, ids.Gus)).toBe(0);
+  });
+
+  it("CONTROL: Dot, drawn in since, starts skins under the name herself: not started", async () => {
+    const { e, ids, stageId } = await redrawn();
+    await signIn(e.eventId, e.email("Dot"));
+    inWords(await skins(stageId, [ids.Dot, ids.Eve]));
+    expect(await theSkins(stageId)).toBeNull();
+    expect(await rowsOf(stageId, ids.Eve)).toBe(0);
+  });
+
+  it("CONTROL: with no redraw the people are the sheet's: Eve naming Dot of Group 2 is not started, and Eve naming Fay is, with the two of them in it", async () => {
+    const { e, ids, stageId } = await sevenOn(AS_AGREED);
+    await e.game(stageId, "birdies", { buyInCents: 500, groupKey: "Group 3" });
+    await signIn(e.eventId, e.email("Eve"));
+    inWords(await skins(stageId, [ids.Eve, ids.Dot]));
+    expect(await theSkins(stageId)).toBeNull();
+    expect(await skins(stageId, [ids.Eve, ids.Fay])).toMatchObject({ ok: true });
+    expect(await theSkins(stageId)).toEqual({ buyInCents: 200, staked: [ids.Eve, ids.Fay].sort() });
+  });
+});
+
+// ── PART 5 ──────────────────────────────────────────────────────────────────
+
+/**
+ * SOMEBODY DRAWN INTO A GROUP BEFORE PLAY IS PUT INTO ITS SKINS GAME BY THE DESK (Golf, 28 Dec 2026; hard cases written before
+ * the build, 2 Jan 2027).
+ *
+ * Group 1 (Ann, Bea, Cat and Dot) agreed a game under the name and each paid $5 into its gross skins. Dot withdraws and Eve is
+ * drawn into Group 1 in her place, before anybody has a score. The desk ticks Eve in: five stakes, Dot's still among them,
+ * since withdrawing is not a refund. The desk then marks Dot not paid, which is the record of her $5 handed back: four stakes
+ * of $5 are $20. Ann's 3 on the 1st is the only skin won, every other hole is halved in fours, and Dot hands in no card.
+ *   Ann +$15.00; Bea, Cat and Eve -$5.00 each; Dot, Fay and Gus nothing.
+ * The game agreed under the name is birdies played for nothing, so the only money on the round is the skins.
+ */
+describe("Eve, drawn into Group 1 in Dot's place before play, and the group's skins game", () => {
+  const GROUP = "Group 1";
+  const WITH_EVE = (ids: Ids) => sheetOf(ids, [[GROUP, ["Ann", "Bea", "Cat", "Eve"]], ["Group 2", ["Fay", "Gus"]]], "2026-12-01T08:00:00.000Z");
+  const drawnIn = async () => {
+    const made = await sevenOn(WITH_EVE);
+    const { e, ids, stageId } = made;
+    const four = [ids.Ann, ids.Bea, ids.Cat, ids.Dot];
+    await e.game(stageId, "birdies", { buyInCents: 0, groupKey: GROUP, agreedWith: four });
+    const { id: potId } = await prisma.skinsPot.create({
+      data: {
+        eventId: e.eventId, stageId, net: false, scope: "full", groupKey: GROUP, buyInCents: 500,
+        entrants: { create: four.map((playerId) => ({ playerId, confirmed: true })) },
+      },
+      select: { id: true },
+    });
+    await prisma.player.update({ where: { id: ids.Dot }, data: { status: "withdrawn" } });
+    return { ...made, potId, four };
+  };
+  const tick = (stageId: string, playerIds: string[]) => setSkinsEntrants(stageId, false, "full", playerIds, GROUP);
+
+  it("the desk ticks Eve in: taken, five stakes; Dot's is then marked not paid, and four stakes of $5 settle Ann +$15.00", async () => {
+    const { e, ids, stageId, potId, four } = await drawnIn();
+    await signIn(e.eventId, SECRETARY);
+    const said = await tick(stageId, [...four, ids.Eve]);
+    expect((await thePot(potId)).staked, "the desk puts somebody drawn into the group before play into its skins game").toEqual([...four, ids.Eve].sort());
+    expect(said).toMatchObject({ ok: true });
+    expect(await confirmSkinsEntry(stageId, false, "full", GROUP, ids.Dot, false), "a stake handed back is always taken").toMatchObject({ ok: true });
+    expect((await thePot(potId)).staked).toEqual([ids.Ann, ids.Bea, ids.Cat, ids.Eve].sort());
+    for (const w of SEVEN) if (w !== "Dot") await e.card(stageId, ids[w], w === "Ann" ? LEVEL.map((s, i) => (i === 0 ? 3 : s)) : LEVEL);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    expect(await figures(e)).toEqual({ Ann: 1500, Bea: -500, Cat: -500, Dot: 0, Eve: -500, Fay: 0, Gus: 0 });
+  });
+
+  it("CONTROL: Ann, one of the group, ticks Eve in: not taken, in words, and the four stakes stand", async () => {
+    const { e, ids, stageId, potId, four } = await drawnIn();
+    await signIn(e.eventId, e.email("Ann"));
+    const said = await tick(stageId, [...four, ids.Eve]);
+    expect(said).toMatchObject({ ok: false, error: expect.stringMatching(/[a-z]/i) });
+    expect((await thePot(potId)).staked).toEqual([...four].sort());
+  });
+
+  it("CONTROL: the desk ticks Gus of Group 2 in: not taken, and the four stakes stand", async () => {
+    const { e, ids, stageId, potId, four } = await drawnIn();
+    await signIn(e.eventId, SECRETARY);
+    expect(await tick(stageId, [...four, ids.Gus])).toMatchObject({ ok: false });
+    expect((await thePot(potId)).staked).toEqual([...four].sort());
+  });
+
+  it("CONTROL: where Dot has not left and the sheet is the four who agreed, the desk's and Ann's Save of the same four changes nothing", async () => {
+    const { e, ids, stageId } = await sevenOn((i) => sheetOf(i, [[GROUP, ["Ann", "Bea", "Cat", "Dot"]], ["Group 2", ["Eve", "Fay", "Gus"]]], "2026-12-01T08:00:00.000Z"));
+    const four = [ids.Ann, ids.Bea, ids.Cat, ids.Dot];
+    const { id: potId } = await prisma.skinsPot.create({
+      data: { eventId: e.eventId, stageId, net: false, scope: "full", groupKey: GROUP, buyInCents: 500, entrants: { create: four.map((playerId) => ({ playerId, confirmed: true })) } },
+      select: { id: true },
+    });
+    for (const who of [SECRETARY, e.email("Ann")]) {
+      await signIn(e.eventId, who);
+      expect(await tick(stageId, four)).toMatchObject({ ok: true });
+      expect((await thePot(potId)).staked).toEqual([...four].sort());
+    }
   });
 });

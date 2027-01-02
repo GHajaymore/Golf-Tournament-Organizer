@@ -437,6 +437,189 @@ describe("CONTROL: what is not a score of the game's own people leaves it with i
   });
 });
 
+/**
+ * A STAKE STANDS ONCE SOMEBODY WHO PAID IT HAS LEFT (Golf, 30 Dec 2026; hard cases written before the build, 2 Jan 2027).
+ *
+ * A game's price is agreed by everybody in it. Those still playing can agree a new one between themselves, never for somebody
+ * who has gone and cannot say no. So while a stake of somebody withdrawn or disqualified is in a game, its players change
+ * neither its price nor whether it stands; the desk still does, and handing the leaver's stake back (marking it not paid)
+ * makes the game theirs again. Who is in it stays open: asking in, and being marked paid, are taken as before.
+ *
+ * Group 1's game at $5. Ann, Bea and Cat have paid; Dot, of the group, has not. Cat leaves before anybody has a score and hands
+ * in no card. Dot then asks in and Bea marks her paid: four stakes of $5 are $20. Dot's 3 on the 1st is the low net and the
+ * only skin won, so Dot is +$15.00 and Ann, Bea and Cat are -$5.00 each (`AT_5`).
+ */
+describe("a stake stands once somebody who paid it has left the field", () => {
+  const LEFT = ["withdrawn", "disqualified"] as const;
+  type Left = (typeof LEFT)[number];
+  const leaves = (d: Day, who: Eight, status: Left = "withdrawn") => prisma.player.update({ where: { id: d.id[who] }, data: { status } });
+  /** Every card in but the leaver's, level but for Dot's 3 on the 1st (or the hole named), and the round closed. */
+  const finishWithout = async (d: Day, gone: Eight, threes: Partial<Record<Eight, number>> = { Dot: 1 }) => {
+    for (const w of EIGHT) if (w !== gone) await d.card(w, LEVEL.map((par, i) => (i + 1 === threes[w] ? 3 : par)));
+    await prisma.stage.update({ where: { id: d.stageId }, data: { closedAt: new Date() } });
+  };
+  /** A refusal in words, with the stake the club holds beside it so the box goes back to it. Never a thrown error. */
+  const refusedAt5 = (said: Answer & { changed?: unknown }, why: string) => {
+    expect(said, why).toMatchObject({ ok: false, changed: { buyInCents: 500, stakeNote: "" } });
+    expect((said.error ?? "").trim().length, "the refusal is said in words").toBeGreaterThan(0);
+  };
+  /** Dot asks in and Bea marks her paid; the round is played without Cat; four stakes of $5. */
+  const fourAtFive = async (d: Day, game: Game) => {
+    await d.as("Dot");
+    expect(await game.ask(d, true), "Dot puts her name down").toEqual(TAKEN);
+    await d.as("Bea");
+    expect(await game.paid(d, "Dot", true), "Bea marks Dot paid").toEqual(TAKEN);
+    await finishWithout(d, "Cat");
+    expect({ now: await game.now(d), money: await d.money() }).toEqual({ now: asOpened(game), money: AT_5 });
+  };
+
+  it.each(LEFT.flatMap((status) => TICK_LISTS.map(([title, game]) => [title, status, game] as const)))(
+    "%s: Cat has paid $5 and is %s; Dot types $20, it is still $5, and four stakes of $5 settle",
+    async (_title, status, game) => {
+      const d = await day();
+      await game.open(d, THREE);
+      await leaves(d, "Cat", status);
+      await d.as("Dot");
+      refusedAt5(await game.stake(d, 2000), "a stake stands once somebody who paid it has left the field");
+      expect(await game.now(d)).toEqual(asOpened(game, THREE));
+      await fourAtFive(d, game);
+    },
+  );
+
+  it("a group's low net, ticked in: the desk saves the sheet without Cat, who has withdrawn; Dot types $20 and it is still $5", async () => {
+    const d = await day();
+    await TICKED.open(d, THREE);
+    await leaves(d, "Cat");
+    await d.asDesk();
+    const without = sheetOf(d.id, [["Ann", "Bea", "Dot"], ["Eve", "Fay", "Gus", "Hal"]]);
+    expect(await saveTeeSheet(d.stageId, without, false, SAVED_AT), "fixture: the desk's sheet without Cat").toMatchObject(TAKEN);
+    await d.as("Dot");
+    refusedAt5(await TICKED.stake(d, 2000), "a stake stands once somebody who paid it has left the field, off the sheet or on it");
+    expect(await TICKED.now(d)).toEqual(asOpened(TICKED, THREE));
+    await fourAtFive(d, TICKED);
+  });
+
+  it("a group's skins: Cat has withdrawn with her stake in it; Dot presses Remove, and the game stands with the three stakes in it", async () => {
+    const d = await day();
+    await SKINS.open(d, THREE);
+    await leaves(d, "Cat");
+    await d.as("Dot");
+    const said = await SKINS.remove(d);
+    expect(await SKINS.now(d), "a game stands while a stake of somebody who has left is in it").toEqual(asOpened(SKINS, THREE));
+    expect(said.ok).toBe(false);
+    expect((said.error ?? "").trim().length, "the refusal is said in words").toBeGreaterThan(0);
+    await fourAtFive(d, SKINS);
+  });
+
+  it("a group's skins: Ann and Bea have paid in and nobody has left; Dot's Remove is taken, and the record says two had paid in", async () => {
+    const d = await day();
+    await SKINS.open(d, ["Ann", "Bea"]);
+    await d.as("Dot");
+    expect(await SKINS.remove(d)).toEqual(TAKEN);
+    expect(await SKINS.now(d)).toBeNull();
+    const record = await prisma.auditLog.findMany({ where: { eventId: d.e.eventId, action: "skins.pot.remove" }, select: { detail: true } });
+    expect(record).toHaveLength(1);
+    expect(record[0].detail, "the record of a game taken off says how many had paid into it").toMatch(/\b(2|two)\b/i);
+  });
+});
+
+describe("CONTROL: somebody has left, and the game is still its players' where no stake of theirs is in it", () => {
+  const leaves = (d: Day, who: Eight) => prisma.player.update({ where: { id: d.id[who] }, data: { status: "withdrawn" } });
+  const finishWithout = async (d: Day, gone: Eight, threes: Partial<Record<Eight, number>>) => {
+    for (const w of EIGHT) if (w !== gone) await d.card(w, LEVEL.map((par, i) => (i + 1 === threes[w] ? 3 : par)));
+    await prisma.stage.update({ where: { id: d.stageId }, data: { closedAt: new Date() } });
+  };
+
+  /** Ann, Bea and Cat at $20 are $60. Ann's 3 on the 2nd is the low net and the only skin won: Ann +$40.00, Bea and Cat -$20.00. */
+  it.each(TICK_LISTS)("%s: Cat has paid and withdrawn; the desk types $20, it is taken, and it settles at $20", async (_title, game) => {
+    const d = await day();
+    await game.open(d, THREE);
+    await leaves(d, "Cat");
+    await d.asDesk();
+    expect(await game.stake(d, 2000)).toMatchObject(TAKEN);
+    await finishWithout(d, "Cat", { Ann: 2 });
+    expect({ now: await game.now(d), money: await d.money() }).toEqual({
+      now: { ...asOpened(game, THREE), buyInCents: 2000 }, money: { ...NOBODY, Ann: 4000, Bea: -2000, Cat: -2000 },
+    });
+  });
+
+  it.each(TICK_LISTS)("%s: Cat has withdrawn and had not paid; Dot types $20 and it is taken", async (_title, game) => {
+    const d = await day();
+    await game.open(d, ["Ann", "Bea"]);
+    await leaves(d, "Cat");
+    await d.as("Dot");
+    expect(await game.stake(d, 2000)).toMatchObject(TAKEN);
+    expect(await game.now(d)).toEqual({ ...asOpened(game, ["Ann", "Bea"]), buyInCents: 2000 });
+  });
+
+  it.each(TICK_LISTS)("%s: Eve, of the other group, has withdrawn; Dot types $20 and it is taken", async (_title, game) => {
+    const d = await day();
+    await game.open(d, THREE);
+    await leaves(d, "Eve");
+    await d.as("Dot");
+    expect(await game.stake(d, 2000)).toMatchObject(TAKEN);
+    expect(await game.now(d)).toEqual({ ...asOpened(game, THREE), buyInCents: 2000 });
+  });
+
+  it.each(TICK_LISTS)("%s: Cat has paid and withdrawn; Bea marks her not paid, which hands the stake back, and then Dot's $20 is taken", async (_title, game) => {
+    const d = await day();
+    await game.open(d, THREE);
+    await leaves(d, "Cat");
+    await d.as("Bea");
+    expect(await game.paid(d, "Cat", false), "a stake handed back is always taken").toEqual(TAKEN);
+    await d.as("Dot");
+    expect(await game.stake(d, 2000)).toMatchObject(TAKEN);
+    expect(await game.now(d)).toEqual({ ...asOpened(game, ["Ann", "Bea"]), buyInCents: 2000 });
+  });
+
+  it.each(TICK_LISTS)("%s: Cat has paid and withdrawn; Dot asks in, Bea ticks her in on the list, and four stakes of $5 settle", async (_title, game) => {
+    const d = await day();
+    await game.open(d, THREE);
+    await leaves(d, "Cat");
+    await d.as("Dot");
+    expect(await game.ask(d, true)).toEqual(TAKEN);
+    await d.as("Bea");
+    expect(await game.tickIn(d, FOUR)).toEqual(TAKEN);
+    await finishWithout(d, "Cat", { Dot: 1 });
+    expect({ now: await game.now(d), money: await d.money() }).toEqual({ now: asOpened(game), money: AT_5 });
+  });
+
+  // The door is asked before the figure, so it cannot tell a Save that changes no price from one that does: it may answer either
+  // in words or with Saved. What is kept either way is that nothing moves.
+  it.each(TICK_LISTS)("%s: Cat has paid and withdrawn; Dot saves the same $5, and nothing is changed", async (_title, game) => {
+    const d = await day();
+    await game.open(d, THREE);
+    await leaves(d, "Cat");
+    await d.as("Dot");
+    const said = await game.stake(d, 500);
+    expect(said.ok || (said.error ?? "").trim().length > 0, "an answer in words").toBe(true);
+    expect(await game.now(d)).toEqual(asOpened(game, THREE));
+  });
+
+  it("a group's low net, ticked in: Cat has paid and withdrawn; Dot presses Remove, and the game stands with the three stakes in it", async () => {
+    const d = await day();
+    await TICKED.open(d, THREE);
+    await leaves(d, "Cat");
+    await d.as("Dot");
+    expect(await TICKED.remove(d)).toMatchObject({ ok: false });
+    expect(await TICKED.now(d)).toEqual(asOpened(TICKED, THREE));
+  });
+
+  it("a group's skins: the desk saves the sheet without Cat, who has paid and withdrawn; Dot types $20 and it is still $5", async () => {
+    const d = await day();
+    await SKINS.open(d, THREE);
+    await leaves(d, "Cat");
+    await d.asDesk();
+    const without = sheetOf(d.id, [["Ann", "Bea", "Dot"], ["Eve", "Fay", "Gus", "Hal"]]);
+    expect(await saveTeeSheet(d.stageId, without, false, SAVED_AT), "fixture: the desk's sheet without Cat").toMatchObject(TAKEN);
+    await d.as("Dot");
+    const said = await SKINS.stake(d, 2000);
+    expect(said.ok).toBe(false);
+    expect((said.error ?? "").trim().length).toBeGreaterThan(0);
+    expect(await SKINS.now(d)).toEqual(asOpened(SKINS, THREE));
+  });
+});
+
 describe("CONTROL: the desk", () => {
   it.each(TICK_LISTS)("%s: once the round is closed the desk changes the stake and who is in it, and takes it off", async (_title, game) => {
     const d = await day();
