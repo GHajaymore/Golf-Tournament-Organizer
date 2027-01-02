@@ -1,0 +1,20 @@
+[
+  {
+    "what": "Review names the first match of the round and not the first that waits",
+    "file": "src/lib/services/first-match-waiting.ts",
+    "from": "return matchIsOver(JSON.parse(row.holes) as HoleResult[], row.startHole) && effectiveScoreStatus(row, autoConfirm) === \"pending\";",
+    "to": "return (!!row || matchIsOver(JSON.parse(row.holes) as HoleResult[], row.startHole)) && effectiveScoreStatus(row, autoConfirm) === \"pending\";",
+    "spec": "e2e/a-match-card-stands-still.spec.ts",
+    "project": "small-phone",
+    "grep": "a result to approve, opened by the Dashboard's Review"
+  },
+  {
+    "what": "the list of results to approve has no mark to open at",
+    "file": "src/app/(app)/entry/page.tsx",
+    "from": "<details id=\"sign-off\" open={toSignOff.length <= 2}",
+    "to": "<details open={toSignOff.length <= 2}",
+    "spec": "e2e/a-match-card-stands-still.spec.ts",
+    "project": "small-phone",
+    "grep": "a result to approve in a round of pairs kept on cards"
+  }
+]
