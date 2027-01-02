@@ -1,0 +1,93 @@
+[
+  {
+    "what": "F1 the payments are no longer put in the order recorded (the sort taken off): U12, U11 and real row (b) go red",
+    "file": "src/lib/domain/settle-waits.ts",
+    "from": "    .sort((a, b) => a.settledAt.getTime() - b.settledAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));",
+    "to": "    .slice();",
+    "unit": ["src/lib/domain/__tests__/settle-waits.test.ts"],
+    "audit": ["src/lib/__tests__/a-waiting-line-is-not-marked-settled.audit.test.ts"]
+  },
+  {
+    "what": "F2 a payment that says what was owed comes off whole, as the totals would have it: U1, U13 and the turned real rows (P2's tail, P2 after the $30, (b), (c)) go red",
+    "file": "src/lib/domain/settle-waits.ts",
+    "from": "    else held = Math.min(held, Math.max(0, p.owedCents - p.cents));",
+    "to": "    else held = held - p.cents;",
+    "unit": ["src/lib/domain/__tests__/settle-waits.test.ts"],
+    "audit": ["src/lib/__tests__/a-waiting-line-is-not-marked-settled.audit.test.ts"]
+  },
+  {
+    "what": "F2 at the browser: the same fault, and a player's Money asks the ten that is still held",
+    "file": "src/lib/domain/settle-waits.ts",
+    "from": "    else held = Math.min(held, Math.max(0, p.owedCents - p.cents));",
+    "to": "    else held = held - p.cents;",
+    "spec": "e2e/a-sides-money-waits-for-the-close.spec.ts",
+    "project": "phone",
+    "grep": "the ten still held waits"
+  },
+  {
+    "what": "F3 the payer's own payments are never read (nothing taken off): U2 and P5 go red",
+    "file": "src/lib/domain/settle-waits.ts",
+    "from": "(p.fromPlayerId === payer && p.toPlayerId === payee))",
+    "to": "(p.fromPlayerId === payer && p.toPlayerId === payee && p.cents < 0))",
+    "unit": ["src/lib/domain/__tests__/settle-waits.test.ts"]
+  },
+  {
+    "what": "F4 what was still owed forgets the payment itself: U2, U4 and real row (a) go red",
+    "file": "src/lib/domain/settle-waits.ts",
+    "from": "Math.max(0, p.owedCents - p.cents)",
+    "to": "Math.max(0, p.owedCents)",
+    "unit": ["src/lib/domain/__tests__/settle-waits.test.ts"],
+    "audit": ["src/lib/__tests__/a-waiting-line-is-not-marked-settled.audit.test.ts"]
+  },
+  {
+    "what": "F4 at the browser: the same fault, and a dinner owed after the ten was handed back is said to wait",
+    "file": "src/lib/domain/settle-waits.ts",
+    "from": "Math.max(0, p.owedCents - p.cents)",
+    "to": "Math.max(0, p.owedCents)",
+    "spec": "e2e/a-sides-money-waits-for-the-close.spec.ts",
+    "project": "small-phone",
+    "grep": "the ten handed back"
+  },
+  {
+    "what": "F5 what was still owed may go under nought: U10 goes red",
+    "file": "src/lib/domain/settle-waits.ts",
+    "from": "Math.min(held, Math.max(0, p.owedCents - p.cents))",
+    "to": "Math.min(held, p.owedCents - p.cents)",
+    "unit": ["src/lib/domain/__tests__/settle-waits.test.ts"]
+  },
+  {
+    "what": "F6 a payment that does not say what was owed stops at nought: U8 goes red",
+    "file": "src/lib/domain/settle-waits.ts",
+    "from": "else if (p.owedCents === null) held -= p.cents;",
+    "to": "else if (p.owedCents === null) held = Math.max(0, held - p.cents);",
+    "unit": ["src/lib/domain/__tests__/settle-waits.test.ts"]
+  },
+  {
+    "what": "F6b what waits may go under nought (the outer floor off): U8 goes red, 20 under nought waiting",
+    "file": "src/lib/domain/settle-waits.ts",
+    "from": "  return Math.max(0, Math.min(line.cents, stillHeld(payer, payee, facts.paid)));",
+    "to": "  return Math.min(line.cents, stillHeld(payer, payee, facts.paid));",
+    "unit": ["src/lib/domain/__tests__/settle-waits.test.ts"]
+  },
+  {
+    "what": "F7 what was still owed replaces what is held, where it should only cap it: U6 goes red, 20 waiting where 10 was held",
+    "file": "src/lib/domain/settle-waits.ts",
+    "from": "    else held = Math.min(held, Math.max(0, p.owedCents - p.cents));",
+    "to": "    else held = Math.max(0, p.owedCents - p.cents);",
+    "unit": ["src/lib/domain/__tests__/settle-waits.test.ts"]
+  },
+  {
+    "what": "F8 two payments on one stamp are no longer read by their ids: U11 goes red, one of its two ways round",
+    "file": "src/lib/domain/settle-waits.ts",
+    "from": " || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)",
+    "to": " || 0",
+    "unit": ["src/lib/domain/__tests__/settle-waits.test.ts"]
+  },
+  {
+    "what": "F9 more than the line may wait (the lesser-of-the-line off): U9's line of 8 goes red, 12 waiting on it",
+    "file": "src/lib/domain/settle-waits.ts",
+    "from": "  return Math.max(0, Math.min(line.cents, stillHeld(payer, payee, facts.paid)));",
+    "to": "  return Math.max(0, stillHeld(payer, payee, facts.paid));",
+    "unit": ["src/lib/domain/__tests__/settle-waits.test.ts"]
+  }
+]
