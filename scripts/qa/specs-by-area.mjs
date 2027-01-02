@@ -385,6 +385,8 @@ export const AREAS = {
       "e2e/player-frame.spec.ts",
       // 2 Jan 2027: the new look takes its second-tap rows (Forget me on this phone, Confirm my card, Certify my card), at 393 and 320.
       "e2e/player-frame-second-taps.spec.ts",
+      // 2 Jan 2027 (QA 95.5 b): the deciding hole of a round code's match, and a tap again where it stood as "Enter another round code" comes up.
+      "e2e/round-code-match-over-a-second-tap.spec.ts",
       // Page 88: the player's Board in the new frame (a score and a new line under an open working, the round's row, 320 wide).
       "e2e/player-board-calm.spec.ts",
       "e2e/player-help-search.spec.ts",
@@ -529,6 +531,8 @@ export const FULL_ONLY = [
   "e2e/create-an-event-in-the-new-look.spec.ts",
   // Page 87 (1 Jan 2027): the club home (/choose) in the new look: each row opens its own event, the create under its own row, one way out said twice, 320.
   "e2e/club-home-calm.spec.ts",
+  // 2 Jan 2027 (QA 93.1): the club home's presses that leave, and a tap again where each stood, followed onto the next screen: it meets no Sign out that takes one tap.
+  "e2e/club-home-a-second-tap-as-it-leaves.spec.ts",
   // Rulings 6, 13 and 14 (14 Dec): a club at one tournament at a time makes a knockout and is refused a second medal, a knockout with no bracket is refused at Publish, and a season on its When line.
   "e2e/plan-limit-long-events.spec.ts",
   "e2e/dashboard-day.spec.ts",
@@ -700,6 +704,8 @@ export const FULL_ONLY = [
   "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
   // 1 Jan: the Prizes & side games room: nothing moves under the thumb, a figure with no signal is kept, and finished it reads.
   "e2e/prizes-room.spec.ts",
+  // 2 Jan 2027: the room's owed rows: a pot's winner waits for the round, an assistant on a finished event, Money's link to the pots, a refusal in a shut fold.
+  "e2e/prizes-room-owed-rows.spec.ts",
   "e2e/prizes.spec.ts",
   // How many times a casual round's screen, the step to it and the organizer's dashboard read the database; two people at once (every screen: shared ground).
   "e2e/reads-per-draw.spec.ts",

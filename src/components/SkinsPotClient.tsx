@@ -141,6 +141,7 @@ export function SkinsPotClient(props: Omit<Parameters<typeof RoundSkins>[0], "pi
       state={view.pendingIds.length > 0 ? askedToJoinLine(view.pendingIds.length) : `${stake}, ${view.entrantIds.length} in`}
       needsYou={false}
       arrives={view.pendingIds.length > 0 ? "open" : "shut"}
+      atHash="side-games"
     >
       {card}
     </SectionFold>

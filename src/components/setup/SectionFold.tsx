@@ -17,7 +17,8 @@ import { Icon } from "../Icon";
  * line that opens (the one `room/Customise` wears) at its end.
  *
  * WITH `atHash` A LINK THAT NAMES THE SECTION OPENS IT (`/organization#plan`): once, as the page wakes, and never after a press. The
- * server cannot see the address after `#`, so this is the one thing about arriving it cannot say.
+ * server cannot see the address after `#`, so this is the one thing about arriving it cannot say. Given a NAME, a link to the part of
+ * the page that holds the section opens it too (`/prizes#side-games`, "Open the pots and contests": every pot, and Side games).
  */
 const PHONE = "(max-width: 767px)";
 
@@ -38,7 +39,7 @@ export function SectionFold({
   needsYou: boolean;
   openOnPhone?: boolean;
   arrives?: "open" | "shut";
-  atHash?: boolean;
+  atHash?: boolean | string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(arrives !== "shut");
@@ -48,7 +49,8 @@ export function SectionFold({
   useEffect(() => {
     if (decided.current) return;
     decided.current = true;
-    if (atHash && window.location?.hash === `#${id}`) setOpen(true);
+    const named = window.location?.hash.slice(1);
+    if (atHash && (named === id || named === atHash)) setOpen(true);
     try {
       if (!arrives && window.matchMedia(PHONE).matches && !openOnPhone) setOpen(false);
     } catch {
@@ -56,8 +58,20 @@ export function SectionFold({
     }
     setReady(true);
   }, [openOnPhone, arrives, atHash, id]);
+  // A REFUSAL IS NEVER BEHIND A SHUT LINE THAT DOES NOT SAY SO (2 Jan 2027): a Save refused after its line was shut is said on the
+  // line. It does not open by itself: everything under it would move down under the next tap.
+  const [refused, setRefused] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const inside = body.current;
+    if (!arrives || !inside || typeof MutationObserver === "undefined") return;
+    const seen = new MutationObserver(() => setRefused(Array.from(inside.querySelectorAll('[role="alert"]')).some((a) => a.textContent)));
+    seen.observe(inside, { childList: true, subtree: true });
+    return () => seen.disconnect();
+  }, [arrives]);
   const bodyId = `${id}-body`;
   const line: CSSProperties = arrives ? { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : { overflowWrap: "anywhere" };
+  const behind = refused && !open;
   const words = (
     <>
       <span style={{ fontWeight: 600, minWidth: 0, ...line }}>{title}</span>
@@ -66,8 +80,8 @@ export function SectionFold({
           Needs you
         </span>
       )}
-      <span className="text-muted" style={{ fontSize: "0.8125rem", minWidth: 0, ...line }}>
-        {state}
+      <span className={behind ? undefined : "text-muted"} aria-live={arrives && "polite"} style={{ fontSize: "0.8125rem", minWidth: 0, ...line, ...(behind && { color: "var(--color-danger)", fontWeight: 600 }) }}>
+        {behind ? "Not saved. Open to see why." : state}
       </span>
     </>
   );
@@ -98,7 +112,7 @@ export function SectionFold({
         {arrives ? <span style={{ flex: 1, minWidth: 0 }}>{words}</span> : words}
         {arrives && <Icon name={open ? "caret-up" : "caret-down"} />}
       </button>
-      <div id={bodyId} hidden={!open} style={{ minWidth: 0, paddingTop: 12 }}>
+      <div id={bodyId} ref={body} hidden={!open} style={{ minWidth: 0, paddingTop: 12 }}>
         {children}
       </div>
     </section>

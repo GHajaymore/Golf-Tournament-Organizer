@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { requireSession } from "@/lib/page-helpers";
-import { signOutAction, signOutEverywhereAction } from "@/app/actions/auth";
 import { NOINDEX } from "@/lib/site";
 import { LOGO_SIZE } from "@/components/Logo";
 import { Lockup } from "@/components/Lockup";
 import { Icon } from "@/components/Icon";
 import { DeleteAccount } from "@/components/DeleteAccount";
-import { PushEndpointField } from "@/components/PushEndpointField";
+import { AccountSignOut } from "@/components/AccountSignOut";
 import { SendResetLink } from "@/components/SendResetLink";
 import { soleOwnedClubs } from "@/lib/services/account-deletion";
 import { staffClubsOf } from "@/lib/services/staff-seen";
@@ -50,15 +49,9 @@ export default async function AccountPage() {
       }}
     >
       <div style={{ width: "min(640px, 100%)", display: "flex", flexDirection: "column", gap: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <Lockup size={LOGO_SIZE.md} />
-          <form action={signOutAction}>
-            {/* This phone's alerts leave with the person signing out (safety sweep G-4). */}
-            <PushEndpointField />
-            <button type="submit" className="btn btn-secondary" style={{ fontSize: 12 }}>
-              <Icon name="sign-out" /> Sign out
-            </button>
-          </form>
+          <AccountSignOut />
         </div>
 
         <div>
@@ -72,9 +65,8 @@ export default async function AccountPage() {
           <SendResetLink email={session.email} />
         </section>
 
-        {/* Signed in somewhere you no longer are (2026-10-11). A plain form, so it
-            works on a page whose script has not arrived. Not a two-press
-            control: nothing is destroyed, and the way back is to sign in. */}
+        {/* Signed in somewhere you no longer are (2026-10-11). It asks first since 2 Jan 2027, as the Sign out
+            at the top does: a press that leads here can stand where it comes up. */}
         <section className="card elev-sm" style={{ gap: 8 }}>
           <h2 className="card-title" style={{ fontSize: 15 }}>Other devices</h2>
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55 }}>
@@ -82,11 +74,7 @@ export default async function AccountPage() {
             on every device, this one included, and turns off your alerts on all of them. Your password stays
             the same, so you can sign straight back in.
           </p>
-          <form action={signOutEverywhereAction}>
-            <button type="submit" className="btn btn-secondary">
-              <Icon name="sign-out" /> Sign out everywhere
-            </button>
-          </form>
+          <AccountSignOut label="Sign out everywhere" everywhere />
         </section>
 
         {/* B41 (decision A9): somebody stuck on their own account has a person to write to,
