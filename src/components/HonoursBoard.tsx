@@ -10,6 +10,7 @@ import { namesOf } from "@/lib/domain/first-place";
 import type { PendingChampion } from "@/lib/services/honours";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+import { useSecondTap } from "./useSecondTap";
 
 function SharedTitle({
   suggestion: { tied, sides },
@@ -100,6 +101,7 @@ export function HonoursBoard({
   const router = useRouter();
   const [error, setError] = useState("");
   const [pickFor, setPickFor] = useState<string | null>(null);
+  const moved = useSecondTap(pending.map((p) => p.eventId));
   const [busy, startTransition] = useTransition();
 
   const confirm = (eventId: string, playerId?: string) => {
@@ -219,6 +221,7 @@ export function HonoursBoard({
           {pending.map((p) => (
             <div
               key={p.eventId}
+              {...moved}
               style={{
                 padding: "7px 10px",
                 border: "1px solid var(--color-divider)",
