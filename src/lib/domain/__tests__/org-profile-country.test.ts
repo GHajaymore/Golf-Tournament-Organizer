@@ -34,8 +34,11 @@ describe("the community noun follows the club's own country", () => {
 
   it("says what each golf country says, from the register", () => {
     for (const c of ["US", "Canada"]) expect(orgProfile("community", c).noun, c).toBe("league");
-    for (const c of ["GB", "Ireland", "Australia", "New Zealand", "South Africa", "DE"]) {
-      expect(orgProfile("community", c).noun, c).toBe("society");
+    for (const c of ["GB", "Ireland", "DE"]) expect(orgProfile("community", c).noun, c).toBe("society");
+    // Never "society" down under (#970, the panel, 2026-10-26).
+    for (const c of ["Australia", "New Zealand", "South Africa", "AU", "NZ", "ZA"]) {
+      expect(orgProfile("community", c).noun, c).toBe("golf group");
+      expect(orgProfile("community", c).settingsLabel, c).toBe("Golf group settings");
     }
   });
 
@@ -80,7 +83,7 @@ describe("the community noun follows the club's own country", () => {
      * somebody decides that trade is worth making, this test is where they say
      * so.
      */
-    expect(orgProfile("community", "AU").noun).toBe("society");
+    expect(orgProfile("community", "AU").noun).toBe("golf group");
   });
 });
 
