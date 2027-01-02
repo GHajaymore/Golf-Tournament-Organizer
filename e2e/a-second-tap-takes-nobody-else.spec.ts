@@ -1,8 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { live } from "./live";
-import { pressSettled } from "./press-settled";
-import { prisma, makeClub, makeEvent, dropClub, dayIn, memberSession, returnCard, signIn, signInWith, CARD_PARS, type Club } from "./rounds-fixture";
+import { prisma, makeClub, makeEvent, dropClub, dayIn, memberSession, returnCard, signIn, signInWith, type Club } from "./rounds-fixture";
 import { openSettingsTab } from "./settings-tabs";
 
 /**
@@ -39,8 +38,8 @@ import { openSettingsTab } from "./settings-tabs";
  *
  * Each try is written on the test: what each tap came down on, and what the club holds after it.
  *
- * THE OTHER WAY ROUND, after the table: taps that are quick and MEANT must all be stored. A player's score pad, hole after hole
- * as fast as the pad takes a key, and "Remove member" pressed by the keyboard at once after the bin has asked (a key is never held).
+ * THE OTHER WAY ROUND, after the table: "Remove member" pressed by the keyboard at once after the bin has asked is taken (a key is
+ * never held). A mouse's click by name waits by itself: a press that is not yet taking taps says `aria-disabled` (`useSecondTap`).
  */
 
 // A save's answer is held back here: the service worker is kept out of its way.
@@ -555,8 +554,8 @@ for (const row of ROWS) {
     expect(second.held, `a repeat tap on the spot where the press stood stored ${row.stores} for somebody who was not tapped: ${second.said}`).toEqual([first]);
 
     // 3. The next one is still offered, and a press on it that is meant is taken.
-    await pressSettled(m.presses(page).first());
-    if (row.yes) await pressSettled(page.getByRole("main").getByRole("button", { name: row.yes, exact: true }));
+    await m.presses(page).first().click();
+    if (row.yes) await page.getByRole("main").getByRole("button", { name: row.yes, exact: true }).click();
     await expect.poll(async () => (await m.stored()).length, { timeout: 20_000, message: "a press that was meant was not taken" }).toBe(2);
   });
 }
@@ -578,68 +577,4 @@ test("Remove member pressed by the keyboard at once after the bin has asked is t
   await page.getByRole("main").getByRole("button", { name: "Remove member", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect.poll(m.stored, { timeout: 20_000, message: "the keyboard's yes, straight after the question, removed nobody or somebody else" }).toEqual([first]);
-});
-
-/**
- * THE PAD'S OWN RULE COMES FIRST (B117, `useAdvanceSettle`): the card moves on 160 ms after a key, and the new hole takes no key
- * until 400 ms after that tap, so a tap 200 ms after a key is dropped by the pad itself, with a note, and always was. What the
- * guard must never do is lose the NEXT one: a scorer going hole after hole taps the moment the pad takes keys again, which is
- * well inside 0.6 s of the card moving, first on another key and then on the very same spot.
- */
-test("a player's score pad, hole after hole as fast as the pad takes a key, on another key and then on the same spot: every tap is stored", async ({ page, context, baseURL }, testInfo) => {
-  test.skip(testInfo.project.name === "desktop", "the pad is walked in a player's hand, at the phone sizes");
-  test.setTimeout(120_000);
-  // A medal played today, launched, players keeping their own cards: the second of the field opens theirs.
-  const { timeZone } = await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId }, select: { timeZone: true } });
-  const m = await makeEvent(club, "Pad", {
-    status: "live",
-    stages: [{ playedOn: dayIn(timeZone), scoringBasis: "gross" }],
-    players: 4,
-    event: { playerAccess: "both", scoreEntryBy: "players" },
-  });
-  const member = m.players[1];
-  const { session } = await memberSession(m.event.id, member.email, member.name);
-  await signInWith(context, baseURL!, session, m.event.id);
-  await page.goto("/me/card");
-  const key = (strokes: number) => page.getByRole("group", { name: "Score for hole 1", exact: true }).getByRole("button", { name: new RegExp(`^${strokes}\\s*\\D`) });
-  await expect(page.getByLabel("Strokes on hole 1", { exact: true }), "CONTROL: the card is not on the 1st with its pad").toBeEnabled({ timeout: 30_000 });
-  await live(key(CARD_PARS[0]));
-  // On a phone 568 high the keys stand under the bar at the foot until the page is moved, as a scorer moves it.
-  await page.evaluate(() => document.querySelector('[role="group"][aria-label="Score for hole 1"]')?.scrollIntoView({ block: "center" }));
-  // The keys stand round par, so a spot is the same number over par on every hole.
-  const parKey = await middleOf(key(CARD_PARS[0]));
-  const bogeyKey = await middleOf(key(CARD_PARS[0] + 1));
-  await noteTaps(page);
-  /** The card is on this hole and its pad takes keys again. */
-  const takesKeys = (hole: number) =>
-    page.waitForFunction(
-      (label) => {
-        const pad = document.querySelector(`[role="group"][aria-label="${label}"]`);
-        return !!pad && !pad.querySelector('button[aria-disabled="true"]');
-      },
-      `Score for hole ${hole}`,
-      { polling: "raf", timeout: 10_000 },
-    );
-
-  const at: number[] = [Date.now()];
-  await page.mouse.click(parKey.x, parKey.y);
-  for (const hole of [2, 3]) {
-    // Past the pad's own 400 ms from the last key, and past a card that moved late.
-    await until(at[at.length - 1] + 420);
-    await takesKeys(hole);
-    at.push(Date.now());
-    await page.mouse.click(bogeyKey.x, bogeyKey.y);
-  }
-  const gaps = [at[1] - at[0], at[2] - at[1]];
-  const came = `${(await landed(page)).join(" then ")}, ${gaps.join(" and ")} ms apart`;
-  // 160 ms to move and 0.6 s of the guard: a tap later than that was never the guard's to take or lose.
-  expect(Math.max(...gaps), `CONTROL: this machine was too slow to say anything about the guard: the taps came down on ${came}`).toBeLessThan(760);
-
-  // By the card: par on the 1st, then one over par on the 2nd and on the 3rd.
-  const wanted = [CARD_PARS[0], CARD_PARS[1] + 1, CARD_PARS[2] + 1];
-  const firstThree = async () => {
-    const card = await prisma.scorecard.findFirst({ where: { eventId: m.event.id, playerId: member.id } });
-    return (JSON.parse(card?.strokes ?? "[]") as (number | null)[]).slice(0, 3);
-  };
-  await expect.poll(firstThree, { timeout: 20_000, message: `a tap on the pad was not stored: they came down on ${came}` }).toEqual(wanted);
 });

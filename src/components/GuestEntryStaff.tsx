@@ -9,6 +9,7 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { useCaughtUp } from "./useAction";
 import { Icon } from "./Icon";
+import { useSecondTap } from "./useSecondTap";
 
 /** The two of the field's doors (`fieldDoors`) these rows ask: the sentence that shuts the press, or null where it is open. */
 type FieldDoors = { approve: string | null; withdraw: string | null };
@@ -92,6 +93,9 @@ export function GuestApprovals({
   /** The field's doors (`fieldDoors`): the sentence that shuts Approve or Decline, or null where it is open. */
   doors: FieldDoors;
 }) {
+  // A guest approved is one short line, then none: the next guest comes up both times.
+  const [approved, setApproved] = useState(0);
+  const moved = useSecondTap([...rows.map((r) => r.id), String(approved)]);
   if (rows.length === 0) return null;
   return (
     <div className="card elev-sm" style={{ borderColor: "var(--color-accent)", gap: 12 }} data-testid="guests-waiting">
@@ -107,13 +111,15 @@ export function GuestApprovals({
         </p>
       )}
       {rows.map((r) => (
-        <GuestRow key={r.id} row={r} netEvent={netEvent} approveDoor={doors.approve} withdrawDoor={doors.withdraw} />
+        <div key={r.id} {...moved}>
+          <GuestRow row={r} netEvent={netEvent} approveDoor={doors.approve} withdrawDoor={doors.withdraw} onApproved={() => setApproved((n) => n + 1)} />
+        </div>
       ))}
     </div>
   );
 }
 
-function GuestRow({ row, netEvent, approveDoor, withdrawDoor }: { row: GuestWaitingRow; netEvent: boolean; approveDoor: string | null; withdrawDoor: string | null }) {
+function GuestRow({ row, netEvent, approveDoor, withdrawDoor, onApproved }: { row: GuestWaitingRow; netEvent: boolean; approveDoor: string | null; withdrawDoor: string | null; onApproved: () => void }) {
   const W = GUEST_WORDS;
   const [figure, setFigure] = useState(row.declared);
   const [error, setError] = useState("");
@@ -189,7 +195,10 @@ function GuestRow({ row, netEvent, approveDoor, withdrawDoor }: { row: GuestWait
               setError("");
               const res = await approveSignup(row.id, netEvent ? figureValue : undefined);
               if (!res.ok) setError(`${row.name}: ${res.error ?? "That did not save."}`);
-              else setApproved(true);
+              else {
+                setApproved(true);
+                onApproved();
+              }
             })
           }
         >

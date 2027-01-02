@@ -686,7 +686,7 @@ export function HoleByHoleCard({
     <div>
       {/* Position in the round, and which holes are in. Doubles as navigation,
           so a hole written down wrong is two taps away. */}
-      <div ref={stripRef} data-repeat-taps style={{ display: "flex", gap: 4, marginBottom: 10, overflowX: "auto", paddingBottom: 2 }}>
+      <div ref={stripRef} style={{ display: "flex", gap: 4, marginBottom: 10, overflowX: "auto", paddingBottom: 2 }}>
         {Array.from({ length: holes }, (_, i) => {
           const done = holeDone(i);
           const part = !done && holeStarted(i);

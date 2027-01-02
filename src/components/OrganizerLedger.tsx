@@ -10,6 +10,7 @@ import { THE_POT } from "@/lib/domain/pot-in-hand";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
+import { useSecondTap } from "./useSecondTap";
 import Link from "./RoomLink";
 
 /**
@@ -30,6 +31,7 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [showLines, setShowLines] = useState(false);
+  const moved = useSecondTap(view.transfers.map((t) => `${t.fromPlayerId}-${t.toPlayerId}`));
 
   // The club's currency, from the provider. The old prop carried a SYMBOL,
   // which cannot say how many minor units a currency has.
@@ -139,6 +141,7 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
             {view.transfers.map((t) => (
               <div
                 key={`${t.fromPlayerId}-${t.toPlayerId}-${t.cents}`}
+                {...moved}
                 style={{
                   display: "flex",
                   flexWrap: "wrap",

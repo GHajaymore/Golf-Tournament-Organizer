@@ -58,6 +58,7 @@ import { GUEST_WORDS } from "@/lib/domain/guest-entry";
 import { parseDeadlineIso } from "@/lib/deadline";
 import { EntryTermsCard } from "./EntryTermsCard";
 import { MoreInfo } from "./MoreInfo";
+import { useSecondTap } from "./useSecondTap";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { PlayerLinkPanel } from "./PlayerLinkPanel";
@@ -322,6 +323,7 @@ export function RegistrationClient({
   // The hint's {club}: the club's own name where the page has it.
   const golfWords = useGolfTerms();
   const hint = standingHint(event.organizationName ?? "", golfWords);
+  const moved = useSecondTap(pendingEntries.map((p) => p.id));
   // The CSV preview ("Check the list"): the file's text, what each row will be, and the organizer's switches.
   // `teeLine`: only for a file with a Tee column, what that column will do on this tournament (E2).
   // And what the file's own cells will do (K4-A): the lines left out for too many values, the handicaps nobody can read, the column used.
@@ -2084,7 +2086,7 @@ export function RegistrationClient({
                   </thead>
                   <tbody>
                     {pendingEntries.map((p) => (
-                      <tr key={p.id}>
+                      <tr key={p.id} {...moved}>
                         <td style={{ fontWeight: 500 }}>
                           {p.name}
                           <StandingTags p={p} />

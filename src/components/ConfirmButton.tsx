@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
+import { useSecondTap } from "./useSecondTap";
 
 /** What is drawn before the first press. */
 type AtRest =
@@ -82,6 +83,8 @@ export function ConfirmButton({
 } & AtRest) {
   const [armed, setArmed] = useState(false);
   const keepRef = useRef<HTMLButtonElement>(null);
+  // A double tap must not answer the question it has just asked.
+  const unread = useSecondTap(String(armed));
 
   // Focus the SAFE option once the armed pair has actually rendered, not the
   // destructive one. A keyboard user who presses Enter twice — on a control
@@ -97,8 +100,6 @@ export function ConfirmButton({
   if (armed) {
     return (
       <>
-        {/* Its own key, so it is a new control and never the resting one with new words: a double tap must not answer
-            the question it has just asked (SecondTapGuard tells the two apart by the element). */}
         <button
           key="yes"
           type="button"
@@ -106,6 +107,7 @@ export function ConfirmButton({
           style={{ fontSize: 13, color: "var(--color-danger)", whiteSpace: saysAName ? undefined : "nowrap" }}
           disabled={disabled}
           aria-describedby={describedBy}
+          {...unread}
           onClick={() => {
             setArmed(false);
             onConfirm();
