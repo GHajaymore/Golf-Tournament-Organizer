@@ -22,6 +22,9 @@ import { PrismaClient } from "@prisma/client";
  *   d    CONTROL: A read a PUBLISHED sheet and says so; she saves a draft         taken, as today: hidden, its 8 players told once
  *   e    Group 1 has a card in and one of it has left; a change in Group 2        taken; the one who left is on no group
  *        CONTROL: a change that takes somebody still in the field out of Group 1  refused, as today
+ *   f    Group 1 has a card in, sheet not shown; each press made by hand over it:   refused in Group 1's own words; the stored sheet
+ *        Make empty groups, two change places, one taken out, the draw made again   is the one that was there
+ *   g    Group 1's first card arrives while Make empty groups is being saved        the same
  *
  * Rows a and b are RED on the code as it stood on 1 Jan 2027 (the save takes four arguments and hides the sheet); c and d pass
  * there and must keep passing. The counts are made by hand from the fixture: eight entered players, all eight on the sheet, each
@@ -294,5 +297,43 @@ describe("what must not change (controls: each passes on the code as it stood)",
     } finally {
       await prisma.player.update({ where: { id: p[4] }, data: { status: "confirmed" } });
     }
+  });
+});
+
+describe("a group that has begun is never emptied by a press made by hand (Golf, 1 Jan 2027; rows f and g)", () => {
+  /** The refusal, typed out: Group 1 is the group of players 1 to 4, and player 1's card has a stroke on it. */
+  const STARTED = "Group 1 has a card in. Its players, time and hole stay as they are. Change the groups that have not started.";
+  const firstCard = () => prisma.scorecard.create({ data: { eventId, stageId, playerId: p[1], strokes: JSON.stringify([4, ...new Array(17).fill(null)]) } });
+  /** Each press made by hand, as the sheet it sends: every one of them is a draft over a sheet players have not been shown. */
+  const ROADS: [string, number[][]][] = [
+    ["Make empty groups", [[], []]],
+    ["two change places, 1 and 5", [[5, 2, 3, 4], [1, 6, 7, 8]]],
+    ["one taken out, 4", [[1, 2, 3], [5, 6, 7, 8]]],
+    ["the draw made again", DRAFT_GROUPS],
+  ];
+
+  for (const [road, groups] of ROADS) {
+    it(`row f, ${road}: refused in the group's own words, and the stored sheet is the one that was there`, async () => {
+      const saved = await put(false);
+      await firstCard();
+      expect(await save(stageId, sheet(groups, SAVED_TIMES), false, SAVED, true)).toEqual({ ok: false, error: STARTED });
+      expect((await row()).teeSheet, `${road} wrote over a sheet whose first group has begun`).toBe(saved);
+    });
+  }
+
+  it("row f, CONTROL: with that card in, somebody taken out of Group 2 is taken, and Group 1 is as it was", async () => {
+    await put(false);
+    await firstCard();
+    expect(await save(stageId, sheet([[1, 2, 3, 4], [5, 6, 7]], SAVED_TIMES), false, SAVED, true)).toEqual({ ok: true });
+    expect(storedOf((await row()).teeSheet).groups.map((g) => g.playerIds)).toEqual([[p[1], p[2], p[3], p[4]], [p[5], p[6], p[7]]]);
+  });
+
+  it("row g: Group 1's first card reaches the club while Make empty groups is being saved: refused the same way, and nothing is written", async () => {
+    const saved = await put(false);
+    lands.run = firstCard;
+    const res = await save(stageId, sheet([[], []], SAVED_TIMES), false, SAVED, true);
+    expect(lands.ran, "STAGING: the save never asked for the tournament's lock, so no card landed in between").toBe(1);
+    expect(res, "a card that came in during the press was not seen").toEqual({ ok: false, error: STARTED });
+    expect((await row()).teeSheet).toBe(saved);
   });
 });

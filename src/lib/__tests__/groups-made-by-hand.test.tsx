@@ -339,6 +339,25 @@ describe("By hand, where it is offered", () => {
     expect(sent(0)).toMatchObject({ groups: ["", ""], times: ["8:00 AM", "8:10 AM"], publish: false });
   });
 
+  it("over a drawn sheet it is asked first: two groups emptied and eight waiting again; Keep the sheet writes nothing, and only Make empty groups sends the empty sheet", async () => {
+    const redraw = () => there((n) => n.nodeName === "BUTTON" && n.textContent.includes("Re-draw this sheet"));
+    await draw(inRoom({ savedGroups: sheet(["ABCD", "EFGH"]).groups, savedStart: "tee", savedAt: STAMP }));
+    await press(redraw()[0]);
+    await press(byHand()[0]);
+    expect(dock().textContent).toContain("By hand empties 2 groups, and 8 players go back to waiting for a group. Empty them?");
+    await pastTheHold();
+    await press(foot("Keep the sheet"));
+    expect(save, "the press that keeps the sheet wrote something").not.toHaveBeenCalled();
+    expect(redraw(), "the draw is shut again over the sheet she kept").toHaveLength(1);
+    // CONTROL: the other press is the one that empties them, as a draft over the sheet she was reading.
+    await press(redraw()[0]);
+    await pastTheHold();
+    await press(foot("Make empty groups"));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(sent(0)).toMatchObject({ publish: false, over: STAMP, unshown: true });
+    expect(sent(0).groups.join(""), "a group was sent with somebody in it").toBe("");
+  });
+
   it("a drawn sheet with one late entry put in by hand keeps its own changes; one begun by hand is made by hand to the end", async () => {
     const drawn = sheet(["ABCD", "EFGH"]);
     const made = () => there((n) => (n.getAttribute("class") ?? "").includes("t-hand")).length;

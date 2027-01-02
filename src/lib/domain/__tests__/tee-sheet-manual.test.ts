@@ -6,6 +6,7 @@ import {
   emptyGroupsFor,
   fillTheRest,
   groupsShort,
+  handEmptiesAsk,
   nextGroupWithRoom,
   opponentsApartLine,
   placedByHand,
@@ -267,6 +268,13 @@ describe("take out, clear, take the fill back, reshuffle", () => {
     const marked = { ...s, byHand: ["a", "e", "g"] };
     expect(placedByHand(marked, new Set("abcdefg".split("")))).toBe(3);
     expect(placedByHand(marked, new Set("abcdfg".split("")))).toBe(2);
+  });
+  it("starting by hand over a sheet asks in numbers: a b c d, e f and g are three groups and seven players; one who has left is not counted; nobody in a group asks nothing", () => {
+    expect(handEmptiesAsk(s, new Set("abcdefg".split("")))).toBe("By hand empties 3 groups, and 7 players go back to waiting for a group. Empty them?");
+    // g has left the field, so Group 3 has nobody playing in it: two groups, six players.
+    expect(handEmptiesAsk(s, new Set("abcdef".split("")))).toBe("By hand empties 2 groups, and 6 players go back to waiting for a group. Empty them?");
+    expect(handEmptiesAsk(sheetOf([["a"], []]), new Set(["a", "b"]))).toBe("By hand empties 1 group, and 1 player goes back to waiting for a group. Empty them?");
+    expect(handEmptiesAsk(sheetOf([[], []]), new Set(["a", "b"]))).toBeNull();
   });
 });
 

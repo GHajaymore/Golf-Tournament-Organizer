@@ -174,6 +174,17 @@ export function placedByHand(sheet: TeeSheet, field: ReadonlySet<string>): numbe
   return sheet.byHand.filter((id) => field.has(id)).length;
 }
 
+/**
+ * WHAT STARTING BY HAND OVER THIS SHEET TAKES AWAY, as it is asked before the press (Golf, 1 Jan 2027): how many groups are emptied and
+ * how many players wait for a group again, counted of the field. Null where nobody is in a group: there is nothing to ask.
+ */
+export function handEmptiesAsk(sheet: TeeSheet, field: ReadonlySet<string>): string | null {
+  const inEach = sheet.groups.map((g) => g.playerIds.filter((id) => field.has(id)).length).filter((n) => n > 0);
+  const players = inEach.reduce((sum, n) => sum + n, 0);
+  if (players === 0) return null;
+  return `By hand empties ${inEach.length} ${inEach.length === 1 ? "group" : "groups"}, and ${players} ${players === 1 ? "player goes" : "players go"} back to waiting for a group. Empty them?`;
+}
+
 /* ------------------------------------------------------------ fill the rest */
 
 /**
