@@ -1308,13 +1308,20 @@ export async function setPlayerTee(playerId: string, teeId: string | null, press
  * an imported card is usable but flagged, and this is a person at the club
  * saying they have looked at it.
  */
-export async function verifyCourseCard(courseId: string): Promise<CourseResult> {
+export async function verifyCourseCard(courseId: string, press?: { saw?: Record<string, unknown> }): Promise<CourseResult> {
   courseId = oneId(courseId) ?? "";
   const gate = await requireCourseKeeper("add");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
-  const course = await prisma.course.findFirst({ where: { id: courseId, organizationId }, select: { id: true } });
+  const course = await prisma.course.findFirst({ where: { id: courseId, organizationId }, select: { id: true, name: true, pars: true, strokeIndex: true } });
   if (!course) return { ok: false, error: "Course not found." };
+  // What is confirmed is the card on the screen: one changed since is drawn again and said, and the next press is over the card shown.
+  const held = { pars: parseHoleArray(course.pars) ?? [], strokeIndex: parseHoleArray(course.strokeIndex) ?? [] };
+  const judged = pressAsSeen(CARD_FACTS, held, { saw: press?.saw });
+  if (!judged.ok || judged.kept.length > 0) {
+    await refresh();
+    return { ok: false, error: changedLookAgain(`The card of ${course.name}`) };
+  }
 
   const session = await getSession();
   // The one writer of "checked" — shared with the setup questionnaire's card step.

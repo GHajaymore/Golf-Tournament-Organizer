@@ -829,7 +829,7 @@ export function CourseLibrary({
     if (!room && !on && verifiedHereId === c.id && Date.now() - verifiedAt.current < NEW_ACT_MS) return;
     startTransition(async () => {
       setError("");
-      const res = await inWords(() => (on ? verifyCourseCard(c.id) : unverifyCourseCard(c.id)), lost);
+      const res = await inWords(() => (on ? verifyCourseCard(c.id, { saw: { pars: c.pars, strokeIndex: c.strokeIndex } }) : unverifyCourseCard(c.id)), lost);
       if (!res.ok) return setError(res.error ?? "Couldn't change the card's status.");
       verifiedAt.current = Date.now();
       setVerifiedHereId(on ? c.id : null);
