@@ -1204,9 +1204,11 @@ export function CourseLibrary({
               setHomeCourseId(id);
               setError("");
               startTransition(async () => {
-                const res = await inWords(() => setHomeCourse(id), lost);
-                if (!res.ok) setError(res.error ?? "Couldn't set the home course.");
-                else setNotice(id ? "New tournaments will start at this course." : "Home course cleared.");
+                const res = await inWords(() => setHomeCourse(id), { ...lost, nothingTyped: true });
+                if (!res.ok) {
+                  setHomeCourseId(homeCourseId); // the one last known to be stored
+                  setError(res.error ?? "Couldn't set the home course.");
+                } else setNotice(id ? "New tournaments will start at this course." : "Home course cleared.");
               });
             }}
           />
