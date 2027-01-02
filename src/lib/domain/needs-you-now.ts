@@ -31,8 +31,13 @@ export interface NeedsYouItem {
 
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
+/** Where a match is: itself, its round, and whether Score entry marks the place it is signed off (`#sign-off`). */
+export type MatchPlace = { id: string; stageId: string; marked: boolean };
+
 export function needsYouNow(input: {
   reviewing: ReviewQueue;
+  /** The first match that waits to be signed off (`firstMatchWaiting`). */
+  firstMatch?: MatchPlace;
   /** The event's one knockout round, when it has exactly one: where a reported result is approved (Score entry, at that round). */
   knockoutRoundId?: string;
   /**
@@ -63,7 +68,10 @@ export function needsYouNow(input: {
     q.matches > 0 ? n(q.matches, "match result", "match results") : "",
   ].filter(Boolean);
   if (toApprove.length > 0) {
-    items.push({ key: "review", text: `${toApprove.join(" and ")} to approve`, href: q.matches > 0 ? "/entry#sign-off" : "/entry", action: "Review" });
+    // A match that waits is named: with no name Score entry opens the round's first match, which may not be one.
+    const at = q.matches > 0 ? input.firstMatch : undefined;
+    const href = at ? `/entry?round=${encodeURIComponent(at.stageId)}&m=${encodeURIComponent(at.id)}${at.marked ? "#sign-off" : ""}` : "/entry";
+    items.push({ key: "review", text: `${toApprove.join(" and ")} to approve`, href, action: "Review" });
   }
 
   if (q.knockouts > 0) {

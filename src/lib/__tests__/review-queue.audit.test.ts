@@ -2,6 +2,7 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { loadEventState } from "@/lib/services/tournament";
+import { firstMatchWaiting } from "@/lib/services/first-match-waiting";
 
 /**
  * THE REVIEW QUEUE, READ THROUGH THE SERVICE THAT FILLS IT.
@@ -241,6 +242,23 @@ describe("what the dashboard says is waiting", () => {
     expect(state.reviewing.matches, "the live match was counted, or a decided one missed").toBe(2);
     expect(state.reviewing.cards, "the approved card was counted, or the certified ones missed").toBe(5);
     expect(state.pendingConfirmations).toBe(7);
+  });
+
+  it("says which match waits first and its round, and marks a sign-off only where Score entry draws one", async () => {
+    const waiting = await prisma.match.findMany({ where: { eventId: bothSources, holes: DECIDED }, orderBy: { id: "asc" } });
+    const round = waiting[0].stageId;
+    const first = async () => firstMatchWaiting((await loadEventState(bothSources))!, false);
+    expect(await first()).toEqual({ id: waiting[0].id, stageId: round, marked: false });
+    await prisma.match.update({ where: { id: waiting[0].id }, data: { scoreStatus: "confirmed" } });
+    expect((await first())?.id, "the one signed off is named, and not the one that waits").toBe(waiting[1].id);
+    await prisma.match.update({ where: { id: waiting[0].id }, data: { scoreStatus: "pending" } });
+    // The same singles as a cup session kept by tapping: one card, with its sign-off under it.
+    await prisma.stage.update({ where: { id: round }, data: { type: "Team Session", scoreInput: "hole-results" } });
+    try {
+      expect(await first()).toEqual({ id: waiting[0].id, stageId: round, marked: true });
+    } finally {
+      await prisma.stage.update({ where: { id: round }, data: { type: "Round Robin", scoreInput: "" } });
+    }
   });
 
   it("does not lose the cards to whichever round it thinks is active", async () => {

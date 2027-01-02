@@ -168,6 +168,24 @@ async function eightFourBalls(): Promise<Eight> {
   return { event: k.event, round: k.round, matches };
 }
 
+/** A second match in a round of pairs, nobody having played in it, which Score entry draws first: it lists them by id. */
+async function notPlayedAbove(k: Kept) {
+  const first = await prisma.match.findUniqueOrThrow({ where: { id: k.match } });
+  const sides: string[] = [];
+  for (const [s, teamId] of [first.teamAId, first.teamBId].entries()) {
+    const { clubGroupId } = await prisma.team.findUniqueOrThrow({ where: { id: teamId } });
+    const members: { playerId: string; position: number }[] = [];
+    for (const [position, name] of [["Zz Gwen Orme", "Zz Hugh Pask"], ["Zz Ines Quill", "Zz Joss Ryde"]][s].entries()) {
+      const data = { eventId: k.event, groupId: clubGroupId!, name, email: `${mark}-n${s}${position}@example.invalid`, status: "confirmed", seed: 5 + s * 2 + position, handicap: 9 };
+      members.push({ playerId: (await prisma.player.create({ data })).id, position });
+    }
+    const name = ["Zz Orme & Zz Pask", "Zz Quill & Zz Ryde"][s];
+    sides.push((await prisma.team.create({ data: { eventId: k.event, stageId: k.round, name, clubGroupId, members: { create: members } } })).id);
+  }
+  const data = { id: `0${k.match}`, eventId: k.event, stageId: k.round, round: 1, playerAId: "", playerBId: "", groupId: first.groupId, teamAId: sides[0], teamBId: sides[1], holes: card("") };
+  await prisma.match.create({ data });
+}
+
 test.beforeAll(async ({}, testInfo) => {
   mark = `zz-still-${testInfo.project.name}-${testInfo.workerIndex}`;
   await dropClub(mark);
@@ -188,6 +206,7 @@ test.beforeAll(async ({}, testInfo) => {
   made.words = await kept("words", SHOT_FOUR, { shape: "series", format: "stroke" }, { scoringBasis: "net" }, SHOT_INDEXES.words);
   // Parts 5 to 7, each a cup session of its own: nothing the parts above do to a match is theirs, or the other way round.
   made.review = await kept("review", four, {}, { type: "Team Session" });
+  await notPlayedAbove(made.review);
   made.suspend = await kept("suspend", four, {}, { type: "Team Session" });
   eight = await eightFourBalls();
 });
@@ -617,7 +636,7 @@ test("a result to approve, opened by the Dashboard's Review or by its line in th
   const review = needs.getByRole("link", { name: /^Review/ });
   await live(review);
   await review.click();
-  await expect(page).toHaveURL(/\/entry/, { timeout: 30_000 });
+  await expect(page, "Review did not open the match that waits").toHaveURL(new RegExp(`/entry\\?.*m=${m.match}`), { timeout: 30_000 });
   const signOff = page.getByRole("main").getByRole("group", { name: "Sign off this result" });
   const confirm = signOff.getByRole("button", { name: "Confirm result", exact: true });
   await expect(confirm).toBeVisible({ timeout: 30_000 });
@@ -633,13 +652,13 @@ test("a result to approve, opened by the Dashboard's Review or by its line in th
   await testInfo.attach("Score entry as the Dashboard's Review opens it at 320", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
   expect.soft(asOpened.clear, `Review did not open at Confirm result. ${where}`).toBe(true);
 
-  // The other door: the page opened at its top, and the match that says "Awaiting approval" pressed in the list.
+  // The other door: the round opened at its first match, which nobody has played, and the one that says "Awaiting approval" pressed in the list.
   await page.goto(`/entry?round=${m.round}`);
   const line = page.getByRole("main").getByRole("navigation", { name: "Matches in this round" }).getByRole("link").filter({ hasText: "· Awaiting approval" }).first();
   await live(line);
-  await live(confirm);
-  expect((await inSight(page, confirm, "Confirm result")).clear, "CONTROL: Confirm result was in sight before the line was pressed").toBe(false);
+  await expect(signOff, "CONTROL: the round opened at the match that waits, so the line has nothing to open").toHaveCount(0);
   await line.click();
+  await expect(confirm).toBeVisible({ timeout: 30_000 });
   await expect.poll(async () => (await inSight(page, confirm, "Confirm result")).clear, { timeout: 10_000, message: "the match that waits for approval did not open at Confirm result" }).toBe(true);
 
   // And it is hers to press, wherever it stands: the result is signed off, and the Dashboard stops asking.

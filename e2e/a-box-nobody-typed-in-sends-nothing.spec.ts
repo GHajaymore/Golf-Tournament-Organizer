@@ -1124,7 +1124,7 @@ async function saveUntilClosed(page: Page, save: Locator, id: string) {
     // second press, which is the case, was never made).
     await expect(page.getByRole("button", { name: "Saving…" }), "the editor is still saving after the club answered").toHaveCount(0, { timeout: 20_000 });
     // The editor closes on a yes; on a refusal it stays open with the button pressable again.
-    await expect.poll(async () => (await save.count()) === 0 || (await save.isEnabled()), { timeout: 20_000, message: "the editor neither closed nor let Save be pressed again" }).toBe(true);
+    await expect.poll(async () => (await save.count()) === 0 || (await save.isEnabled({ timeout: 500 }).catch(() => false)), { timeout: 20_000, message: "the editor neither closed nor let Save be pressed again" }).toBe(true);
     if ((await save.count()) === 0) return;
   }
 }

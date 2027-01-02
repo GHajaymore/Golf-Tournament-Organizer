@@ -48,6 +48,7 @@ import { legacyJobShape, viewOf } from "@/lib/domain/next-press";
 import { CupScoreboard } from "@/components/CupScoreboard";
 import { cupBoard, TEAM_SESSION } from "@/lib/services/cup";
 import { needsYouNow } from "@/lib/domain/needs-you-now";
+import { firstMatchWaiting } from "@/lib/services/first-match-waiting";
 import { roundsStillToGetACourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { bracketScreenName } from "@/lib/domain/bracket-name";
 import { lonePlayerIn, type BracketView } from "@/lib/domain/bracket";
@@ -928,6 +929,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             reviewing: reviewsScores(state.event.shape)
               ? state.reviewing
               : { ...state.reviewing, cards: 0, matches: 0, knockouts: 0, total: 0 },
+            firstMatch: firstMatchWaiting(state, allowsAutoConfirm(settingsOf(state.event))),
             // A round scored with no course: nobody else will ever say so, and its strokes may be wrong.
             noCourse,
             // The knockout's one round, so its line opens Score entry at that round while that is shown.

@@ -1045,7 +1045,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         )}
         {/* Above the cards: it is what somebody sent here by the Dashboard's "Review" looks for first. Each names its match. */}
         {toSignOff.length > 0 && (
-          <details open={toSignOff.length <= 2} style={{ margin: "12px 0" }}>
+          <details id="sign-off" open={toSignOff.length <= 2} style={{ margin: "12px 0", scrollMarginTop: 96 }}>
             <summary style={{ minHeight: 44, cursor: "pointer" }}>Results awaiting approval ({toSignOff.length})</summary>
             {toSignOff.map((m) => (
               <ConfirmMatchResult key={m.id} matchId={m.id} result={m.standing} seen={m.seen} sides={m.sides} />

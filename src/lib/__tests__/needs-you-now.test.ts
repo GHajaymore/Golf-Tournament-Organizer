@@ -28,12 +28,18 @@ describe("the organizer's to-do list on the day", () => {
 
   it("counts cards and match results to approve as one line, worded for both", () => {
     const items = needsYouNow({ reviewing: { ...quiet, cards: 3, matches: 1, total: 4 } });
-    expect(items).toEqual([{ key: "review", text: "3 cards and 1 match result to approve", href: "/entry#sign-off", action: "Review" }]);
+    expect(items).toEqual([{ key: "review", text: "3 cards and 1 match result to approve", href: "/entry", action: "Review" }]);
   });
 
-  it("opens at the sign-off only when a match result waits: cards are approved elsewhere on the page", () => {
-    expect(needsYouNow({ reviewing: { ...quiet, cards: 3, total: 3 } })[0].href).toBe("/entry");
-    expect(needsYouNow({ reviewing: { ...quiet, matches: 1, total: 1 } })[0].href).toBe("/entry#sign-off");
+  it("opens the match that waits, at its sign-off where Score entry marks one; cards alone open Score entry", () => {
+    const firstMatch = { id: "m2", stageId: "s1", marked: true };
+    const href = (reviewing: Partial<typeof quiet>, at: object = firstMatch) => needsYouNow({ reviewing: { ...quiet, ...reviewing }, firstMatch: { ...firstMatch, ...at } })[0].href;
+    expect(href({ matches: 2, total: 2 })).toBe("/entry?round=s1&m=m2#sign-off");
+    expect(href({ matches: 1, cards: 1, total: 2 })).toBe("/entry?round=s1&m=m2#sign-off");
+    // No mark to open at: a link to one would open the screen with its first line under the bar.
+    expect(href({ matches: 1, total: 1 }, { marked: false })).toBe("/entry?round=s1&m=m2");
+    // A casual round's queue is emptied by its counts alone.
+    expect(href({ cards: 3, total: 3 })).toBe("/entry");
   });
 
   it("singular and plural read right", () => {
