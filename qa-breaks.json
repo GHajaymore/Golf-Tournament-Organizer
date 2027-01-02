@@ -1,0 +1,41 @@
+[
+ {
+  "what": "the words of a match stand at the top of their room in the desk's list",
+  "file": "src/app/design-system.css",
+  "from": ".tap-round .keeps-room { align-items: center; }",
+  "to": ".tap-round .keeps-room { align-items: start; }",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "small-phone",
+  "grep": "the desk's list at 320 holds room for the longest"
+ },
+ {
+  "what": "the sign-off has no mark to open at, so Review opens Score entry at its top",
+  "file": "src/components/ConfirmMatchResult.tsx",
+  "from": "id={sides ? undefined : \"sign-off\"}",
+  "to": "id={undefined}",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "small-phone",
+  "grep": "a result to approve, opened by the Dashboard's Review"
+ },
+ {
+  "what": "the Dashboard's Review does not ask for the sign-off",
+  "file": "src/lib/domain/needs-you-now.ts",
+  "from": "q.matches > 0 ? \"/entry#sign-off\" : \"/entry\"",
+  "to": "\"/entry\"",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "small-phone",
+  "grep": "a result to approve, opened by the Dashboard's Review",
+  "unit": [
+   "src/lib/__tests__/needs-you-now.test.ts"
+  ]
+ },
+ {
+  "what": "a match of the list that waits for approval opens at the top of the screen",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "${signOff.get(m.id)?.waiting ? \"#sign-off\" : \"\"}",
+  "to": "${signOff.get(m.id)?.waiting ? \"\" : \"\"}",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "small-phone",
+  "grep": "a result to approve, opened by the Dashboard's Review"
+ }
+]
