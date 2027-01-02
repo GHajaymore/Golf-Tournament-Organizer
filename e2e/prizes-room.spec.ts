@@ -198,7 +198,8 @@ test.describe("@redesign the Prizes & side games room", () => {
       .toBe(2);
   });
 
-  const heightOf = async (line: ReturnType<PrizesScreen["gameLine"]>) => (await line.boundingBox())!.height;
+  // To a hundredth of a pixel: Firefox gives one line that has not moved as 51.80005 and then as 51.79999.
+  const heightOf = async (line: ReturnType<PrizesScreen["gameLine"]>) => Math.round((await line.boundingBox())!.height * 100) / 100;
   const pot = (at: Pick<At, "eventId" | "stages" | "players">, net: boolean, entrants: boolean[], buyInCents = 500) =>
     rf.prisma.skinsPot.create({
       data: { eventId: at.eventId, stageId: at.stages[0].id, net, scope: "full", buyInCents, entrants: { create: entrants.map((confirmed, i) => ({ playerId: at.players[i].id, confirmed })) } },
