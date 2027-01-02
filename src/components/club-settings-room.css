@@ -7,6 +7,17 @@
   margin-inline: auto;
 }
 
+/*
+ * Staff & access inside 760: the Add staff box goes under the list at every width, and a long address may break, or Remove and the
+ * last tournament's name stood past the edge at a desk (the first whole browser test, 2 Jan 2027).
+ */
+.club-room .page-split.people-split {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+.club-room .people-report .people-line {
+  overflow-wrap: anywhere;
+}
+
 /* Every line is as high as the next, whatever it comes to say. The fold writes its own 48 on the line, so this has to outrank it. */
 .club-room > section > button {
   min-height: 64px !important;
