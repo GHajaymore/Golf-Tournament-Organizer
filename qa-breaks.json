@@ -1,0 +1,86 @@
+[
+  {
+    "what": "88-1 a new order no longer waits while a working is open: the rows change places under the finger",
+    "file": "src/components/PlayerLeaderboard.tsx",
+    "from": "      <FlipList style={{ listStyle: \"none\", margin: 0, padding: 0 }} hold={calm} lead={lead}>",
+    "to": "      <FlipList style={{ listStyle: \"none\", margin: 0, padding: 0 }} hold={false} lead={lead}>",
+    "spec": "e2e/player-board-calm.spec.ts",
+    "project": "phone",
+    "grep": "rows 1, 2 and 3"
+  },
+  {
+    "what": "88-2 a working no longer names its player",
+    "file": "src/components/FigureWhy.tsx",
+    "from": "        {who && <strong>{who}</strong>}",
+    "to": "        {who && null}",
+    "unit": ["src/lib/__tests__/the-players-board-in-the-frame.test.tsx"]
+  },
+  {
+    "what": "88-3 in the frame my line is drawn from sixth down only, so a change of place makes it come and go",
+    "file": "src/components/PlayerLeaderboard.tsx",
+    "from": "  const you = youIndex >= (calm ? 0 : 5) ? rows[youIndex] : undefined;",
+    "to": "  const you = youIndex >= (calm ? 5 : 5) ? rows[youIndex] : undefined;",
+    "unit": ["src/lib/__tests__/the-players-board-in-the-frame.test.tsx"]
+  },
+  {
+    "what": "88-4 Golf's ruling lost: somebody who missed the cut or withdrew still has a place on their line",
+    "file": "src/components/PlayerLeaderboard.tsx",
+    "from": "            {out ? \"\" : holdsPosition(you) ? placeText(you, shared) : \"–\"}",
+    "to": "            {holdsPosition(you) ? placeText(you, shared) : \"–\"}",
+    "unit": ["src/lib/__tests__/the-players-board-in-the-frame.test.tsx"]
+  },
+  {
+    "what": "88-5 Golf's ruling lost: somebody who withdrew keeps a total on their line",
+    "file": "src/components/PlayerLeaderboard.tsx",
+    "from": "            {out && you.withdrew ? \"\" : you.started ? yourScore : \"–\"}",
+    "to": "            {you.started ? yourScore : \"–\"}",
+    "unit": ["src/lib/__tests__/the-players-board-in-the-frame.test.tsx"]
+  },
+  {
+    "what": "88-6 what was said grows with a long line and pushes the board down",
+    "file": "src/components/player-board-sheet.ts",
+    "from": "gap: 10px; height: 56px; box-sizing: border-box; padding: 0 14px;",
+    "to": "gap: 10px; min-height: 56px; box-sizing: border-box; padding: 8px 14px;",
+    "also": [{ "from": "-webkit-line-clamp: 2;", "to": "-webkit-line-clamp: 9;" }],
+    "spec": "e2e/player-board-calm.spec.ts",
+    "project": "phone",
+    "grep": "rows 1, 2 and 3",
+    "unit": ["src/lib/__tests__/the-players-board-in-the-frame.test.tsx"]
+  },
+  {
+    "what": "88-7 an open working has no cover: the tap that shuts it also presses the figure under it",
+    "file": "src/components/player-board-sheet.ts",
+    "from": "position: fixed; inset: 0; z-index: 19;",
+    "to": "position: fixed; inset: auto; z-index: 19;",
+    "spec": "e2e/player-board-calm.spec.ts",
+    "project": "phone",
+    "grep": "rows 1, 2 and 3",
+    "unit": ["src/lib/__tests__/the-players-board-in-the-frame.test.tsx"]
+  },
+  {
+    "what": "88-8 in the frame the round's row is not drawn, so a second round cannot be chosen",
+    "file": "src/app/(player)/me/board/page.tsx",
+    "from": "        {rounds}",
+    "to": "        {rounds && null}",
+    "spec": "e2e/player-board-calm.spec.ts",
+    "project": "phone",
+    "grep": "row 8"
+  },
+  {
+    "what": "88-9 the box shows the oldest line said, not the newest",
+    "file": "src/components/CommentaryFeed.tsx",
+    "from": "            <span>{lines[0].text}</span>",
+    "to": "            <span>{lines[lines.length - 1].text}</span>",
+    "spec": "e2e/player-board-calm.spec.ts",
+    "project": "phone",
+    "grep": "rows 1, 2 and 3",
+    "unit": ["src/lib/__tests__/the-players-board-in-the-frame.test.tsx"]
+  },
+  {
+    "what": "88-10 the new look is drawn with the frame's switch off: today's Board is no longer today's",
+    "file": "src/app/(player)/me/board/page.tsx",
+    "from": "  const calm = playerFrameShown((await headers()).get(\"x-search\") ?? \"\");",
+    "to": "  const calm = playerFrameShown((await headers()).get(\"x-search\") ?? \"\") || true;",
+    "unit": ["src/lib/__tests__/the-players-board-in-the-frame.test.tsx"]
+  }
+]
