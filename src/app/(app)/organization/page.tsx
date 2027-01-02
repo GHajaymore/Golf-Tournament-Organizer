@@ -470,7 +470,7 @@ export default async function OrganizationPage() {
             <SectionFold
               id="access-club"
               title="Club staff"
-              state={`${standing.staffSeats.current} on the club's staff`}
+              state={staffLineState(0, 0, standing.staffSeats.current, outfit.noun)}
               needsYou={asks.length + namesakes.length > 0}
               openOnPhone={asks.length + namesakes.length > 0}
             >
