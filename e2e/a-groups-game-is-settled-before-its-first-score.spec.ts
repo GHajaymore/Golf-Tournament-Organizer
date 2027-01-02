@@ -24,6 +24,8 @@ const sign = (v: string) => `${v}.${createHmac("sha256", process.env.AUTH_SECRET
 const LARCH_FOUR = "Larch four";
 const REFUSED = "This game has started, so only the organizer can change its stake or remove it. Ask them.";
 const GREYED = "This game has started, so only the organizer can change it. Ask them.";
+/** The sentence that names who has left: his name, and in the same sentence that he has left. */
+const WHO_LEFT = /Ambrose Quennell\b[^.]{0,120}\bleft\b/;
 
 test.afterAll(async () => {
   await prisma.$disconnect();
@@ -145,16 +147,84 @@ test("a stake typed after somebody who paid it has left is answered in words, an
       await expect(box, "Side games draws her no box for the game she is in").toHaveValue(/^5(\.00)?$/, { timeout: 30_000 });
       await expect(box, "CONTROL: nobody has left, and her box is greyed").toBeEnabled();
       await live(box, "the Birdie pot's stake");
-      const wordsOn = async () => (await card.innerText()).replace(/\s+/g, " ").trim().length;
-      const before = await wordsOn();
+      await expect(card, "CONTROL: nobody has left, and the card says somebody has").not.toContainText(WHO_LEFT);
 
       // Ambrose withdraws after her screen was drawn. His $5 stays in the game: withdrawing is not a refund.
       await prisma.player.update({ where: { id: club.ambrose }, data: { status: "withdrawn" } });
       await box.fill("20");
       await box.press("Tab");
-      await expect(box, "a stake stands once somebody who paid it has left: the box did not go back to the $5 the club holds").toHaveValue(/^5(\.00)?$/, { timeout: 20_000 });
-      await expect.poll(wordsOn, { timeout: 20_000, message: "she is not told why on the card, in words" }).toBeGreaterThan(before + 20);
+      await expect(card, "a stake stands once somebody who paid it has left: she is not told on the card, in a sentence that names him, who has left").toContainText(WHO_LEFT, { timeout: 20_000 });
+      await expect(card, "she is told the game has started, which it has not").not.toContainText("This game has started");
+      await expect(box, "the box did not go back to the $5 the club holds").toHaveValue(/^5(\.00)?$/);
       expect(await held(), "the club no longer holds the $5 that was agreed").toBe(500);
+    } finally {
+      await context.close();
+    }
+  } finally {
+    await sweep(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * THE SAME ON THE SKINS CARD, WHICH HAS A SAVE OF ITS OWN (QA, 2 Jan 2027). Larch four's skins at $5 holds Perpetua's stake and
+ * Ambrose's. He withdraws after her screen was drawn. She types 20 and presses Save: she reads who has left beside the Save, the
+ * box goes back to 5, and the club holds $5. She then presses Save with nothing typed: nothing is sent, and nothing is said.
+ * A box left at 20 would send the 20 again on that second press and be answered again.
+ */
+test("a buy-in typed on the skins card after somebody who paid it has left goes back to what the club holds, and Save with nothing typed says nothing", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "the phone, where a player keeps her games");
+  test.setTimeout(120_000);
+  const mark = `zz-ggk-${testInfo.project.name}`;
+  const errors: string[] = [];
+  try {
+    const club = await aClub(mark);
+    const players = await prisma.player.findMany({ where: { eventId: club.eventId }, select: { id: true } });
+    const pot = await prisma.skinsPot.create({
+      data: {
+        eventId: club.eventId, stageId: club.stageId, net: true, scope: "full", groupKey: LARCH_FOUR, buyInCents: 500,
+        entrants: { create: players.map((p) => ({ playerId: p.id, confirmed: true })) },
+      },
+    });
+    const held = async () => (await prisma.skinsPot.findUniqueOrThrow({ where: { id: pot.id }, select: { buyInCents: true } })).buyInCents;
+    const context = await signedIn(browser, testInfo, baseURL!, club.userId, club.eventId);
+    try {
+      const page = await context.newPage();
+      watchPageErrors(page, errors, "member");
+      // Every press this page sends to the club, counted: a Save that sends nothing is told from one that does.
+      const sent: string[] = [];
+      page.on("request", (r) => {
+        if (r.method() === "POST" && r.headers()["next-action"]) sent.push(r.url());
+      });
+      await page.goto(`/group-games?round=${club.stageId}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Side games" }), "Side games has not drawn").toBeVisible({ timeout: 30_000 });
+      const card = page.locator("section.card, div.card", { has: page.locator(".card-title", { hasText: `${LARCH_FOUR} — Skins — net` }) });
+      const box = card.getByLabel(/^Buy-in/);
+      const save = card.getByRole("button", { name: "Save", exact: true });
+      const said = card.getByRole("alert").filter({ hasText: /[a-z]/i });
+      await expect(box, "Side games draws her no buy-in box for the skins game she is in").toHaveValue(/^5(\.00)?$/, { timeout: 30_000 });
+      await expect(save, "CONTROL: nobody has left, and her Save is greyed").toBeEnabled();
+      await live(box, "the skins game's buy-in");
+      await expect(said, "CONTROL: a refusal is on the card before anything was pressed").toHaveCount(0);
+
+      // Ambrose withdraws after her screen was drawn. His $5 stays in the game: withdrawing is not a refund.
+      await prisma.player.update({ where: { id: club.ambrose }, data: { status: "withdrawn" } });
+      await box.fill("20");
+      await save.click();
+      await expect(said.first(), "a stake stands once somebody who paid it has left: she is not told beside Save, in a sentence that names him, who has left").toContainText(WHO_LEFT, { timeout: 20_000 });
+      await expect(box, "the box did not go back to the $5 the club holds").toHaveValue(/^5(\.00)?$/);
+      expect(await held(), "the club no longer holds the $5 that was agreed").toBe(500);
+      expect(sent.length, "CONTROL: the Save of a typed figure was not counted as a press sent to the club").toBeGreaterThanOrEqual(1);
+
+      // Nothing typed: the box shows the club's own figure, so there is nothing to send and nothing to be told.
+      const before = sent.length;
+      await save.click();
+      await expect(said, "Save with nothing typed was answered with a sentence").toHaveCount(0);
+      await expect(save).toBeEnabled();
+      await expect(box).toHaveValue(/^5(\.00)?$/);
+      expect(await held()).toBe(500);
+      expect(sent.length - before, "Save with nothing typed sent a figure to the club").toBe(0);
+      await expect(said, "Save with nothing typed was answered with a sentence").toHaveCount(0);
     } finally {
       await context.close();
     }

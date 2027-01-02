@@ -275,4 +275,69 @@ test.describe("@redesign", () => {
     }
     expect(errors, errors.join("\n")).toEqual([]);
   });
+
+  /**
+   * SOMEBODY DRAWN INTO A GROUP BEFORE PLAY IS PUT INTO ITS SKINS GAME BY THE DESK (Golf, 28 Dec 2026).
+   *
+   * Group 1's four agreed a game under the name and each paid $5 into its skins. One of them withdraws and a fifth player is
+   * drawn into Group 1 in her place. The secretary opens the groups' games on Winners & money, opens who paid in on Group 1's
+   * skins card, ticks the newcomer and saves: she is in the pot on the card, the club holds her stake, and both are so after a
+   * reload. The money, and who else may and may not, are on real rows: the people file's Part 5.
+   */
+  test("the desk ticks somebody drawn into a group into its skins game on Winners & money, and the tick is there after a reload", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const mark = `zz-r8a-sgd-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    const GROUP = "Group 1";
+    try {
+      const { event, stages, players } = await makeEvent(club, "Saturday Medal", { status: "live", stages: [{}], players: 7 });
+      const stageId = stages[0].id;
+      const [one, two, three, gone, newcomer, six, seven] = players;
+      const agreed = [one, two, three, gone].map((p) => p.id);
+      const groups = [
+        { name: GROUP, startHole: 1, time: "8:00 AM", playerIds: [one.id, two.id, three.id, newcomer.id] },
+        { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: [six.id, seven.id] },
+      ];
+      await prisma.stage.update({ where: { id: stageId }, data: { teeSheet: JSON.stringify({ savedAt: "", startType: "tee", groups, byHand: [] }) } });
+      await prisma.sideGame.create({ data: { eventId: event.id, stageId, kind: "birdies", groupKey: GROUP, buyInCents: 0, agreedWith: agreed } });
+      const skins = await prisma.skinsPot.create({ data: { eventId: event.id, stageId, groupKey: GROUP, net: true, scope: "full", buyInCents: 500 } });
+      await prisma.skinsEntry.createMany({ data: agreed.map((playerId) => ({ potId: skins.id, playerId, confirmed: true })) });
+      await prisma.player.update({ where: { id: gone.id }, data: { status: "withdrawn" } });
+      const herStake = async () => (await prisma.skinsEntry.findFirst({ where: { potId: skins.id, playerId: newcomer.id }, select: { confirmed: true } }))?.confirmed ?? false;
+      await signIn(context, baseURL!, club, event.id);
+
+      await page.goto(consoleUrl("/group-games", "build"));
+      await page.locator("h1").first().waitFor({ state: "visible", timeout: 30_000 });
+      expect(new URL(page.url()).pathname, "the old door did not open on its own path — not signed in?").toBe("/group-games");
+      await page.getByRole("link", { name: /Groups.+ side games/ }).first().click();
+      await expect(page).toHaveURL(/\/money\?.*#groups/);
+      await expect(page.locator("#groups"), "the groups' games are not a section of Winners & money").toBeVisible();
+      const potCard = () => page.locator(".card", { has: page.getByText(`${GROUP} — Skins — net · All 18`, { exact: true }) }).last();
+      const card = potCard();
+      await expect(card, `Winners & money has no card for ${GROUP}'s skins`).toBeVisible();
+      const change = card.getByRole("button", { name: "Change", exact: true });
+      await live(change, "who paid in, on the skins card");
+      await expect(card, "CONTROL: the newcomer is named on the card before anybody ticked her").not.toContainText(newcomer.name);
+      await centre(change);
+      await change.click();
+      // The tick is drawn by its label (the box itself is not on screen), so the label is what a finger presses.
+      const hers = card.locator("label.radio", { hasText: newcomer.name });
+      await expect(hers, "the desk's card of the group's skins game does not offer somebody drawn into the group").toBeVisible();
+      await hers.click();
+      await expect(card.getByRole("checkbox", { name: newcomer.name })).toBeChecked();
+      await card.getByRole("button", { name: "Save who paid in", exact: true }).click();
+      await expect.poll(herStake, { timeout: 20_000, message: "the desk ticked somebody drawn into the group into its skins game, and the club did not keep the tick" }).toBe(true);
+      await expect(change, "the list did not close on a Save that was taken").toHaveText("Change", { timeout: 20_000 });
+      await expect(card, "she is not among those in the pot on the card").toContainText(newcomer.name);
+      await page.reload();
+      await expect(potCard(), `Winners & money has no card for ${GROUP}'s skins after a reload`).toBeVisible({ timeout: 30_000 });
+      await expect(potCard(), "she is not among those in the pot after a reload").toContainText(newcomer.name);
+      expect(await herStake(), "the club does not hold her stake after a reload").toBe(true);
+    } finally {
+      await dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
 });
