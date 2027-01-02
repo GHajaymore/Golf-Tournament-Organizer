@@ -103,6 +103,7 @@ const PLACES: [file: string, spreads: string, times: number][] = [
   ["OrganizerLedger", "{...moved}", 1],
   ["MoneyClient", "{...moved}", 1],
   ["RegistrationClient", "{...moved}", 1],
+  ["RosterClient", "{...moved}", 1],
   ["GuestEntryStaff", "{...moved}", 1],
   ["OrganizationAccess", "{...moved}", 2],
   ["BracketReports", "{...moved}", 1],
@@ -118,6 +119,7 @@ const PLACES: [file: string, spreads: string, times: number][] = [
 
 it.each(PLACES)("%s holds its presses by the one rule", (file, spreads, times) => {
   const src = readSource(`src/components/${file}.tsx`);
-  expect(src).toContain("useSecondTap(");
+  // A card that is handed its screen's hold names the rule in its type.
+  expect(src).toContain("useSecondTap");
   expect(src.split(spreads).length - 1).toBe(times);
 });

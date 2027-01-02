@@ -323,7 +323,6 @@ export function RegistrationClient({
   // The hint's {club}: the club's own name where the page has it.
   const golfWords = useGolfTerms();
   const hint = standingHint(event.organizationName ?? "", golfWords);
-  const moved = useSecondTap(pendingEntries.map((p) => p.id));
   // The CSV preview ("Check the list"): the file's text, what each row will be, and the organizer's switches.
   // `teeLine`: only for a file with a Tee column, what that column will do on this tournament (E2).
   // And what the file's own cells will do (K4-A): the lines left out for too many values, the handicaps nobody can read, the column used.
@@ -366,6 +365,9 @@ export function RegistrationClient({
    */
   const [rowSaid, setRowSaid] = useState<{ text: string; at: string }>({ text: "", at: "" });
   const rowError = rowSaid.text;
+  // Who waits, guest or entrant, and the words over them: each of these moves somebody else's Accept under the finger.
+  const [approved, setApproved] = useState(0);
+  const moved = useSecondTap([...pendingEntries.map((p) => p.id), ...guestRows.map((g) => g.id), String(approved), rowError]);
   const setRowError = (text: string, at = "") => setRowSaid({ text, at: text ? at : "" });
   /**
    * A HANDICAP BOX'S OWN REFUSAL STANDS UNTIL THAT BOX IS PUT RIGHT (B166). It is not a press's answer, so no
@@ -2055,7 +2057,7 @@ export function RegistrationClient({
               </div>
             </div>
           )}
-          <GuestApprovals rows={guestRows} netEvent={netEvent} doors={doors} />
+          <GuestApprovals rows={guestRows} netEvent={netEvent} doors={doors} moved={moved} onApproved={() => setApproved((n) => n + 1)} />
           {pendingEntries.length > 0 && (
             <div className="card elev-sm" style={{ borderColor: "var(--color-accent)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

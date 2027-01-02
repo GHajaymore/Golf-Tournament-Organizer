@@ -17,6 +17,7 @@ import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import "./people-table.css";
 import { useAction } from "./useAction";
+import { useSecondTap } from "./useSecondTap";
 import { IN_A_WIDE_ROW, RefusalLine } from "./RefusalLine";
 import { pressFailure } from "@/lib/domain/shown-event";
 import {
@@ -257,6 +258,7 @@ export function RosterClient({
       );
     });
   }, [members, query, showInactive, entryFilter]);
+  const moved = useSecondTap(visible.map((m) => m.id));
 
   const activeCount = members.filter((m) => m.status === "active").length;
   const inactiveCount = members.length - activeCount;
@@ -917,7 +919,7 @@ export function RosterClient({
             <tbody>
               {visible.map((m) => (
                 <Fragment key={m.id}>
-                <tr style={{ opacity: m.status === "active" ? 1 : 0.55 }}>
+                <tr style={{ opacity: m.status === "active" ? 1 : 0.55 }} {...moved}>
                   <td>
                     <label className="people-tick">
                       <input

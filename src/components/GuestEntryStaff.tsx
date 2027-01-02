@@ -9,7 +9,7 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { useCaughtUp } from "./useAction";
 import { Icon } from "./Icon";
-import { useSecondTap } from "./useSecondTap";
+import type { useSecondTap } from "./useSecondTap";
 
 /** The two of the field's doors (`fieldDoors`) these rows ask: the sentence that shuts the press, or null where it is open. */
 type FieldDoors = { approve: string | null; withdraw: string | null };
@@ -86,16 +86,19 @@ export function GuestApprovals({
   rows,
   netEvent,
   doors,
+  moved,
+  onApproved,
 }: {
   rows: GuestWaitingRow[];
   /** Any round of the event is scored net: the committee's figure is asked (D1). */
   netEvent: boolean;
   /** The field's doors (`fieldDoors`): the sentence that shuts Approve or Decline, or null where it is open. */
   doors: FieldDoors;
+  /** The screen's own hold: the last guest's row leaving brings up an entrant's Accept. */
+  moved: ReturnType<typeof useSecondTap>;
+  /** A guest approved is one short line, then none: what is below comes up both times. */
+  onApproved: () => void;
 }) {
-  // A guest approved is one short line, then none: the next guest comes up both times.
-  const [approved, setApproved] = useState(0);
-  const moved = useSecondTap([...rows.map((r) => r.id), String(approved)]);
   if (rows.length === 0) return null;
   return (
     <div className="card elev-sm" style={{ borderColor: "var(--color-accent)", gap: 12 }} data-testid="guests-waiting">
@@ -112,7 +115,7 @@ export function GuestApprovals({
       )}
       {rows.map((r) => (
         <div key={r.id} {...moved}>
-          <GuestRow row={r} netEvent={netEvent} approveDoor={doors.approve} withdrawDoor={doors.withdraw} onApproved={() => setApproved((n) => n + 1)} />
+          <GuestRow row={r} netEvent={netEvent} approveDoor={doors.approve} withdrawDoor={doors.withdraw} onApproved={onApproved} />
         </div>
       ))}
     </div>
