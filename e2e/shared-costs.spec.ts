@@ -114,6 +114,43 @@ test.describe("the organizers keep the book", () => {
   });
 });
 
+/**
+ * A SHARE OF ONE AND A HALF IS REFUSED, NEVER ROUNDED (2 Jan 2027). 1.5 and 1 was kept as 2 and 1, so $90 came out 60 and 30
+ * where it was typed as 54 and 36. The refusal says what to type instead, what was typed stays, and typing it saves.
+ */
+test("a share of one and a half is refused in words, and 3 and 2 is kept as typed", async ({ page }) => {
+  test.setTimeout(120_000);
+  const bill = `${MARK}: the long room`;
+  const weights = async () =>
+    (await prisma.expense.findFirst({ where: { eventId: data.eventId, description: bill }, select: { shares: { select: { weight: true } } } }))?.shares
+      .map((s) => s.weight)
+      .sort((a, b) => b - a) ?? null;
+  try {
+    await page.goto("/me/money");
+    await page.getByRole("button", { name: "Add an expense" }).click();
+    await page.getByLabel("What was it for?").fill(bill);
+    await page.getByLabel("Amount", { exact: true }).fill("90.00");
+    await page.locator(".seg-opt", { hasText: "By shares" }).click();
+    const boxes = page.getByRole("spinbutton", { name: /^Shares for / });
+    await expect(boxes.first(), "the boxes for the shares are not drawn").toBeVisible();
+    const sharers = await boxes.count();
+    expect(sharers, "CONTROL: nobody to split the bill with").toBeGreaterThan(1);
+    await boxes.first().fill("1.5");
+    await page.getByRole("button", { name: "Save expense" }).click();
+
+    await expect(page.getByText("for 1.5 and 1, type 3 and 2"), "the refusal is not said on the screen").toBeVisible({ timeout: 20_000 });
+    expect(await weights(), "a share nobody typed was stored").toBeNull();
+    await expect(boxes.first(), "what was typed is gone after the refusal").toHaveValue("1.5");
+
+    await boxes.first().fill("3");
+    for (let i = 1; i < sharers; i++) await boxes.nth(i).fill("2");
+    await page.getByRole("button", { name: "Save expense" }).click();
+    await expect.poll(weights, { timeout: 20_000, message: "3 and 2 was not kept as typed" }).toEqual([3, ...Array<number>(sharers - 1).fill(2)]);
+  } finally {
+    await sweep();
+  }
+});
+
 test("a member adds a bill, changes it, settles and unsettles a handover, and removes the bill — and the money comes back to the cent", async ({ page }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
