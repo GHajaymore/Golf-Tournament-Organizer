@@ -530,6 +530,8 @@ describe("the one rule", () => {
     "src/lib/services/match-started-from.ts: whyNotCleared": { "by name": 1 },
     // A `where`: a match is taken out with a withdrawn pair only where nobody has conceded it.
     "src/app/actions/league.ts: withdrawPair": { "by name": 1 },
+    // A `where` again: a player leaves the field, or is put back, and only the matches nobody has conceded are worked again.
+    "src/lib/services/match-from-cards.ts: hisMatchesFromCards": { "by name": 1 },
   };
   const ON_THE_TABLES = { ...WRITES, ...HELPERS, ...NOT_A_WRITE };
   const CARRIES = ["absenceWritten", "clearsConcession", "noResult", "overTheConcession", "putBack", "scoreOverConcession"];
