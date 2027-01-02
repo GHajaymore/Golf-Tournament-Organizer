@@ -1,0 +1,65 @@
+[
+ {
+  "what": "1 what stands under the card may grow shorter: phone. Red: part 1, the two moments taken back at the end of the page (px an answer, Previous or Next moved), at the door of the player and at the desk",
+  "file": "src/lib/keeps-its-room.ts",
+  "from": "  if (el) el.style.minHeight = `${Math.ceil(el.getBoundingClientRect().height)}px`;",
+  "to": "  if (el) el.style.minHeight = `0px`;",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "phone",
+  "grep": "own match stands still|cup match at the desk stands still"
+ },
+ {
+  "what": "2 what stands under the card may grow shorter: desktop. Red: the same two moments of part 1, at the door of the player and at the desk",
+  "file": "src/lib/keeps-its-room.ts",
+  "from": "  if (el) el.style.minHeight = `${Math.ceil(el.getBoundingClientRect().height)}px`;",
+  "to": "  if (el) el.style.minHeight = `0px`;",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "desktop",
+  "grep": "own match stands still|cup match at the desk stands still"
+ },
+ {
+  "what": "3 no room is kept for the longest line: phone (393). Red: part 4, the four-ball: the three names with a shot on the 9th take two lines and No shots on this hole on the 10th takes one, so the answers move a line",
+  "file": "src/app/design-system.css",
+  "from": ".keeps-room > [data-room]::after { content: attr(data-room); visibility: hidden; }",
+  "to": ".keeps-room > [data-room]::after { content: none; visibility: hidden; }",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "phone",
+  "grep": "shots come and go"
+ },
+ {
+  "what": "4 no room is kept for the dot of a shot: desktop. Re-aimed: at a width of a desktop the line of words never wraps, so its room changes nothing there and part 1 could not see this. What a desktop does show is the name on an answer pushed sideways as the dot comes on the 8th. Red: part 4, one against one, which watches the name",
+  "file": "src/app/design-system.css",
+  "from": ".keeps-room > [data-room]::after { content: attr(data-room); visibility: hidden; }",
+  "to": ".keeps-room > [data-room]::after { content: none; visibility: hidden; }",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "desktop",
+  "grep": "shots come and go"
+ },
+ {
+  "what": "5 Suspend play comes up over the card on a desktop. Red: part 1 at the desk, a first hole (the row comes with the first score of the tournament and pushes the card down)",
+  "file": "src/components/play-status-control.css",
+  "from": "  #club-theme .app-main:has(.tap-round) :is(.suspend-compact),",
+  "to": "  #club-theme .app-main:has(.tap-rounds) :is(.suspend-compact),",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "desktop",
+  "grep": "cup match at the desk stands still|league match at the desk stands still"
+ },
+ {
+  "what": "6 the shots line has room only for its own hole: small phone (320). Red: part 4, the four-ball: stepping from the 10th (one line) to the 9th (three names, two lines or more) moves the answers a line",
+  "file": "src/components/HoleResultCard.tsx",
+  "from": "            {holes.map((_, h) => <span key={h} aria-hidden=\"true\" data-room={noteFor(h)} />)}",
+  "to": "            {holes.slice(0, 0).map((_, h) => <span key={h} aria-hidden=\"true\" data-room={noteFor(h)} />)}",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "small-phone",
+  "grep": "shots come and go"
+ },
+ {
+  "what": "7 the shot dots have room only on a hole with shots: phone (393). Red: part 4, one against one: the name on the answer of the player given shots is pushed sideways as the dot comes on the 8th and goes on the 9th",
+  "file": "src/components/HoleResultCard.tsx",
+  "from": "              {marks && a.most > 0 ? (",
+  "to": "              {marks && a.dots > 0 ? (",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "phone",
+  "grep": "shots come and go"
+ }
+]
