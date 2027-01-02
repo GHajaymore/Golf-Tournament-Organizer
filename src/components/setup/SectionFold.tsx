@@ -58,6 +58,15 @@ export function SectionFold({
     }
     setReady(true);
   }, [openOnPhone, arrives, atHash, id]);
+  // A REFUSAL IS NEVER BEHIND A SHUT LINE (2 Jan 2027): a Save answered after its line was shut opens the line, where the refusal is said.
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!arrives || !body.current || typeof MutationObserver === "undefined") return;
+    const refusal = (n: Node) => n instanceof Element && (n.matches('[role="alert"]') || n.querySelector('[role="alert"]') !== null);
+    const seen = new MutationObserver((changes) => changes.some((c) => Array.from(c.addedNodes).some(refusal)) && setOpen(true));
+    seen.observe(body.current, { childList: true, subtree: true });
+    return () => seen.disconnect();
+  }, [arrives]);
   const bodyId = `${id}-body`;
   const line: CSSProperties = arrives ? { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : { overflowWrap: "anywhere" };
   const words = (
@@ -100,7 +109,7 @@ export function SectionFold({
         {arrives ? <span style={{ flex: 1, minWidth: 0 }}>{words}</span> : words}
         {arrives && <Icon name={open ? "caret-up" : "caret-down"} />}
       </button>
-      <div id={bodyId} hidden={!open} style={{ minWidth: 0, paddingTop: 12 }}>
+      <div id={bodyId} ref={body} hidden={!open} style={{ minWidth: 0, paddingTop: 12 }}>
         {children}
       </div>
     </section>

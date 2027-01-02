@@ -15,10 +15,7 @@ import { MoneyScreen } from "./console/money";
  *      that is the Organizer's), and the one press she IS offered, who has paid, is taken
  *   c. "Open the pots and contests" on Winners & money lands on the pots with their lines open (cured 2 Jan 2027: the lines
  *      read the link's `#side-games`, `SectionFold atHash`)
- *   d. a refusal given while its fold is shut can still be seen. EXPECTED TO FAIL today, see SHUT_FOLD
- *
- * d says the wish just before the step that is wrong today (`test.fail(true, …)`), so a CONTROL that fails is still a red
- * row, and so is a row that begins to pass: take its `test.fail` line out then.
+ *   d. a refusal given while its fold is shut can still be seen (cured 2 Jan 2027: the line opens on it, `SectionFold`)
  *
  * THE FIGURES OF a, WORKED BY HAND. Gross skins, $5.00 a head, four in: the pot is $20.00. Everybody has par on every hole but
  * the first player, who has a birdie on the 1st (a 3 on a par 4). The 1st is hers outright; every other hole is tied and no
@@ -30,11 +27,6 @@ import { MoneyScreen } from "./console/money";
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: "block" });
 
 const WALKED = ["phone", "desktop"];
-/**
- * d, as it is today (read in `SectionFold`: the body of a shut line is `hidden`, and the pot's refusal is drawn inside it, beside
- * its Save): nothing outside the fold says a Save was refused. Owner: the Prizes room; QA grades it.
- */
-const SHUT_FOLD = "A pot's refusal is drawn inside its fold, so it cannot be seen while the line is shut (found by reading, 2 Jan 2027)";
 
 type At = { page: Page; screen: PrizesScreen; club: rf.Club; eventId: string; stages: { id: string }[]; players: { id: string; name: string }[] };
 type Made = Parameters<typeof rf.makeEvent>[2];
@@ -230,10 +222,9 @@ test.describe("@redesign the Prizes & side games room, the rows it owed", () => 
     await (await answered).finished();
     await expect(fold, "CONTROL: the club's refusal never reached the pot's card").toContainText("Changed to $7.00 on another screen. You typed $6.00: type it again to replace it.", { timeout: 20_000 });
     expect((await rf.prisma.skinsPot.findUniqueOrThrow({ where: { id: net.id } })).buyInCents, "CONTROL: her figure was stored over the other desk's").toBe(700);
-    await expect(line, "CONTROL: the line opened by itself under her").toHaveAttribute("aria-expanded", "false");
 
-    // What it does today is written in SHUT_FOLD. The wish: the refusal can be read with the line shut.
-    test.fail(true, SHUT_FOLD);
+    // The refusal is not left behind a shut line: the line opens on it, and it is read beside the Save she pressed.
+    await expect(line, "her Save was refused behind a shut line, and the line stayed shut").toHaveAttribute("aria-expanded", "true", { timeout: 5_000 });
     await expect(screen.room().getByText(/Changed to \$7\.00 on another screen/).locator("visible=true").first(), "her Save was refused and nothing on the screen says so: the line reads as if it had been taken").toBeVisible({ timeout: 5_000 });
   });
 });
