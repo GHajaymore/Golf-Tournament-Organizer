@@ -389,6 +389,11 @@ A page-level `Performance.getMetrics` that does not answer says nothing on its o
 column. Process ids are the runner's, not the page's, so with several renderers the verdict uses the busiest.
 No `stall-cdp:` lines at all: not Chromium (WebKit, Firefox), or the CDP session itself could not open.
 
+**`[frozen page]` lines (1 Jan 2027).** Every test that fails looks once at the pages it still has open (`lookAfterFailure`, called by the
+`context` fixture in `coverage.ts`); a page that does not answer in 5 s is named, with the same `stall-cdp:` lines. Proved on a page stopped on
+purpose by a JS loop: `Debugger.enable: no answer` came first, CPU 101%, and the verdict said "native loop". So where `Debugger.enable` itself
+got no answer, about 100% means BUSY, in JS or in layout, and only about 0% means a page that is stuck and not busy.
+
 **`page.goto: Timeout 30000ms exceeded` with `[goto-watchdog]` and `stall-cdp: navigation probe` lines (30 Nov 2026).** Two gotos (organizer-stableford:61, play-with:106) hung a whole test timeout, 6 to 7 minutes, with an unresponsive old document and no navigation timeout; the config now sets `navigationTimeout` to 30 s (measured: no goto in six green jobs reached 10 s), so a hang fails in 30 s, still red. Read the probe: `old document: NOT alive` plus `VERDICT: blocked or frozen` is a frozen renderer (browser or runner), `JS spin` names the function, `alive` with `pending requests` lists what the browser still waited for, and `service worker:` shows whether one was mid-update (`e2e/stall-cdp-format.ts`, `formatNavigationState`).
 
 **The same lines on FIREFOX, with `document responses: none yet`, the old document `alive` and no server line (13 Dec 2026): this one was OURS.**
