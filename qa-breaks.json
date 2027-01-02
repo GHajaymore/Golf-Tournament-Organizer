@@ -1,0 +1,9 @@
+[
+  {
+    "what": "A player's Money counts a group's everyone-in game by the whole field, not by the group it is between (Ann reads $120 and 24 in for a game that is $20 between 4)",
+    "file": "src/lib/services/expenses.ts",
+    "from": "          potAudience(g, sheetOf.get(g.stageId) ?? \"\", moneyFieldIds),",
+    "to": "          moneyFieldIds,",
+    "audit": ["src/lib/__tests__/opt-out-pots.audit.test.ts"]
+  }
+]
