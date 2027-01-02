@@ -10,6 +10,7 @@ import { moneyFor, roundMoneyFor, nassauStagesIn } from "@/lib/services/expenses
 import { moneyBookOf } from "@/lib/services/money-book";
 import { netSkinsWords } from "@/lib/domain/board-without-an-index";
 import { money } from "@/lib/domain/money-format";
+import { stillToSettle } from "@/lib/domain/money-layout";
 import { formattingForEvent } from "@/lib/services/organization";
 
 /**
@@ -177,7 +178,7 @@ export interface CasualMoney {
   positions: Array<{ name: string; text: string }>;
   /** While it is live: what the person looking has riding on it, or "". */
   stake: string;
-  /** Its net skins, in words, where they cannot be worked out: every card is in and nobody is "square" on a game that waits. "" otherwise. */
+  /** What a game of it still waits for, in words, under a round that is final: net skins that cannot be worked out, or a pot the holes after a won match can still move. Nobody is "square" on a game that waits. "" otherwise. */
   gamesNotWorkedOut: string;
   /** The round carries a Nassau — see `moneyWaitsFor`. */
   nassau: boolean;
@@ -219,17 +220,18 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
    * and is not in it — `rounds[].final` reads the cards, not the viewer.
    */
   const final = round.rounds.length > 0 && round.rounds.every((r) => r.final);
+  const waits = (round.netSkinsWait ?? []).map((game) => netSkinsWords(game, null)).join(" ") || stillToSettle([], final && book.gamesWait);
   return {
     anyGame: round.anyGame,
     final,
     handovers: final ? book.transfers.map((t) => `${t.fromName} pays ${t.toName} ${write(t.cents)}`) : [],
     positions: final
-      ? book.standing.map((s) => ({
+      ? book.standing.filter((s) => s.netCents !== 0 || !waits).map((s) => ({
           name: s.name,
           text: s.netCents === 0 ? "square" : `${s.netCents > 0 ? "+" : "−"}${write(Math.abs(s.netCents))}`,
         }))
       : [],
-    gamesNotWorkedOut: (round.netSkinsWait ?? []).map((game) => netSkinsWords(game, null)).join(" "),
+    gamesNotWorkedOut: waits,
     nassau: nassauStagesIn(sideGames).size > 0,
     cardsOwed: round.rounds.some((r) => !r.final && r.matchesTotal > 0 && r.matchesOver === r.matchesTotal),
     inDispute: round.rounds.some((r) => r.inDispute),
