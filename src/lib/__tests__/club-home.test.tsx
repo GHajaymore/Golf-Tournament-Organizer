@@ -47,7 +47,7 @@ const inOrder = (html: string, pieces: string[]) => {
   expect(places.every((p) => p >= 0), `not all drawn: ${pieces.map((p, i) => `${p} at ${places[i]}`).join(", ")}`).toBe(true);
   expect(places, `out of order: ${pieces.join(" | ")}`).toEqual([...places].sort((a, b) => a - b));
 };
-const forms = (html: string) => html.match(/<form[\s\S]*?<\/form>/g) ?? [];
+const forms = (html: string): string[] => [...(html.match(/<form[\s\S]*?<\/form>/g) ?? [])];
 
 describe("the club home has one switch, off, read on the server", () => {
   it("is building: drawn at the rooms' preview address, and never in production", () => {
