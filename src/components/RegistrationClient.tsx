@@ -58,6 +58,7 @@ import { GUEST_WORDS } from "@/lib/domain/guest-entry";
 import { parseDeadlineIso } from "@/lib/deadline";
 import { EntryTermsCard } from "./EntryTermsCard";
 import { MoreInfo } from "./MoreInfo";
+import { useSecondTap } from "./useSecondTap";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { PlayerLinkPanel } from "./PlayerLinkPanel";
@@ -364,6 +365,9 @@ export function RegistrationClient({
    */
   const [rowSaid, setRowSaid] = useState<{ text: string; at: string }>({ text: "", at: "" });
   const rowError = rowSaid.text;
+  // Who waits, guest or entrant, and the words over them: each of these moves somebody else's Accept under the finger.
+  const [approved, setApproved] = useState(0);
+  const moved = useSecondTap([...pendingEntries.map((p) => p.id), ...guestRows.map((g) => g.id), String(approved), rowError]);
   const setRowError = (text: string, at = "") => setRowSaid({ text, at: text ? at : "" });
   /**
    * A HANDICAP BOX'S OWN REFUSAL STANDS UNTIL THAT BOX IS PUT RIGHT (B166). It is not a press's answer, so no
@@ -2053,7 +2057,7 @@ export function RegistrationClient({
               </div>
             </div>
           )}
-          <GuestApprovals rows={guestRows} netEvent={netEvent} doors={doors} />
+          <GuestApprovals rows={guestRows} netEvent={netEvent} doors={doors} moved={moved} onApproved={() => setApproved((n) => n + 1)} />
           {pendingEntries.length > 0 && (
             <div className="card elev-sm" style={{ borderColor: "var(--color-accent)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -2084,7 +2088,7 @@ export function RegistrationClient({
                   </thead>
                   <tbody>
                     {pendingEntries.map((p) => (
-                      <tr key={p.id}>
+                      <tr key={p.id} {...moved}>
                         <td style={{ fontWeight: 500 }}>
                           {p.name}
                           <StandingTags p={p} />

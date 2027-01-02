@@ -3,6 +3,7 @@ import { useState } from "react";
 import { createCupTeams, renameCupTeam, setCupPlayerTeam } from "@/app/actions/cup";
 import { setFlightCaptain } from "@/app/actions/attendance";
 import { useAction } from "./useAction";
+import { useSecondTap } from "./useSecondTap";
 import { indexLabel } from "@/lib/domain/handicap-label";
 import { TEAM_NAME_MAX } from "@/lib/domain/typed-limits";
 import { bringIntoView } from "@/lib/bring-into-view";
@@ -113,6 +114,7 @@ function TeamCard({ team, unplaced, busy, locked }: { team: Team; unplaced: Pers
   // Saving… then Saved for every press on this card (rename, captain, add, take off), as the other screens do.
   const saveStatus = useSaveStatus(acting, error);
   const [name, setName] = useState(team.name);
+  const moved = useSecondTap(team.players.map((p) => p.id));
   /** What a new name did to the prizes named for this team, as the server says it, until the next press on this card. */
   const [said, setSaid] = useState("");
   const press = (work: Parameters<typeof run>[0]) => {
@@ -194,7 +196,7 @@ function TeamCard({ team, unplaced, busy, locked }: { team: Team; unplaced: Pers
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
         {team.players.length === 0 && <li className="text-muted" style={{ fontSize: 14 }}>Nobody on this team yet.</li>}
         {team.players.map((p) => (
-          <li key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 14 }}>
+          <li key={p.id} {...moved} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 14 }}>
             <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
               {p.name} <span className="text-muted">· {indexLabel(p)}</span>
               {p.id === team.captainId && <span className="tag tag-accent" style={{ marginLeft: 6 }}>Captain</span>}
