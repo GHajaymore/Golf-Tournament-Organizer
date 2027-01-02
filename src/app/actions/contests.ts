@@ -23,6 +23,7 @@ import { stakeFromTheFieldRefusal } from "@/lib/services/game-people";
 import { contestStatesFor } from "@/lib/services/expenses";
 import { GAME_HAS_STARTED } from "@/lib/domain/pot-entry";
 import { currencyForEvent } from "@/lib/services/organization";
+import { KNOCKOUT_STAGE_TYPES } from "@/lib/stage-types";
 
 /**
  * Side bets: closest to the pin, long drive, and whatever the first tee
@@ -384,11 +385,11 @@ export async function requestContestEntry(contestId: string, join: boolean): Pro
    * decision about money and is left to the organizer.
    */
   if (contest.entryMode === "opt-out") {
-    // Its round's first score, anybody's (a tie decided, on a knockout round; the tournament's, for a contest across all of it), or a contest no longer open.
+    // Its round's first score, anybody's (a tie decided, on a knockout round, and not the only player of a flight recorded without a match ("<her>|"); the tournament's, for a contest across all of it), or a contest no longer open.
     const started =
       session.role === "player" &&
       ((await enteredCardCount(session.eventId, contest.stageId)) > 0 ||
-        (await prisma.bracketWinner.count({ where: { eventId: session.eventId, winnerId: { not: "" }, event: { stages: { some: { id: contest.stageId, type: "Bracket Stage" } } } } })) > 0 ||
+        (await prisma.bracketWinner.count({ where: { eventId: session.eventId, winnerId: { not: "" }, NOT: { players: { endsWith: "|" } }, event: { stages: { some: { id: contest.stageId, type: { in: [...KNOCKOUT_STAGE_TYPES] } } } } } })) > 0 ||
         (await contestStatesFor(session.eventId))({ ...contest, winnerIds: contest.entrants.map((e) => e.playerId) }) !== "open");
     if (join) {
       // Already in — the only thing that can be keeping them out is an

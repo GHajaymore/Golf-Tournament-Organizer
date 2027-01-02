@@ -337,7 +337,7 @@ export async function saveSideGame(
           stakeNote: note,
           createdBy: name,
           // Written down as agreed between the people the name's games were agreed between, so a sheet saved later never writes the sheet's on it.
-          agreedWith: (await agreedPeopleUnder(eventId, stageId, groupKey)).people,
+          agreedWith: (await agreedPeopleUnder(eventId, stageId, groupKey)).written,
           ...(casualRound ? { entryMode: "opt-out" } : {}),
           entrants: { createMany: { data: asked.playerIds.map((playerId) => ({ playerId, confirmed: true })) } },
         },
@@ -636,8 +636,8 @@ export async function requestSideGameEntry(
    * `requestContestEntry`.
    */
   if (game.entryMode === "opt-out") {
-    // A named game starts with the first score of one of its own people (`gameHasStarted`); the field's, with the round's first.
-    const started = session.role === "player" && (game.groupKey ? await gameHasStarted(session.eventId, game.stageId, audience) : (await enteredCardCount(session.eventId, game.stageId)) > 0);
+    // A named game starts with the first score of one of its own people (`gameHasStarted`), one who has left since included; the field's, with the round's first.
+    const started = session.role === "player" && (game.groupKey ? await gameHasStarted(session.eventId, game.stageId, groupOfGame(game, stage?.teeSheet ?? "") ?? audience) : (await enteredCardCount(session.eventId, game.stageId)) > 0);
     if (join) {
       if (existing?.excluded) {
         if (started) return { ok: false, error: GAME_HAS_STARTED };

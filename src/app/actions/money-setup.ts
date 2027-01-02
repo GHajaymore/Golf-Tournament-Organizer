@@ -190,7 +190,7 @@ export async function setPotEntryMode(
     if (r.count === 0) return { ok: false, error: "That contest isn't in this tournament." };
   } else {
     const r = await prisma.sideGame.updateMany({
-      where: { id: potId, eventId: who.eventId },
+      where: { id: potId, eventId: who.eventId, ...(named && { groupKey: named.groupKey }) },
       data: { entryMode: mode },
     });
     if (r.count === 0) return { ok: false, error: "That side game isn't in this tournament." };

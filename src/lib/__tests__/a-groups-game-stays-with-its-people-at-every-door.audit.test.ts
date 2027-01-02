@@ -525,6 +525,24 @@ describe("a second game started under Group 3's name after the redraw", () => {
     });
     return { groupKey: row.groupKey, entryMode: row.entryMode, agreedWith: row.agreedWith, entrantIds: row.entrants.map((r) => r.playerId) };
   };
+  it("Fay has withdrawn, and Eve then starts a low net under the name: it is written down between the same two people as the birdies, so the name is still one agreement", async () => {
+    const { e, ids, stageId } = await redrawn();
+    await prisma.player.update({ where: { id: ids.Fay }, data: { status: "withdrawn" } });
+    await signIn(e.eventId, e.email("Eve"));
+    expect(await lowNet(stageId, [ids.Eve]), "the game was not started").toMatchObject({ ok: true });
+    expect([...(await theLowNetAsRead(stageId)).agreedWith].sort(), "somebody leaving the field makes no second agreement under the name").toEqual([ids.Eve, ids.Fay].sort());
+  });
+
+  it("two agreements under the name, Eve's and Fay's and Dot's and Gus's: Eve starts a low net naming Dot, who has not asked: not started, and Dot has no stake in anything", async () => {
+    const { e, ids, stageId } = await redrawn();
+    await prisma.sideGame.create({ data: { eventId: e.eventId, stageId, kind: "low-gross", groupKey: "Group 3", buyInCents: 500, agreedWith: [ids.Dot, ids.Gus] } });
+    await signIn(e.eventId, e.email("Eve"));
+    const said = await lowNet(stageId, [ids.Eve, ids.Dot]);
+    expect(await theLowNet(stageId), "a stake is written for somebody of another agreement only once she has asked").toBeNull();
+    expect(await rowsOf(stageId, ids.Dot)).toBe(0);
+    inWords(said);
+  });
+
   const SECOND_SHEET: ReadonlyArray<readonly [string, Seven, readonly Seven[], number]> = [
     ["Eve starts a low net with herself alone in it", "Eve", ["Eve"], 500],
     ["Fay, drawn out of the group, starts a low net naming Eve and herself", "Fay", ["Eve", "Fay"], 1000],
@@ -849,6 +867,48 @@ describe("Group 1's skins game, with a name put down by Eve before she was drawn
     for (const w of SEVEN) await e.card(stageId, ids[w], w === "Ann" ? LEVEL.map((s, i) => (i === 0 ? 3 : s)) : LEVEL);
     await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
     expect(await figures(e)).toEqual({ Ann: 500, Bea: -500, Cat: 0, Dot: 0, Eve: 0, Fay: 0, Gus: 0 });
+  });
+
+  /**
+   * A low net friends started under a name of their own, "zz Eagles", with Ann's and Bea's stakes and Eve's name put down; the desk
+   * then draws a group called that, without Eve. Nothing was written down as agreed, so the game goes by the sheet: Eve is outside it.
+   */
+  const eagles = async () => {
+    const made = await sevenOn(BEFORE);
+    const { e, ids, stageId } = made;
+    const gameId = await e.game(stageId, "low-net", { buyInCents: 500, groupKey: "zz Eagles", entryMode: "opt-in" });
+    await prisma.sideGameEntry.createMany({ data: [ids.Ann, ids.Bea].map((playerId) => ({ sideGameId: gameId, playerId, confirmed: true })) });
+    await signIn(e.eventId, e.email("Eve"));
+    expect(await requestSideGameEntry(gameId, true), "fixture: Eve puts her name down").toMatchObject({ ok: true });
+    await signIn(e.eventId, SECRETARY);
+    const sheet = sheetOf(ids, [["zz Eagles", ["Ann", "Bea", "Cat", "Dot"]], ["Group 2", ["Eve", "Fay", "Gus"]]]);
+    expect(await saveTeeSheet(stageId, sheet, false, BEFORE(ids).savedAt), "fixture: the desk's redraw was refused").toMatchObject({ ok: true });
+    const asRead = async () => {
+      const row = await prisma.sideGame.findUniqueOrThrow({ where: { id: gameId }, select: { groupKey: true, agreedWith: true, entrants: { select: { playerId: true, confirmed: true } } } });
+      const who = (confirmed: boolean) => row.entrants.filter((r) => r.confirmed === confirmed).map((r) => r.playerId).sort();
+      return { name: row.groupKey, agreed: row.agreedWith, staked: who(true), asked: who(false) };
+    };
+    const asked = { name: "zz Eagles", agreed: [], staked: [ids.Ann, ids.Bea].sort(), asked: [ids.Eve] };
+    expect(await asRead(), "fixture: the game goes by the sheet, and Eve's name is put down").toEqual(asked);
+    return { ...made, gameId, asRead, asked };
+  };
+
+  it("a low net that goes by the sheet, Eve's name put down from outside the group: Ann's rename is refused in words, and nothing is changed", async () => {
+    const { e, stageId, asRead, asked } = await eagles();
+    await signIn(e.eventId, e.email("Ann"));
+    const said = await renameBet(stageId, "zz Eagles", OWN_NAME);
+    expect(await asRead(), "a group's game keeps its name while an ask from outside the group is on it").toEqual(asked);
+    expect(said).toMatchObject({ ok: false, error: expect.stringContaining("not in this group now") });
+  });
+
+  it("a low net that goes by the sheet: Eve, outside the group, takes her own name off herself: taken; and she does not put it down again", async () => {
+    const { e, gameId, asRead, asked } = await eagles();
+    await signIn(e.eventId, e.email("Eve"));
+    const off = await requestSideGameEntry(gameId, false);
+    expect(await asRead(), "a name put down is its owner's to take off, wherever she tees off now").toEqual({ ...asked, asked: [] });
+    expect(off).toMatchObject({ ok: true });
+    expect(await requestSideGameEntry(gameId, true)).toMatchObject({ ok: false });
+    expect(await asRead()).toEqual({ ...asked, asked: [] });
   });
 
   it("CONTROL: under the group's name Ann marks Eve paid: not taken, and Eve's name is still only put down", async () => {

@@ -545,6 +545,16 @@ describe("a stake stands once somebody who paid it has left the field", () => {
     await fourAtFive(d, TICKED);
   });
 
+  it("a group's low net, ticked in: Cat has withdrawn with her stake in it; Bea, who has paid in too, presses Remove, and the game stands with the three stakes in it", async () => {
+    const d = await day();
+    await TICKED.open(d, THREE);
+    await leaves(d, "Cat");
+    await d.as("Bea");
+    const said = await TICKED.remove(d);
+    expect(await TICKED.now(d), "a game stands while a stake of somebody who has left is in it").toEqual(asOpened(TICKED, THREE));
+    saysWhoLeft(said, "Cat", "a game stands while a stake of somebody who has left is in it");
+  });
+
   it("a group's skins: Cat has withdrawn with her stake in it; Dot presses Remove, and the game stands with the three stakes in it", async () => {
     const d = await day();
     await SKINS.open(d, THREE);

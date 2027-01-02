@@ -122,15 +122,16 @@ async function stageInEvent(eventId: string, stageId: string): Promise<boolean> 
 
 /**
  * THE PEOPLE THE GAMES UNDER A NAME WERE AGREED BETWEEN, on this round, read once for a door (`agreedUnderTheName` holds the
- * rule). `sets` 0: nothing under the name was agreed between people, and the door asks the tee sheet as before.
+ * rule). `sets` 0: nothing under the name was agreed between people, and the door asks the tee sheet as before. `written`: the same people
+ * as the games hold them, whoever has left since, for a game written down between them: cut to the field it would be a second agreement.
  */
-export async function agreedPeopleUnder(eventId: string, stageId: string, groupKey: string): Promise<{ people: string[]; sets: number }> {
+export async function agreedPeopleUnder(eventId: string, stageId: string, groupKey: string): Promise<{ people: string[]; sets: number; written: string[] }> {
   const key = (groupKey ?? "").trim();
-  if (!key) return { people: [], sets: 0 };
+  if (!key) return { people: [], sets: 0, written: [] };
   const games = await prisma.sideGame.findMany({ where: { eventId, stageId, groupKey: key }, select: { stageId: true, groupKey: true, agreedWith: true } });
-  if (!games.some((g) => g.agreedWith.length > 0)) return { people: [], sets: 0 };
+  if (!games.some((g) => g.agreedWith.length > 0)) return { people: [], sets: 0, written: [] };
   const field = await prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } });
-  return agreedUnderTheName(games, { stageId, groupKey: key }, field.map((p) => p.id));
+  return { ...agreedUnderTheName(games, { stageId, groupKey: key }, field.map((p) => p.id)), written: [...new Set(games.flatMap((g) => g.agreedWith))] };
 }
 
 const THEIRS_TO_RUN = "Only somebody in that group can run its game";

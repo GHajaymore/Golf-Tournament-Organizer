@@ -637,7 +637,7 @@ describe("the score that starts an everyone-in game is one of the game's own rou
     });
     const nameOf = (playerId: string) => FOUR.find((w) => id[w] === playerId) ?? "somebody else";
     return {
-      eventId, pin,
+      eventId, pin, id,
       press: async (w: (typeof FOUR)[number], join: boolean) => {
         await signIn(eventId, email(w));
         return requestContestEntry(pin, join);
@@ -665,6 +665,17 @@ describe("the score that starts an everyone-in game is one of the game's own rou
       rows: ["Bea: out"], record: 1,
     });
     expect({ out, back }).toEqual({ out: STARTED, back: STARTED });
+  });
+
+  // The committee may record the only player of a flight as its winner without a match (24 Dec 2026). Nobody has played.
+  it("a closest to the pin on a knockout round, the only player of a flight recorded as its winner and no tie played: Dot still goes out and comes back", async () => {
+    const k = await knockout("the round");
+    await prisma.bracketWinner.create({ data: { eventId: k.eventId, key: "consolation-0-0", winnerId: k.id.Ann, players: `${k.id.Ann}|` } });
+    const out = await k.press("Dot", false);
+    expect(await k.rows(), "a winner recorded without a match is nobody's first score").toEqual(["Dot: out"]);
+    expect(out).toEqual(TAKEN);
+    expect(await k.press("Dot", true)).toEqual(TAKEN);
+    expect(await k.rows()).toEqual([]);
   });
 
   it("CONTROL: a closest to the pin on a knockout round, no tie decided: a player still goes out and comes back", async () => {
@@ -741,6 +752,14 @@ describe("the score that starts an everyone-in game is one of the game's own rou
     expect({ out, rows: await d.rows(BIRDIES, game) }).toEqual({ out: STARTED, rows: [] });
     await playedOut();
     expect(await d.money()).toEqual({ ...NOBODY, Eve: -500, Fay: 1500, Gus: -500, Hal: -500 });
+  });
+
+  it("Group 2's own birdie game, one hole of Hal's card in and Hal then withdrawn: Eve does not go out, and nobody's stake has moved", async () => {
+    const { d, game } = await twoGroups();
+    await d.card(d.stageId, "Hal", ONE_HOLE);
+    await prisma.player.update({ where: { id: d.id.Hal }, data: { status: "withdrawn" } });
+    const out = await d.press(BIRDIES, game, "Eve", false);
+    expect({ out, rows: await d.rows(BIRDIES, game) }, "a game one of its people has begun has begun, whoever has left since").toEqual({ out: STARTED, rows: [] });
   });
 
   it("CONTROL: Group 2's own birdie game, no score anywhere: Eve goes out, and three stakes settle Fay +$10.00", async () => {

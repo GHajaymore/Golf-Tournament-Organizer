@@ -374,7 +374,7 @@ describe("a group's skins game after the redraw is the people's whose stakes are
     await prisma.skinsEntry.create({ data: { potId: (await prisma.skinsPot.findFirstOrThrow({ where: { stageId } })).id, playerId: ids.Ann, confirmed: true } });
     await signIn(e.eventId, e.email("Ann"));
     // Paid in or not (Golf, 30 Dec 2026): the price Bea agreed is not changed for her once she has left.
-    expect(await save(400, 300)).toMatchObject({ ok: false });
+    expect(await save(400, 300)).toMatchObject({ ok: false, error: expect.stringContaining("has paid into this game and has left the tournament") });
     expect(await skinsNow(m, "full")).toEqual({ buyInCents: 300, staked: ["Ann", "Bea"] });
     await signIn(e.eventId, SECRETARY);
     expect(await save(400, 300)).toMatchObject({ ok: true });

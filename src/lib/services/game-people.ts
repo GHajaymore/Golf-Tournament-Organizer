@@ -132,7 +132,8 @@ export async function whoMayBeNamed(p: {
   const teeSheet = stage?.teeSheet ?? "";
   // One name is one set of people: a game started under it is between those its games were agreed between, else the sheet's group. The desk names either.
   const among = (agreedWith: readonly string[]) => potAudience({ groupKey: p.groupKey, agreedWith }, teeSheet, field.map((f) => f.id));
-  const audience = new Set([...among((await agreedPeopleUnder(p.eventId, p.stageId, p.groupKey)).people), ...(p.isStaff ? among([]) : [])]);
+  const agreed = await agreedPeopleUnder(p.eventId, p.stageId, p.groupKey);
+  const audience = new Set([...among(agreed.people), ...(p.isStaff ? among([]) : [])]);
   if (p.ids.some((id) => !audience.has(id))) return NOT_IN_THIS_GAME;
   if (p.isStaff) return null;
   const session = await getSession();
@@ -141,7 +142,8 @@ export async function whoMayBeNamed(p: {
   const others = p.ids.filter((id) => !mine.has(id));
   if (await gameHasStarted(p.eventId, p.stageId, others)) return GAME_HAS_STARTED;
   const onSheet = parseTeeSheet(teeSheet)?.groups.some((g) => g.name === p.groupKey);
-  if (!p.groupKey || onSheet) return null;
+  // Two agreements under one name are two sets of people: neither speaks for the other.
+  if (!p.groupKey || (onSheet && agreed.sets <= 1)) return null;
   // A start: no game stands yet, so nobody's name is down on it. His own entries need nobody's word; anybody else with a score is the desk's to tick in.
   return consentRefusal(p.store, p.stageId, p.groupKey, null, p.playerId, others);
 }
