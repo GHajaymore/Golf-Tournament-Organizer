@@ -181,7 +181,7 @@ describe("a net skins pot that is there already is not worked", () => {
     await closes(t);
     expect(await games(t)).toEqual({ ann: TEN, bea: -TEN });
     const view = await moneyFor(t.day.eventId, session.current!.email, { isStaff: true });
-    const ledger = withoutTags(renderToStaticMarkup(createElement(OrganizerLedger, { view }))).replace(/&#x27;/g, "'");
+    const ledger = withoutTags(renderToStaticMarkup(createElement(OrganizerLedger, { view, roundWaits: false }))).replace(/&#x27;/g, "'");
     expect(ledger).toContain("Round 1's net skins are not worked out yet, so this list can still change.");
   });
 });

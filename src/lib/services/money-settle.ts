@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import type { MoneyMode } from "@/lib/domain/money-mode";
-import { moneyFor, playedOnceRoundIsOver } from "@/lib/services/expenses";
+import { moneyFor, playedOnceRoundIsOver, roundMoneyFor } from "@/lib/services/expenses";
 import { isPotEntryMode, potMembership } from "@/lib/domain/pot-entry";
 import { isSkinsScope } from "@/lib/domain/skins-pot";
 import { skinsPotFor, skinsSeasonSaid } from "@/lib/services/skins-pot";
@@ -36,7 +36,10 @@ export async function settleHalfFor(args: {
     moneyMode === "float"
       ? await prisma.tournamentFund.findMany({ where: { eventId }, orderBy: { createdAt: "desc" } })
       : [];
-  return { skinsSeason, skinsNotCounted, ledger, fundLines };
+  // A round called final while a pot of it waits, and no payment to say it beside: the rounds are read then, and only then.
+  const noList = !!ledger?.gamesWait && ledger.transfers.length + ledger.settlements.length === 0;
+  const roundWaits = noList && (await roundMoneyFor(eventId, email)).rounds.some((r) => r.potWaits);
+  return { skinsSeason, skinsNotCounted, ledger, fundLines, roundWaits };
 }
 
 /**

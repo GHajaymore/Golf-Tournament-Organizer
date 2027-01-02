@@ -76,8 +76,11 @@ export function MoneyClient({
   terms = golfTermsFor("us"),
   more,
   moreParts = [],
+  roundWaits,
 }: {
   view: MoneyView;
+  /** A round called final while a pot of it waits (`RoundMoneyRow.potWaits`): said here even with no payment to print. REQUIRED. */
+  roundWaits: boolean;
   /** The club's golf words — cart or buggy (`golf-terms.ts`). */
   terms?: Record<GolfTerm, string>;
   /** The page's own itemised parts — the pots, starting a side bet — for More. */
@@ -410,7 +413,7 @@ export function MoneyClient({
   const aList = view.transfers.length + view.settlements.length > 0;
   // Net skins with no stroke index are named, with their round: no card returned ends that wait, so "not final yet" says too little.
   const netSkinsWait = aList ? view.netSkinsWait : [];
-  const stillOpen = [...netSkinsWait, stillToSettle(view.waitingContests, view.gamesWait && aList && netSkinsWait.length === 0)].filter(Boolean).join(" ");
+  const stillOpen = [...netSkinsWait, stillToSettle(view.waitingContests, view.gamesWait && (aList || roundWaits) && netSkinsWait.length === 0)].filter(Boolean).join(" ");
   const potsHeld = potsWaitForResults(view.heldPots ?? 0);
   const owed = view.netCents > 0;
 
@@ -489,7 +492,7 @@ export function MoneyClient({
         ) : (
           <>
             <div style={{ fontSize: 13, color: "var(--color-neutral-400)", fontWeight: 600 }}>
-              {view.netCents === 0 ? "You're square" : owed ? "You're owed" : "You owe"}
+              {view.netCents === 0 ? (stillOpen && roundWaits ? "You're square so far" : "You're square") : owed ? "You're owed" : "You owe"}
             </div>
             <div
               style={{

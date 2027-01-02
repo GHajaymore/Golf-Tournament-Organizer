@@ -49,7 +49,7 @@ export function SettleHalf({
       {/* The ledger, for the person collecting. The settle-up used to live only on the player screen, which works for an
           organizer who is also playing and fails completely for the one who is not: a society treasurer is the likeliest
           person to need it. */}
-      {settle.ledger && <OrganizerLedger view={settle.ledger} />}
+      {settle.ledger && <OrganizerLedger view={settle.ledger} roundWaits={settle.roundWaits} />}
     </>
   );
 }

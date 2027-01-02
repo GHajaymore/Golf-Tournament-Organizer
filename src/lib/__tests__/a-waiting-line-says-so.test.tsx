@@ -67,8 +67,8 @@ const annToBea = (cents: number, waitsCents?: number): Line => ({
 /** The page as a person reads it: its words, with one space where the markup broke them. */
 const words = (html: string) => wordsOnThePage(html);
 const presses = (html: string) => html.match(/Mark settled\s*<\/button>/g)?.length ?? 0;
-const player = (view: MoneyView) => renderToStaticMarkup(<CurrencyProvider currency="USD" locale="en-US"><MoneyClient view={view} /></CurrencyProvider>);
-const treasurer = (view: MoneyView) => renderToStaticMarkup(<CurrencyProvider currency="USD" locale="en-US"><OrganizerLedger view={view} /></CurrencyProvider>);
+const player = (view: MoneyView) => renderToStaticMarkup(<CurrencyProvider currency="USD" locale="en-US"><MoneyClient view={view} roundWaits={false} /></CurrencyProvider>);
+const treasurer = (view: MoneyView) => renderToStaticMarkup(<CurrencyProvider currency="USD" locale="en-US"><OrganizerLedger view={view} roundWaits={false} /></CurrencyProvider>);
 
 describe("the player's Money, where the whole line waits (P1)", () => {
   it("Ann is not told she owes $10: she is told Bea has paid her and that there is nothing to hand back, with no press on the line", () => {

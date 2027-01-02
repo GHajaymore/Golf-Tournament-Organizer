@@ -83,7 +83,7 @@ describe("Money: a refused press on a game is said beside it", () => {
     ["a contest", "c1"],
     ["a side game", "g1"],
   ] as const)("%s: the refusal is an alert in that game's own line, and a later press that is taken clears it", async (_what, game) => {
-    const s = await pressable(<MoneyClient view={VIEW} />);
+    const s = await pressable(<MoneyClient view={VIEW} roundWaits={false} />);
     screen = s;
     expect(refusals(s), "STAGING: a refusal before any press").toEqual(NONE);
 

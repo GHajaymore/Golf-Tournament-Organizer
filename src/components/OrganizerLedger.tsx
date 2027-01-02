@@ -27,7 +27,7 @@ import Link from "./RoomLink";
  * everybody, and what is left to collect" — the whole standing, every
  * handover, and the lines behind them.
  */
-export function OrganizerLedger({ view }: { view: MoneyView }) {
+export function OrganizerLedger({ view, roundWaits }: { view: MoneyView; /** As `MoneyClient`'s. REQUIRED. */ roundWaits: boolean }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [showLines, setShowLines] = useState(false);
@@ -43,7 +43,7 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
   const aList = view.transfers.length + view.settlements.length > 0;
   // Net skins with no stroke index are named, with their round: no card returned ends that wait, so "not final yet" says too little.
   const netSkinsWait = aList ? view.netSkinsWait : [];
-  const stillOpen = [...netSkinsWait, stillToSettle(view.waitingContests, view.gamesWait && aList && netSkinsWait.length === 0)].filter(Boolean).join(" ");
+  const stillOpen = [...netSkinsWait, stillToSettle(view.waitingContests, view.gamesWait && (aList || roundWaits) && netSkinsWait.length === 0)].filter(Boolean).join(" ");
   const owed = view.standing.filter((s) => s.netCents > 0);
   const owing = view.standing.filter((s) => s.netCents < 0 && s.playerId !== THE_POT);
   const square = view.standing.filter((s) => s.netCents === 0);
@@ -89,7 +89,7 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
           <span className="card-kicker">Owe money</span>
           <div style={{ fontFamily: "var(--font-heading)", fontSize: 22 }}>{owing.length}</div>
           <div className="text-muted" style={{ fontSize: 13 }}>
-            {square.length > 0 ? `${square.length} already square` : "nobody square yet"}
+            {square.length > 0 ? `${square.length} ${stillOpen && roundWaits ? "square so far" : "already square"}` : "nobody square yet"}
           </div>
         </div>
       </div>

@@ -303,6 +303,7 @@ export default async function MoneyPage() {
       {ledger ? (
         <MoneyClient
           view={ledger}
+          roundWaits={rounds.rounds.some((r) => r.potWaits)}
           terms={await golfTermsForEvent(session.eventId)}
           moreParts={[!liveStake && rounds.anyGame ? "Pots" : "", sideBet ? "Side game" : ""].filter(Boolean)}
           more={

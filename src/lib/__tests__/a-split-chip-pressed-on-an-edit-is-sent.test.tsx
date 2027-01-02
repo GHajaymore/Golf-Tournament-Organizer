@@ -87,7 +87,7 @@ afterEach(() => {
 const settled = () => act(async () => void (await new Promise<void>((r) => setTimeout(r, 0))));
 /** The line open in the form that made it, as the secretary's Edit opens it. */
 async function editTheLine(view: MoneyView = VIEW) {
-  const drawn = await pressable(<MoneyClient view={view} />);
+  const drawn = await pressable(<MoneyClient view={view} roundWaits={false} />);
   screen = drawn;
   drawn.press(drawn.button(/^\s*Edit\s*$/));
   await settled();

@@ -99,7 +99,7 @@ const settled = () => act(async () => void (await new Promise<void>((r) => setTi
 async function open(parts: readonly Part[], locale = "en-US"): Promise<Screen> {
   const drawn = await pressable(
     <CurrencyProvider currency="USD" locale={locale}>
-      <MoneyClient view={viewOf(parts)} />
+      <MoneyClient view={viewOf(parts)} roundWaits={false} />
     </CurrencyProvider>,
   );
   screen = drawn;
