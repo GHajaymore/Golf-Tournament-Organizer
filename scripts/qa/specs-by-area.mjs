@@ -256,6 +256,8 @@ export const AREAS = {
       "e2e/entries-room.spec.ts",
       // Page 84: the Courses room pressed as a secretary presses it (two taps on Verify card, a removed course's spot, a refused card, 30 courses at 320).
       "e2e/courses-room.spec.ts",
+      // The same room in a hurry, on a poor signal and by two people: lost answers, a card changed meanwhile.
+      "e2e/courses-room-held.spec.ts",
       "e2e/disqualified-and-reinstated.spec.ts",
       "e2e/organizer-requires-a-phone.spec.ts",
       "e2e/enter-from-the-club-list.spec.ts",
