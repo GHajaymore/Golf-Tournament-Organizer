@@ -199,6 +199,14 @@ export function useFieldList(input: FieldListInput): { saves: Record<string, Row
   const turn = more?.turn ?? 0;
   const [told, setTold] = useState<{ turn: number; by: Readonly<Record<string, RowAnswer>> }>({ turn, by: {} });
   const onAnswer = (id: string, answer: RowAnswer) => setTold((was) => ({ turn, by: { ...(was.turn === turn ? was.by : {}), [id]: answer } }));
+  /** Taken out, and put back since by anybody: what was answered there is over. */
+  const [left, setLeft] = useState<readonly string[]>([]);
+  const here = new Set(players.map((p) => p.id));
+  const nowLeft = Object.keys(told.by).filter((id) => !here.has(id));
+  if (nowLeft.join() !== left.join()) {
+    setLeft(nowLeft);
+    setTold({ ...told, by: Object.fromEntries(Object.entries(told.by).filter(([id]) => !here.has(id) || !left.includes(id))) });
+  }
 
   const boxesOf = (p: FieldPlayer): Boxes => {
     const draft = drafts[p.id] ?? {};

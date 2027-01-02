@@ -42,6 +42,8 @@ export interface RowSave {
    * forgotten when the yes came, so the next Save sent nothing and that answer was lost.
    */
   shut?: boolean;
+  /** What it would answer has only just come (`useJustChanged`): it takes nothing yet. */
+  quiet?: boolean;
   /** Why it was not saved, word for word. The row stays open and what was chosen stays chosen. */
   problem?: string | null;
   /** Where to go about the problem, under its words ("See plans"). */
