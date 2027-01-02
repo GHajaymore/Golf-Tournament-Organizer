@@ -8,7 +8,8 @@ export type LockDb = Prisma.TransactionClient;
 import { roundKicker, roundOrWeekLabel } from "../domain/round-label";
 import { cardsNotFinal, cutFeederOf, cutHasBeenMade, cutIsRecorded, cutRoundAfter, cutsToMakeAgain } from "../domain/cut-ready";
 import { cardsAtTheClose } from "../domain/cards-at-the-close";
-import { isSkinsScope, scopeRange, skinsHolesUneven } from "../domain/skins-pot";
+import { isSkinsScope, scopeRange, skinsGamesUneven, skinsHolesUneven } from "../domain/skins-pot";
+import { firstHoleForRound } from "../domain/hole-number";
 import { strokesAsShown } from "../domain/card-review";
 import { roundStrokesUnder } from "./round-cards";
 import { allowsAutoConfirm } from "../tournament-settings";
@@ -682,7 +683,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
 export async function roundCloseFactsFor(eventId: string, stageId: string, db: LockDb = prisma): Promise<RoundCloseFacts | null> {
   const [event, stages] = await Promise.all([
     db.event.findUnique({ where: { id: eventId } }),
-    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true, teeSheet: true, format: true, holes: true, scoringBasis: true, cutEnabled: true, cutMadeAt: true, closedAt: true } }),
+    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true, teeSheet: true, format: true, holes: true, nine: true, scoringBasis: true, cutEnabled: true, cutMadeAt: true, closedAt: true } }),
   ]);
   const stage = stages.find((s) => s.id === stageId);
   if (!event || !stage) return null;
@@ -730,7 +731,8 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
   const strokes = pots.length > 0 ? await roundStrokesUnder(db, eventId, stageId) : [];
   const cardOf = (playerId: string) => strokesAsShown(strokes.find((c) => c.playerId === playerId)?.strokes ?? "");
   const inPot = (pot: (typeof pots)[number]) => pot.entrants.flatMap((e) => (names.has(e.playerId) ? [{ name: names.get(e.playerId) ?? "", card: cardOf(e.playerId) }] : []));
-  const uneven = pots.map((pot) => skinsHolesUneven(inPot(pot), scopeRange(isSkinsScope(pot.scope) ? pot.scope : "full", stage.holes)));
+  const games = pots.map((pot) => skinsHolesUneven(inPot(pot), scopeRange(isSkinsScope(pot.scope) ? pot.scope : "full", stage.holes)));
+  const uneven = skinsGamesUneven(games, firstHoleForRound(stage));
   // Which hole each match went off: a nine is undecided on the holes left to PLAY.
   const startOf = await matchStartsOf(eventId, event, [stage], db);
   const started = matches.map((m) => ({ ...m, ...startOf(m) }));
@@ -747,8 +749,8 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     // A round robin only: the league waits for its matches (`currentRoundIndex`), counted as Make results final counts them.
     unfinishedMatches: matchesNotFinished({ type: stage.type, ...matchCounts(started) }),
     unwonContests,
-    skinsShort: uneven.flatMap((u) => u.short),
-    skinsNobodyScored: uneven.some((u) => u.nobodyScored),
+    skinsShort: uneven.short,
+    skinsNobodyScored: uneven.nobodyScored,
   };
 }
 

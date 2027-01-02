@@ -11,6 +11,7 @@
 // floating point produces 16.666666666666668, and a settlement sheet that
 // does not add up is worse than no settlement sheet at all.
 
+import { holeNumber } from "./hole-number";
 import type { SkinsOutcome } from "./skins";
 
 /** A player's stake and their share. All amounts are integer cents. */
@@ -130,6 +131,21 @@ export function skinsHolesUneven(entrants: readonly { name: string; card: readon
     return blank.length === 0 ? [] : [{ name: e.name, holes: blank.map((h) => h + 1), scoredBy: [...new Set(blank.flatMap(scorersOf))] }];
   });
   return { short, nobodyScored: entrants.length > 0 && holes.every((h) => scorersOf(h).length === 0) };
+}
+
+/**
+ * THE SAME OF EVERY SKINS GAME IN THE ROUND AT ONCE: any friend may start a second one, so somebody short in two is named once, with every
+ * hole. Nobody has a score in the "round", or only in one "game" of it. Holes as the card prints them: 10 to 18 on a back nine.
+ */
+export function skinsGamesUneven(games: readonly ReturnType<typeof skinsHolesUneven>[], firstHole: number): { short: SkinsShort[]; nobodyScored: false | "round" | "game" } {
+  const all = games.flatMap((g) => g.short);
+  const short = [...new Set(all.map((s) => s.name))].map((name) => {
+    const his = all.filter((s) => s.name === name);
+    const holes = [...new Set(his.flatMap((s) => s.holes))].sort((a, b) => a - b);
+    return { name, holes: holes.map((h) => holeNumber(h - 1, firstHole)), scoredBy: [...new Set(his.flatMap((s) => s.scoredBy))] };
+  });
+  const none = games.filter((g) => g.nobodyScored).length;
+  return { short, nobodyScored: none === 0 ? false : none === games.length ? "round" : "game" };
 }
 
 export function skinsPot(
