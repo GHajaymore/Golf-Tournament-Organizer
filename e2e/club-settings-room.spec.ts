@@ -255,7 +255,7 @@ test.describe("@redesign the Club settings room", () => {
     // ── CONTROL: the Commissioner is offered the end of the club ──
     await openClubSettings(page);
     const own = await openSettingsTab(page, "Name & branding");
-    await expect(own.getByRole("button", { name: /^Delete this / }), "CONTROL: the Commissioner is not offered Delete").toBeVisible();
+    await expect(own.getByRole("heading", { name: /^Delete this / }), "CONTROL: the Commissioner is not offered Delete").toBeVisible();
 
     // ── the Admin ──
     await rf.signInWith(context, baseURL, rf.sessionOf(admin.id), eventId);
@@ -263,7 +263,7 @@ test.describe("@redesign the Club settings room", () => {
     const identity = await openSettingsTab(page, "Name & branding");
     const name = identity.getByLabel("Organization name");
     await expect(name, "an Admin cannot change the club's name").toBeEnabled();
-    await expect(identity.getByRole("button", { name: /^Delete this / }), "an Admin is offered the end of the club").toHaveCount(0);
+    await expect(identity.getByRole("heading", { name: /^Delete this / }), "an Admin is offered the end of the club").toHaveCount(0);
     const staff = await clubStaff(page);
     const boss = staff.locator("table.people-staff tbody tr", { hasText: secretary });
     await expect(boss.getByTitle("Remove from organization"), "an Admin is offered the Commissioner's removal").toBeDisabled();
