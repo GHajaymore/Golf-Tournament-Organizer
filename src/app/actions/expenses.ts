@@ -256,6 +256,10 @@ async function cleanInput(
   // refused rather than resolved, because "half by weight, half by amount" has
   // no answer a person entering it could predict.
   const byAmount = requested.some((s) => s.amountCents !== undefined && s.amountCents !== null);
+  // Rounded without a word, 1.5 and 1 was kept as 2 and 1: $90 came out 60 and 30, and not 54 and 36.
+  if (!byAmount && requested.some((s) => Number.isFinite(s.weight) && !Number.isInteger(s.weight))) {
+    return { ok: false, error: "Shares have to be whole numbers: for 1.5 and 1, type 3 and 2." };
+  }
 
   /**
    * One row per player, whatever arrived.
