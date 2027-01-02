@@ -351,7 +351,7 @@ handicap readers became one (counted off the diff, not the inventory). The four
   told from one somebody tapped), and `workedAgainWithout` in `services/left-the-field.ts` works each again once it is, puts it
   on the record and asks the round's prizes and the draw. Only where each partner plays his own ball (a four-ball, in a cup or
   a league), in a round not closed and no knockout, never a concession or a result somebody typed or tapped; as he leaves,
-  never a match already over. Behind the desk's Withdraw, Delete selected, Put back, Disqualify and Reinstate, the
+  never a match already over; put back, never a cup match a later session has been played on. Behind the desk's Withdraw, Delete selected, Put back, Disqualify and Reinstate, the
   member's own withdrawal (`actions/enter.ts`) and a replacement on the tee sheet (`actions/tee-sheet.ts`). One ball between
   partners (foursomes) is left alone on purpose.
 - **How results are kept when the card under them is corrected** (20 Dec 2026): `howItIsKept` in `services/card-kept.ts` for a

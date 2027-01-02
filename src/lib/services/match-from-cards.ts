@@ -916,7 +916,7 @@ export async function scoredFromCardsOn(courseId: string, organizationId: string
 /**
  * THE MATCHES A PLAYER LEAVING THE FIELD, OR PUT `back` IN IT, MAY DECIDE (2 Jan 2027). Asked BEFORE his status is written, as above.
  * Only where each partner plays his own ball, so his blank is a hole lost, or open again. Never a closed round, a knockout or a
- * concession; and as he leaves, never a match already over.
+ * concession; as he leaves, never a match already over; and put back, never a cup match a later session has been played on.
  */
 export async function hisMatchesFromCards(eventId: string, playerId: string, back: boolean): Promise<ScoredFromCards[]> {
   const his = (await prisma.teamMember.findMany({ where: { playerId }, select: { teamId: true } })).map((m) => m.teamId);
@@ -924,16 +924,25 @@ export async function hisMatchesFromCards(eventId: string, playerId: string, bac
   const matches = await prisma.match.findMany({
     where: { eventId, forfeitedBy: "", OR: [{ teamAId: { in: his } }, { teamBId: { in: his } }], stage: { closedAt: null, type: { notIn: [...KNOCKOUT_STAGE_TYPES] } } },
     orderBy: { id: "asc" },
+    include: { stage: { select: { position: true, type: true } } },
   });
   if (matches.length === 0) return [];
   const startOf = await matchStartsFor(eventId);
   const found: ScoredFromCards[] = [];
   for (const match of matches) {
     const { sides, stage, work } = await workedWith(eventId, match);
-    if (!sides || needsItsWholeSide(stage?.format ?? "") || (!back && storedMatchIsOver(match, startOf(match).startHole))) continue;
+    const over = storedMatchIsOver(match, startOf(match).startHole);
+    if (!sides || needsItsWholeSide(stage?.format ?? "") || (over && (!back || (await playedOnSince(eventId, match.stage))))) continue;
     if (await cameFromItsCards(match, true, work)) found.push({ eventId, stageId: match.stageId, matchId: match.id, holes: match.holes });
   }
   return found;
+}
+
+/** A cup result stays as recorded once a later session has a hole in. A league week is never asked: its table is worked from the cards. */
+async function playedOnSince(eventId: string, round: { position: number; type: string }): Promise<boolean> {
+  if (!keepsConcession(round.type)) return false;
+  const later = await prisma.match.findMany({ where: { eventId, stage: { type: round.type, position: { gt: round.position } } }, select: { holes: true } });
+  return later.some((m) => !isBlank(holesOf(m.holes)));
 }
 
 /**
