@@ -657,6 +657,7 @@ test("a result to approve, opened by the Dashboard's Review or by its line in th
   // The other door: the round opened at its first match, which nobody has played, and the one that says "Awaiting approval" pressed in the list.
   await page.goto(`/entry?round=${m.round}`);
   const line = page.getByRole("main").getByRole("navigation", { name: "Matches in this round" }).getByRole("link").filter({ hasText: "· Awaiting approval" }).first();
+  await expect(line, "the list names no match that waits for approval").toBeVisible({ timeout: 30_000 });
   await live(line);
   await expect(signOff, "CONTROL: the round opened at the match that waits, so the line has nothing to open").toHaveCount(0);
   await line.click();
