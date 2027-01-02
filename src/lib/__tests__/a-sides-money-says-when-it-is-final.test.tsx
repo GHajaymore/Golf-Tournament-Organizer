@@ -18,7 +18,7 @@ import { CARDS_NOT_RETURNED, FINAL_AT_THE_CLOSE, HOLES_BLANK, WON_SHOWS_LATER, w
  */
 const row = (over: Partial<RoundMoneyRow>): RoundMoneyRow => ({
   stageId: "s1", label: "Round 1", final: false, holesReturned: 18, holeCount: 18, matchesTotal: 0, matchesOver: 0,
-  cardsToReturn: 4, waitsForTheClose: true, sharedBall: false, yourCents: 0, standing: [], settledSoFarCents: 0, settledSoFarFrom: [],
+  cardsToReturn: 4, waitsForTheClose: true, potWaits: false, sharedBall: false, yourCents: 0, standing: [], settledSoFarCents: 0, settledSoFarFrom: [],
   inDispute: false, ...over,
 });
 const settled = row({ stageId: "s0", label: "Round 0", final: true, cardsToReturn: 0, waitsForTheClose: false, yourCents: 500, standing: [{ playerId: "ann", name: "zz-Ann", netCents: 500 }] });

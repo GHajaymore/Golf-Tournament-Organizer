@@ -2142,6 +2142,8 @@ export interface RoundMoneyRow {
    * named "(every hole in, final when the round is closed)". REQUIRED: said wrongly, a club waits for cards nobody can return.
    */
   waitsForTheClose: boolean;
+  /** Called final while a staked pot of it that he is shown still waits (`gameNets`' `waiting`). REQUIRED: left out, a waiting pot reads as "no pot changed hands". */
+  potWaits: boolean;
   holesReturned: number;
   holeCount: number;
   /**
@@ -2556,6 +2558,7 @@ export async function roundMoneyFor(
       stageId: stage.id,
       label: roundLabel(stages, stage.id),
       final,
+      potWaits: final && gn.waiting,
       provisional: final && stage.closedAt == null && state?.event.status !== "completed",
       holesReturned,
       holeCount,

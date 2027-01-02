@@ -5,7 +5,7 @@ import { useMoney } from "@/components/CurrencyProvider";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { ninesWaitingMoneyLine } from "@/lib/domain/result-only";
-import { BOARD_POTS_WAIT } from "@/lib/domain/money-layout";
+import { BOARD_POTS_WAIT, stillToSettle } from "@/lib/domain/money-layout";
 import { netSkinsWords } from "@/lib/domain/board-without-an-index";
 
 /**
@@ -124,11 +124,14 @@ export function RoundMoney({
    * and so a tournament that finishes gets the fuller sentence back without
    * anybody remembering to change it.
    */
-  const scope = casual ? " on this round" : outstanding ? " on the rounds that have finished" : " over the whole tournament";
+  // A round called final while a pot of it waits: said first, and the figure under it is "so far".
+  const potWaits = played.some((r) => r.potWaits);
+  const scope = potWaits ? " so far" : casual ? " on this round" : outstanding ? " on the rounds that have finished" : " over the whole tournament";
 
   return (
     <section className="card elev-sm" style={{ gap: 10 }}>
       <span className="card-title" style={{ fontSize: 15 }}>The pots</span>
+      {potWaits && <p data-pot-waits style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>{stillToSettle([], true)}</p>}
 
       {/*
         What is riding on the round in front of you.
@@ -302,7 +305,7 @@ export function RoundMoney({
               A round&rsquo;s pots are worked out once every hole is in — a skins pot can carry to the last
               green, so a running total would only be a different number that looked like the answer.
             </MoreInfo>
-          ) : held > 0 || notWorkedOut.length > 0 ? null : sharedBall.length > 0 ? (
+          ) : held > 0 || notWorkedOut.length > 0 || potWaits ? null : sharedBall.length > 0 ? (
             <MoreInfo short="Every round is in, and no pot changed hands.">
               Rounds played with one ball per side have no individual scores, so no pot can run on them.
             </MoreInfo>
