@@ -1,7 +1,7 @@
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { requirePlayingViewer } from "@/lib/page-helpers";
-import { membershipFor, threadsFor, composableScopes, messageableField, messagesOptOutFor, MUTED_WORDS } from "@/lib/services/messaging";
+import { membershipFor, threadsFor, composableScopes, messageableField, messagesOptOutFor, MUTED_WORDS, cannotWriteWords } from "@/lib/services/messaging";
 import { prisma } from "@/lib/db";
 import { MessagesClient } from "@/components/MessagesClient";
 import { golfTermsForEvent } from "@/lib/services/organization";
@@ -49,7 +49,7 @@ export default async function PlayMessagesPage() {
     <div>
       <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 24, margin: "0 0 4px" }}>Messages</h1>
       <p style={{ margin: "0 0 16px", fontSize: 14, color: "var(--color-neutral-400)" }}>
-        {ctx.guest ? "Message your group, your round and the organizers." : "Message your group, flight, match or anyone in the field."}
+        {ctx.guest ? "Message your group, your round and the organizers." : cannotWriteWords(ctx) || "Message your group, flight, match or anyone in the field."}
       </p>
       <MessagesClient
         threads={threads}

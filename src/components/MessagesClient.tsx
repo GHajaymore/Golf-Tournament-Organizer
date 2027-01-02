@@ -400,21 +400,25 @@ export function MessagesClient({
     );
   }
 
+  // Somebody with nowhere to post and nobody to pick is drawn no New message, and is not told to start one.
+  const canStart = composable.length > 0 || people.length > 0;
   return (
     <>
       {seenRates === false && <FirstUseNotice onDismiss={ackRates} />}
 
       <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap", alignItems: "center" }}>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            setComposeTarget("");
-            setComposing((v) => !v);
-          }}
-        >
-          <Icon name="plus" /> New message
-        </button>
+        {canStart && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setComposeTarget("");
+              setComposing((v) => !v);
+            }}
+          >
+            <Icon name="plus" /> New message
+          </button>
+        )}
         {/* Message the organizer: every player has it, member or guest alike (J39/J40 PR 2). */}
         {deskKey && !isStaff && (
           <button
@@ -468,7 +472,7 @@ export function MessagesClient({
       <div className="card elev-sm" style={{ gap: 0, padding: 0, overflow: "hidden" }}>
         {threads.length === 0 && (
           <p className="text-muted" style={{ fontSize: 14, margin: 0, padding: 16 }}>
-            No conversations yet — start one above.
+            No conversations yet{canStart ? " — start one above." : "."}
           </p>
         )}
         {threads.map((t) => (
