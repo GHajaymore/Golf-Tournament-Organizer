@@ -78,9 +78,11 @@ const tick = (...names: string[]) => {
     on.fire(label.all().filter((n) => n.nodeName === "INPUT")[0], "onChange", { target: { checked: true } });
   }
 };
-/** The press that puts the ticked names in, pressed once: ticking them took longer than the Dock holds a press that is a new act. */
+/** Past the second the Dock holds a press that is a new act: what is off after it is off for its own reason. */
+const pastTheHold = () => act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS + 50)));
+/** The press that puts the ticked names in, pressed once: ticking them took longer than that. */
 const put = async (label: string) => {
-  await act(async () => void (await vi.advanceTimersByTimeAsync(NEW_ACT_MS + 50)));
+  await pastTheHold();
   tap(foot(label));
   await settle();
 };
@@ -126,6 +128,7 @@ describe("putting players in", () => {
     await draw(room(sheet(["", ""])));
     expect(dock().textContent).toContain("place 8 players on the tee sheet.");
     await press(foot("Add players to 8:00 AM"));
+    await pastTheHold();
     expect(foot("Tick players for 8:00 AM").props["aria-disabled"], "nobody is ticked").toBe(true);
     tick("Cy", "Ann", "Bo", "Hal");
     expect(dock().textContent).toContain("8:00 AM has 4 of 4. 8 still to place.");
@@ -189,6 +192,7 @@ describe("putting players in", () => {
     await press(foot("Add players to 8:10 AM"));
     tick("Hal");
     await put("Put 1 player in 8:10 AM");
+    await pastTheHold();
     expect(foot("Publish zz").props["aria-disabled"], "a sheet not stored yet could be published").toBe(true);
     await act(async () => answer({ ok: true }));
     await again(room(sheet(["ABCD", "EFGH"], NEXT, ["H"])));
@@ -333,6 +337,25 @@ describe("By hand, where it is offered", () => {
     await press(byHand()[0]);
     await press(foot("Make empty groups"));
     expect(sent(0)).toMatchObject({ groups: ["", ""], times: ["8:00 AM", "8:10 AM"], publish: false });
+  });
+
+  it("over a drawn sheet it is asked first: two groups emptied and eight waiting again; Keep the sheet writes nothing, and only Make empty groups sends the empty sheet", async () => {
+    const redraw = () => there((n) => n.nodeName === "BUTTON" && n.textContent.includes("Re-draw this sheet"));
+    await draw(inRoom({ savedGroups: sheet(["ABCD", "EFGH"]).groups, savedStart: "tee", savedAt: STAMP }));
+    await press(redraw()[0]);
+    await press(byHand()[0]);
+    expect(dock().textContent).toContain("By hand empties 2 groups, and 8 players go back to waiting for a group. Empty them?");
+    await pastTheHold();
+    await press(foot("Keep the sheet"));
+    expect(save, "the press that keeps the sheet wrote something").not.toHaveBeenCalled();
+    expect(redraw(), "the draw is shut again over the sheet she kept").toHaveLength(1);
+    // CONTROL: the other press is the one that empties them, as a draft over the sheet she was reading.
+    await press(redraw()[0]);
+    await pastTheHold();
+    await press(foot("Make empty groups"));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(sent(0)).toMatchObject({ publish: false, over: STAMP, unshown: true });
+    expect(sent(0).groups.join(""), "a group was sent with somebody in it").toBe("");
   });
 
   it("a drawn sheet with one late entry put in by hand keeps its own changes; one begun by hand is made by hand to the end", async () => {

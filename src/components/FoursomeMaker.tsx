@@ -15,7 +15,7 @@ import { drawReadiness } from "@/lib/domain/draw-readiness";
 import { useTransition } from "react";
 import { moveInTeeSheet, saveTeeSheet, setTeeSheetPublished } from "@/app/actions/tee-sheet";
 import { drawTimesFrom, sameSheet, sheetOnScreen, sheetStatusLine, startStyleOf, undrawnOn, unplacedRefusal, type TeeSheetGroup } from "@/lib/domain/tee-sheet";
-import { emptyGroupsFor, placedByHand, type ManualWorld } from "@/lib/domain/tee-sheet-manual";
+import { emptyGroupsFor, handEmptiesAsk, placedByHand, type ManualWorld } from "@/lib/domain/tee-sheet-manual";
 import { GroupsByHand } from "./teetimes/GroupsByHand";
 import { MoveTo } from "./teetimes/MoveTo";
 import { applyMoves, emptiedGroups, groupsOfOne, groupStep, GROUPS_NOTE, moveKindsOf, playerMoveOptions, removalLines, shortGroupWarnings, SIDES_NOTE, type MoveMode, type MoveOption, type SheetMove } from "@/lib/domain/tee-sheet-moves";
@@ -604,7 +604,9 @@ export function FoursomeMaker({
     if (newDraw) {
       const placed = placedByHand(baseSheet, fieldIds);
       const replaces = placed > 0 ? ` It replaces the ${placed} ${placed === 1 ? "player" : "players"} you placed by hand.` : "";
-      if (byHand) return { state: "Not saved", line: { says: `You put each player in a group yourself.${replaces}` }, press: { label: "Make empty groups", busy: savePending ? "Saving…" : null, problem: saveError || null, onPress: () => persist(false) } };
+      // Over a sheet with players in its groups it is asked first, and the press that keeps the sheet writes nothing.
+      const empties = handEmptiesAsk(baseSheet, fieldIds);
+      if (byHand) return { state: "Not saved", line: { says: empties ?? "You put each player in a group yourself." }, press: { label: "Make empty groups", busy: savePending ? "Saving…" : null, problem: saveError || null, onPress: () => persist(false) }, second: empties ? beside("Keep the sheet", () => setShowDrawControls(false)) : undefined };
       return {
         ...publishes,
         state: "Not saved",
