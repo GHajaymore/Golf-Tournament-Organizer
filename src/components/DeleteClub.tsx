@@ -1,6 +1,7 @@
 "use client";
 import { useId, useState, useTransition } from "react";
 import { deleteClub } from "@/app/actions/club-deletion";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { ConfirmButton } from "./ConfirmButton";
 
 /**
@@ -82,7 +83,7 @@ export function DeleteClub({
             />
           </div>
           {error && (
-            <p role="alert" style={{ margin: 0, fontSize: 13, color: "var(--color-danger)" }}>
+            <p role="alert" ref={bringIntoView} style={{ margin: 0, fontSize: 13, color: "var(--color-danger)" }}>
               {error}
             </p>
           )}
