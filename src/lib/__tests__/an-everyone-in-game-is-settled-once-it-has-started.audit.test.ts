@@ -44,8 +44,9 @@ import { confirmContestEntry, requestContestEntry, setContestEntrants, setContes
 import { setPotExcluded } from "@/app/actions/money-setup";
 import { confirmSideGameEntry, requestSideGameEntry, setSideGameEntrants } from "@/app/actions/side-games";
 import { requestSkinsEntry } from "@/app/actions/skins";
-import { saveScorecard, setEventStatus, setRoundClosed } from "@/app/actions/tournament";
+import { recordTieResult, saveScorecard, setEventStatus, setRoundClosed } from "@/app/actions/tournament";
 import { moneyFor } from "@/lib/services/expenses";
+import { loadEventState } from "@/lib/services/tournament";
 import { completeAnyway } from "./complete-anyway";
 import { holesOf, LEVEL, moneyClub, type MoneyEvent } from "./money-fixture";
 
@@ -578,5 +579,154 @@ describe("CONTROL: what stays as it is", () => {
     expect(await requestSkinsEntry(d.stageId, false, "full", "", false)).toMatchObject({ ok: true });
     expect(await asks()).toEqual([]);
     expect(await d.money()).toEqual(OPT_IN);
+  });
+});
+
+/**
+ * WHICH SCORE STARTS WHICH GAME (Golf and QA, 30 Dec 2026 and 1 Jan 2027; hard cases written before the build, 2 Jan 2027).
+ *
+ *   1. A knockout round is scored by its ties: a tie decided is that round's first score, so an everyone-in contest on the round
+ *      is settled from it, as it is from a card on a stroke round.
+ *   2. A group's own everyone-in game starts with the first score of one of ITS people. Another group's score, hours earlier,
+ *      starts nothing of theirs: the 2 pm group still goes out of, or comes back into, its own game on its own first tee.
+ *
+ * WORKED BY HAND for 2. Group 2 is Eve, Fay, Gus and Hal, with a birdie game of their own at $5, everybody in. Fay's 3 on the 1st
+ * is the only birdie in the group; Group 1 is in no game.
+ *   Eve out before the group's first score:   three in, $15, all Fay's.  Fay +$10.00, Gus and Hal -$5.00, Eve nothing.
+ *   Nobody out:                               four in, $20, all Fay's.   Fay +$15.00, Eve, Gus and Hal -$5.00.
+ */
+describe("the score that starts an everyone-in game is one of the game's own round and its own people", () => {
+  const REFUSED = { ok: false, error: expect.stringMatching(/[a-z]/i) };
+  const FOUR = ["Ann", "Bea", "Cat", "Dot"] as const;
+
+  /** A straight knockout of four with a closest to the pin on its round, everybody in; the desk's account and each player's. */
+  const knockout = async (on: "the round" | "the tournament") => {
+    const org = await prisma.organization.findFirstOrThrow({ where: { name: `${TAG} club` }, select: { id: true } });
+    const stamp = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const { id: eventId } = await prisma.event.create({
+      data: {
+        organizationId: org.id, name: `${TAG} knockout ${stamp}`, dates: "", course: "", city: "", address: "", regDeadline: "",
+        capacity: 0, status: "live", shareToken: `${TAG}-ko-${stamp}`.slice(0, 60), bracketMode: "single",
+      },
+      select: { id: true },
+    });
+    const { id: stageId } = await prisma.stage.create({
+      data: { eventId, position: 0, type: "Bracket Stage", format: "Match Play", holes: 18 },
+      select: { id: true },
+    });
+    const email = (w: string) => `${TAG}.ko.${stamp}.${w}@example.invalid`.toLowerCase();
+    const id = {} as Record<(typeof FOUR)[number], string>;
+    for (const [i, w] of FOUR.entries()) {
+      id[w] = (await prisma.player.create({ data: { eventId, name: `${TAG} ${w}`, email: email(w), handicap: 0, seed: i + 1, status: "confirmed" }, select: { id: true } })).id;
+    }
+    const account = (address: string, role: string) => ({ eventId, email: address, name: `${TAG} ${role}`, role });
+    await prisma.account.createMany({ data: [account(DESK, "admin"), ...FOUR.map((w) => account(email(w), "player"))] });
+    const { id: pin } = await prisma.contest.create({
+      data: { eventId, stageId: on === "the round" ? stageId : "", kind: "closest-pin", name: `${TAG} pin`, hole: 7, buyInCents: 500, entryMode: "opt-out" },
+      select: { id: true },
+    });
+    const nameOf = (playerId: string) => FOUR.find((w) => id[w] === playerId) ?? "somebody else";
+    return {
+      eventId, pin,
+      press: async (w: (typeof FOUR)[number], join: boolean) => {
+        await signIn(eventId, email(w));
+        return requestContestEntry(pin, join);
+      },
+      /** The desk records the first tie of the draw as played, through the door Score entry uses. */
+      firstTieDecided: async () => {
+        await signIn(eventId, DESK);
+        const state = await loadEventState(eventId);
+        const [first] = state!.brackets.winners.rounds[0].matches;
+        const pair = [first.a.playerId!, first.b.playerId!];
+        expect(await recordTieResult({ key: first.key, players: pair, winnerId: pair[0], how: "played", margin: "3&2", showed: "" }), "fixture: the desk records the tie").toMatchObject({ ok: true });
+      },
+      rows: async () => (await prisma.contestEntry.findMany({ where: { contestId: pin } })).map((r) => `${nameOf(r.playerId)}: ${inWords(r)}`).sort(),
+      record: () => prisma.auditLog.count({ where: { eventId, action: "contest.request" } }),
+    };
+  };
+
+  it("a closest to the pin on a knockout round, the first tie decided: Dot, who is in, does not go out, and Bea, who went out before, does not come back", async () => {
+    const k = await knockout("the round");
+    expect(await k.press("Bea", false), "nothing has started yet").toEqual(TAKEN);
+    await k.firstTieDecided();
+    const out = await k.press("Dot", false);
+    const back = await k.press("Bea", true);
+    expect({ rows: await k.rows(), record: await k.record() }, "a tie decided is the knockout round's first score, and who is in its game is settled from it").toEqual({
+      rows: ["Bea: out"], record: 1,
+    });
+    expect({ out, back }).toEqual({ out: REFUSED, back: REFUSED });
+  });
+
+  it("CONTROL: a closest to the pin on a knockout round, no tie decided: a player still goes out and comes back", async () => {
+    const k = await knockout("the round");
+    expect(await k.press("Dot", false)).toEqual(TAKEN);
+    expect(await k.rows()).toEqual(["Dot: out"]);
+    expect(await k.press("Dot", true)).toEqual(TAKEN);
+    expect(await k.rows()).toEqual([]);
+  });
+
+  it("CONTROL: a closest to the pin across a knockout tournament, the first tie decided: neither press moves anybody", async () => {
+    const k = await knockout("the tournament");
+    expect(await k.press("Bea", false), "nothing has started yet").toEqual(TAKEN);
+    await k.firstTieDecided();
+    expect({ out: await k.press("Dot", false), back: await k.press("Bea", true) }).toEqual({ out: REFUSED, back: REFUSED });
+    expect({ rows: await k.rows(), record: await k.record() }).toEqual({ rows: ["Bea: out"], record: 1 });
+  });
+
+  /** Eight on a sheet of two fours, and Group 2's own birdie game at $5 with everybody of the group in. */
+  const twoGroups = async () => {
+    const d = await day();
+    const groups = [["Ann", "Bea", "Cat", "Dot"], ["Eve", "Fay", "Gus", "Hal"]] as const;
+    const teeSheet = JSON.stringify({
+      savedAt: "", startType: "tee", byHand: [],
+      groups: groups.map((who, i) => ({ name: `Group ${i + 1}`, startHole: 1, time: i === 0 ? "8:00 AM" : "2:00 PM", playerIds: who.map((w) => d.id[w]) })),
+    });
+    await prisma.stage.update({ where: { id: d.stageId }, data: { teeSheet } });
+    const game = await d.e.game(d.stageId, "birdies", { buyInCents: 500, entryMode: "opt-out", groupKey: "Group 2" });
+    /** Every card in, level but for Fay's 3 on the 1st, and the round closed. */
+    const playedOut = async () => {
+      for (const w of d.who) await d.card(d.stageId, w, w === "Fay" ? birdiesAt(1) : LEVEL);
+      await d.close(d.stageId);
+    };
+    return { d, game, playedOut };
+  };
+  const NOBODY = { Ann: 0, Bea: 0, Cat: 0, Dot: 0, Eve: 0, Fay: 0, Gus: 0, Hal: 0 };
+
+  it("Group 2's own birdie game, one hole of Ann's card in from Group 1: Eve goes out of it, and three stakes settle Fay +$10.00", async () => {
+    const { d, game, playedOut } = await twoGroups();
+    await d.card(d.stageId, "Ann", ONE_HOLE);
+    const out = await d.press(BIRDIES, game, "Eve", false);
+    expect(await d.rows(BIRDIES, game), "a group's own game starts with the first score of one of its own people").toEqual(["Eve: out"]);
+    expect(out).toEqual(TAKEN);
+    await playedOut();
+    expect(await d.money()).toEqual({ ...NOBODY, Fay: 1000, Gus: -500, Hal: -500 });
+  });
+
+  it("Group 2's own birdie game, one hole of Ann's card in from Group 1: Eve, who went out before, comes back, and four stakes settle Fay +$15.00", async () => {
+    const { d, game, playedOut } = await twoGroups();
+    expect(await d.press(BIRDIES, game, "Eve", false), "nothing has started yet").toEqual(TAKEN);
+    await d.card(d.stageId, "Ann", ONE_HOLE);
+    const back = await d.press(BIRDIES, game, "Eve", true);
+    expect(await d.rows(BIRDIES, game), "a group's own game starts with the first score of one of its own people").toEqual([]);
+    expect(back).toEqual(TAKEN);
+    await playedOut();
+    expect(await d.money()).toEqual({ ...NOBODY, Eve: -500, Fay: 1500, Gus: -500, Hal: -500 });
+  });
+
+  it("CONTROL: Group 2's own birdie game, one hole of Hal's card in: Eve does not go out, and four stakes settle Fay +$15.00", async () => {
+    const { d, game, playedOut } = await twoGroups();
+    await d.card(d.stageId, "Hal", ONE_HOLE);
+    const out = await d.press(BIRDIES, game, "Eve", false);
+    expect({ out, rows: await d.rows(BIRDIES, game) }).toEqual({ out: STARTED, rows: [] });
+    await playedOut();
+    expect(await d.money()).toEqual({ ...NOBODY, Eve: -500, Fay: 1500, Gus: -500, Hal: -500 });
+  });
+
+  it("CONTROL: Group 2's own birdie game, no score anywhere: Eve goes out, and three stakes settle Fay +$10.00", async () => {
+    const { d, game, playedOut } = await twoGroups();
+    expect(await d.press(BIRDIES, game, "Eve", false)).toEqual(TAKEN);
+    expect(await d.rows(BIRDIES, game)).toEqual(["Eve: out"]);
+    await playedOut();
+    expect(await d.money()).toEqual({ ...NOBODY, Fay: 1000, Gus: -500, Hal: -500 });
   });
 });

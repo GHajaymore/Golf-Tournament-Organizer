@@ -41,7 +41,7 @@ vi.mock("next/headers", () => ({
     delete: (name: string) => void jar.delete(name),
   }),
 }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: <T,>(fn: T) => fn }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
 import {
@@ -50,8 +50,11 @@ import {
   setContestWinners,
 } from "@/app/actions/contests";
 import { requestSideGameEntry } from "@/app/actions/side-games";
+import { renameBet } from "@/app/actions/bet-name";
+import { setPotEntryMode } from "@/app/actions/money-setup";
 import { potMembership } from "@/lib/domain/pot-entry";
 import { moneyFor } from "@/lib/services/expenses";
+import { LEVEL, moneyClub } from "./money-fixture";
 
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-OPTOUT";
@@ -470,5 +473,130 @@ describe("tapping the join button on an opt-out derived pot", () => {
     const after = await membershipOf(g.id, "opt-in");
     expect(after.pending).toContain(player.sam);
     expect(after.entrants).not.toContain(player.sam);
+  });
+});
+
+/**
+ * A NAMED GAME IS BETWEEN THE PLAYERS IN IT; ONLY THE FIELD'S OWN GAME TAKES IN THE FIELD (Golf, 30 Dec 2026; hard cases written
+ * before the build, 2 Jan 2027).
+ *
+ * "Everyone in" on a game means everyone the game is between. The field's game is between the field, and a tee-sheet group's game
+ * is between that group. A game under a name that is no group (a group's game given a name of its own, or a game friends named)
+ * has only the people ticked into it, so it cannot be set to everyone in: the desk ticks in who is playing, or starts a game for
+ * the field. Setting a game back to ticked-in is always taken.
+ *
+ * Twenty-four in the field, six groups of four; Group 1 is Ann, Bea, Cat and Dot. A birdie game at $5. Everybody goes round in
+ * level fours except that Ann has a 3 on the 1st, the only birdie of the day, so the whole of any pot she is in is hers.
+ *   Between the four (ticked in, or everyone in Group 1):  4 x $5 = $20.   Ann +$15.00; Bea, Cat, Dot -$5.00; the other twenty nothing.
+ *   The field's game, everyone in:                         24 x $5 = $120. Ann +$115.00; the other twenty-three -$5.00 each.
+ */
+describe("setting a named game to everyone in", () => {
+  const NAMED_TAG = "zz-optout-named";
+  const club = moneyClub(prisma, NAMED_TAG);
+  const DESK = `${NAMED_TAG}.desk@example.invalid`;
+  const OTHERS = Array.from({ length: 20 }, (_, i) => `P${String(i + 5).padStart(2, "0")}`);
+  const dropUsers = () => prisma.user.deleteMany({ where: { email: { startsWith: NAMED_TAG } } });
+
+  beforeAll(async () => {
+    await club.open();
+    await dropUsers();
+  });
+  afterAll(async () => {
+    await club.scrub();
+    await dropUsers();
+  });
+
+  const signInTo = async (onEventId: string, email: string) => {
+    const { id } = await prisma.user.upsert({
+      where: { email },
+      update: {},
+      create: { email, name: `${NAMED_TAG} person`, password: "x:unusable", emailVerifiedAt: new Date() },
+      select: { id: true },
+    });
+    jar.clear();
+    await createSession(id);
+    await setActiveEvent(onEventId);
+  };
+
+  /** The day: twenty-four players on a sheet of six fours, the desk's account and Ann's, and a birdie game at $5 under `name`. */
+  const day = async (name: string, ticked: "the four" | "nobody") => {
+    const e = await club.event();
+    const all: string[] = [e.id.Ann, e.id.Bea, e.id.Cat, e.id.Dot];
+    for (const [i, w] of OTHERS.entries()) all.push(await e.player(w, { seed: i + 5 }));
+    const groups = Array.from({ length: 6 }, (_, g) => ({ name: `Group ${g + 1}`, startHole: 1, time: `8:${g}0 AM`, playerIds: all.slice(g * 4, g * 4 + 4) }));
+    const stageId = await e.stage({ teeSheet: JSON.stringify({ savedAt: "", startType: "tee", groups, byHand: [] }) });
+    await prisma.account.createMany({
+      data: [
+        { eventId: e.eventId, email: DESK, name: `${NAMED_TAG} desk`, role: "admin" },
+        { eventId: e.eventId, email: e.email("Ann"), name: `${NAMED_TAG} Ann`, role: "player" },
+      ],
+    });
+    const gameId = await e.game(stageId, "birdies", { buyInCents: 500, groupKey: name, entryMode: "opt-in" });
+    if (ticked === "the four") {
+      await prisma.sideGameEntry.createMany({ data: all.slice(0, 4).map((playerId) => ({ sideGameId: gameId, playerId, confirmed: true })) });
+    }
+    const emails = [...(["Ann", "Bea", "Cat", "Dot"] as const).map((w) => e.email(w)), ...OTHERS.map((w) => e.email(w))];
+    return {
+      e, stageId, gameId,
+      asDesk: () => signInTo(e.eventId, DESK),
+      asAnn: () => signInTo(e.eventId, e.email("Ann")),
+      mode: async () => (await prisma.sideGame.findUniqueOrThrow({ where: { id: gameId }, select: { entryMode: true } })).entryMode,
+      /** Every card in, Ann's with a 3 on the 1st, the round closed; then what each of the twenty-four has won or lost, Ann first. */
+      settled: async () => {
+        for (const [i, playerId] of all.entries()) await e.card(stageId, playerId, i === 0 ? LEVEL.map((s, h) => (h === 0 ? 3 : s)) : LEVEL);
+        await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+        const out: number[] = [];
+        for (const email of emails) out.push((await moneyFor(e.eventId, email)).gamesCents);
+        return out;
+      },
+    };
+  };
+  const BETWEEN_THE_FOUR = [1500, -500, -500, -500, ...new Array(20).fill(0)];
+  const THE_FIELD = [11500, ...new Array(23).fill(-500)];
+  const inWords = { ok: false, error: expect.stringMatching(/[a-z]/i) };
+
+  it("Group 1's game, given a name of its own by Ann, is not set to everyone in: the four ticked in stay the four, $20, and nobody else owes", async () => {
+    const d = await day("Group 1", "the four");
+    await d.asAnn();
+    expect(await renameBet(d.stageId, "Group 1", "zz Sunday four"), "fixture: Ann gives the game a name of its own").toEqual({ ok: true });
+    await d.asDesk();
+    const said = await setPotEntryMode("sideGame", d.gameId, "opt-out");
+    expect(await d.mode(), "a named game is between the players in it: it does not take in the whole field").toBe("opt-in");
+    expect(said).toMatchObject(inWords);
+    expect(await d.settled()).toEqual(BETWEEN_THE_FOUR);
+  });
+
+  it("a game friends named themselves is not set to everyone in: the four ticked in stay the four, $20, and nobody else owes", async () => {
+    const d = await day("zz pals", "the four");
+    await d.asDesk();
+    const said = await setPotEntryMode("sideGame", d.gameId, "opt-out");
+    expect(await d.mode(), "a named game is between the players in it: it does not take in the whole field").toBe("opt-in");
+    expect(said).toMatchObject(inWords);
+    expect(await d.settled()).toEqual(BETWEEN_THE_FOUR);
+  });
+
+  it("CONTROL: Group 1's game under the group's own name is set to everyone in: the four of Group 1, $20", async () => {
+    const d = await day("Group 1", "nobody");
+    await d.asDesk();
+    expect(await setPotEntryMode("sideGame", d.gameId, "opt-out")).toEqual({ ok: true });
+    expect(await d.mode()).toBe("opt-out");
+    expect(await d.settled()).toEqual(BETWEEN_THE_FOUR);
+  });
+
+  it("CONTROL: the field's game is set to everyone in: twenty-four, $120", async () => {
+    const d = await day("", "nobody");
+    await d.asDesk();
+    expect(await setPotEntryMode("sideGame", d.gameId, "opt-out")).toEqual({ ok: true });
+    expect(await d.mode()).toBe("opt-out");
+    expect(await d.settled()).toEqual(THE_FIELD);
+  });
+
+  it("CONTROL: a named game that is everyone in already is set back to ticked in, and that is taken", async () => {
+    const d = await day("zz pals", "the four");
+    await prisma.sideGame.update({ where: { id: d.gameId }, data: { entryMode: "opt-out" } });
+    await d.asDesk();
+    expect(await setPotEntryMode("sideGame", d.gameId, "opt-in")).toEqual({ ok: true });
+    expect(await d.mode()).toBe("opt-in");
+    expect(await d.settled()).toEqual(BETWEEN_THE_FOUR);
   });
 });

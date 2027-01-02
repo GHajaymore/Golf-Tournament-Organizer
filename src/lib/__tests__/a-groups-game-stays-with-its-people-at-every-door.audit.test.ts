@@ -48,6 +48,7 @@ vi.mock("@/lib/services/push", async (importOriginal) => ({
 }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
+import { renameBet } from "@/app/actions/bet-name";
 import { saveTeeSheet } from "@/app/actions/tee-sheet";
 import { removeSideGame, saveSideGame, setSideGameEntrants } from "@/app/actions/side-games";
 import { confirmSkinsEntry, removeSkinsPot, requestSkinsEntry, saveSkinsPot, setSkinsEntrants } from "@/app/actions/skins";
@@ -603,5 +604,90 @@ describe("Eve, drawn into Group 1 in Dot's place before play, and the group's sk
       expect(await tick(stageId, four)).toMatchObject({ ok: true });
       expect((await thePot(potId)).staked).toEqual([...four].sort());
     }
+  });
+});
+
+// ── PART 6 ──────────────────────────────────────────────────────────────────
+
+/**
+ * A GROUP'S GAME KEEPS ITS NAME WHILE AN ASK FROM SOMEBODY NO LONGER IN THE GROUP IS ON IT (QA, 1 Jan 2027; hard cases written
+ * before the build, 2 Jan 2027).
+ *
+ * A group's skins game is for the group playing it: its players mark paid only somebody of the group. The name is what says
+ * which group that is. So while a name put down by somebody since drawn out of the group is still on the game, its players do
+ * not give it a name of their own; the desk may, and the ask can be taken off first.
+ *
+ * Group 1 is Ann, Bea, Cat and Eve, with gross skins at $5 that Ann and Bea have paid into. Eve puts her name down. The desk then
+ * draws Eve out to Group 2 and Dot in. Eve has paid nothing and is in nothing: two stakes, $10. Ann's 3 on the 1st is the only
+ * skin won. Ann +$5.00, Bea -$5.00, nobody else.
+ */
+describe("Group 1's skins game, with a name put down by Eve before she was drawn out of the group", () => {
+  const OWN_NAME = "zz Sunday four";
+  const BEFORE = (ids: Ids) => sheetOf(ids, [["Group 1", ["Ann", "Bea", "Cat", "Eve"]], ["Group 2", ["Dot", "Fay", "Gus"]]], "2026-12-01T08:00:00.000Z");
+  const AFTER = (ids: Ids) => sheetOf(ids, [["Group 1", ["Ann", "Bea", "Cat", "Dot"]], ["Group 2", ["Eve", "Fay", "Gus"]]]);
+  /** The game with Ann's and Bea's stakes, a name put down by `asker` (or nobody), and then the desk's redraw. Nobody is signed in. */
+  const drawnOut = async (asker: Seven | null) => {
+    const made = await sevenOn(BEFORE);
+    const { e, ids, stageId } = made;
+    const { id: potId } = await prisma.skinsPot.create({
+      data: {
+        eventId: e.eventId, stageId, net: false, scope: "full", groupKey: "Group 1", buyInCents: 500,
+        entrants: { create: [ids.Ann, ids.Bea].map((playerId) => ({ playerId, confirmed: true })) },
+      },
+      select: { id: true },
+    });
+    if (asker) {
+      await signIn(e.eventId, e.email(asker));
+      expect(await requestSkinsEntry(stageId, false, "full", "Group 1", true), "fixture: a name is put down").toMatchObject({ ok: true });
+    }
+    await signIn(e.eventId, SECRETARY);
+    expect(await saveTeeSheet(stageId, AFTER(ids), false, BEFORE(ids).savedAt), "fixture: the desk's redraw was refused").toMatchObject({ ok: true });
+    jar.clear();
+    return { ...made, potId };
+  };
+  const nameOf = async (potId: string) => (await prisma.skinsPot.findUniqueOrThrow({ where: { id: potId }, select: { groupKey: true } })).groupKey;
+
+  it("Ann gives it a name of its own: not renamed, in words; Eve's name is still only put down, and the two stakes settle Ann +$5.00", async () => {
+    const { e, ids, stageId, potId } = await drawnOut("Eve");
+    await signIn(e.eventId, e.email("Ann"));
+    const said = await renameBet(stageId, "Group 1", OWN_NAME);
+    expect(await nameOf(potId), "a group's game keeps its name while an ask from somebody no longer in the group is on it").toBe("Group 1");
+    expect(said).toMatchObject({ ok: false, error: expect.stringMatching(/[a-z]/i) });
+    expect(await confirmSkinsEntry(stageId, false, "full", "Group 1", ids.Eve, true), "a group's players mark paid only somebody of the group").toMatchObject({ ok: false });
+    expect(await thePot(potId)).toEqual({ buyInCents: 500, staked: [ids.Ann, ids.Bea].sort(), asked: [ids.Eve] });
+    for (const w of SEVEN) await e.card(stageId, ids[w], w === "Ann" ? LEVEL.map((s, i) => (i === 0 ? 3 : s)) : LEVEL);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    expect(await figures(e)).toEqual({ Ann: 500, Bea: -500, Cat: 0, Dot: 0, Eve: 0, Fay: 0, Gus: 0 });
+  });
+
+  it("CONTROL: under the group's name Ann marks Eve paid: not taken, and Eve's name is still only put down", async () => {
+    const { e, ids, stageId, potId } = await drawnOut("Eve");
+    await signIn(e.eventId, e.email("Ann"));
+    expect(await confirmSkinsEntry(stageId, false, "full", "Group 1", ids.Eve, true)).toMatchObject({ ok: false, error: expect.stringMatching(/[a-z]/i) });
+    expect(await thePot(potId)).toEqual({ buyInCents: 500, staked: [ids.Ann, ids.Bea].sort(), asked: [ids.Eve] });
+  });
+
+  it("CONTROL: nobody's name is put down: Ann's rename is taken, and the two stakes are under the new name", async () => {
+    const { e, ids, stageId, potId } = await drawnOut(null);
+    await signIn(e.eventId, e.email("Ann"));
+    expect(await renameBet(stageId, "Group 1", OWN_NAME)).toEqual({ ok: true });
+    expect(await nameOf(potId)).toBe(OWN_NAME);
+    expect(await thePot(potId)).toEqual({ buyInCents: 500, staked: [ids.Ann, ids.Bea].sort(), asked: [] });
+  });
+
+  it("CONTROL: the name put down is Cat's, who is still in the group: Ann's rename is taken", async () => {
+    const { e, ids, stageId, potId } = await drawnOut("Cat");
+    await signIn(e.eventId, e.email("Ann"));
+    expect(await renameBet(stageId, "Group 1", OWN_NAME)).toEqual({ ok: true });
+    expect(await nameOf(potId)).toBe(OWN_NAME);
+    expect(await thePot(potId)).toEqual({ buyInCents: 500, staked: [ids.Ann, ids.Bea].sort(), asked: [ids.Cat] });
+  });
+
+  it("CONTROL: the desk gives it a name of its own with Eve's name on it: taken", async () => {
+    const { e, ids, stageId, potId } = await drawnOut("Eve");
+    await signIn(e.eventId, SECRETARY);
+    expect(await renameBet(stageId, "Group 1", OWN_NAME)).toEqual({ ok: true });
+    expect(await nameOf(potId)).toBe(OWN_NAME);
+    expect(await thePot(potId)).toEqual({ buyInCents: 500, staked: [ids.Ann, ids.Bea].sort(), asked: [ids.Eve] });
   });
 });
