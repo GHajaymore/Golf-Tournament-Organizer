@@ -1,0 +1,56 @@
+[
+  {
+    "what": "the hold is taken out of the guests waiting on Players (QA 85.3 fault 4): the next guest's Approve, come to stand under the finger, takes the repeat tap",
+    "file": "src/components/GuestEntryStaff.tsx",
+    "from": "        <div key={r.id} {...moved}>",
+    "to": "        <div key={r.id} data-moved={moved ? \"\" : undefined}>",
+    "spec": "e2e/a-second-tap-takes-nobody-else.spec.ts",
+    "project": "phone",
+    "grep": "Approve a guest on Players"
+  },
+  {
+    "what": "the hold is taken out of Didn't turn up on a league match whose pairs carry two players' names: the first pair's name, drawn under the lower part of the asking press, takes the repeat tap",
+    "file": "src/components/AbsentPair.tsx",
+    "from": "  const unread = useSecondTap(String(asking));",
+    "to": "  const unread = useSecondTap(\"\");",
+    "spec": "e2e/a-second-tap-in-the-last-places.spec.ts",
+    "project": "phone",
+    "grep": "pairs are named as the app names them"
+  },
+  {
+    "what": "the hold is taken out of Change result on the play-off for third: Clear the result takes the repeat tap",
+    "file": "src/components/KnockoutTies.tsx",
+    "from": "  const unread = useSecondTap(String(armed));",
+    "to": "  const unread = useSecondTap(\"\");",
+    "spec": "e2e/a-second-tap-in-the-last-places.spec.ts",
+    "project": "phone",
+    "grep": "Change result on the play-off for third"
+  },
+  {
+    "what": "DA1 a press that asks first does it at once: Draw again draws at one tap",
+    "file": "src/components/ConfirmButton.tsx",
+    "from": "      onClick={() => setArmed(true)}",
+    "to": "      onClick={() => onConfirm()}",
+    "spec": "e2e/draw-again-under-the-finger.spec.ts",
+    "project": "small-phone",
+    "grep": "top left corner"
+  },
+  {
+    "what": "DA2 the same, at the panel's own rows",
+    "file": "src/components/ConfirmButton.tsx",
+    "from": "      onClick={() => setArmed(true)}",
+    "to": "      onClick={() => onConfirm()}",
+    "unit": [
+      "src/lib/__tests__/the-press-the-words-name-is-there.test.tsx"
+    ]
+  },
+  {
+    "what": "the hold is taken out of the approval list on Score entry (QA 85.3 fault 7): the list moving no longer holds the next card's Approve anyway",
+    "file": "src/components/RoundApproval.tsx",
+    "from": "  const moved = useSecondTap([...attention.map((e) => e.id), ...approved.map((e) => e.id), note, refusal]);",
+    "to": "  const moved = useSecondTap(\"\");",
+    "unit": [
+      "src/lib/__tests__/the-approval-list-holds-a-second-tap.test.tsx"
+    ]
+  }
+]
