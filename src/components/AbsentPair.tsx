@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { markAbsentPair } from "@/app/actions/league";
 import { ScopeLockMark } from "@/components/ScopeLockBanner";
 import { useCaughtUp } from "@/components/useAction";
+import { useSecondTap } from "@/components/useSecondTap";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { BOTH_ABSENT, BOTH_DID_NOT, DID_NOT_TURN_UP, PUT_IT_BACK } from "@/lib/domain/absent-pair";
 
@@ -30,6 +31,8 @@ export function AbsentPair({
 }) {
   const caughtUp = useCaughtUp();
   const [asking, setAsking] = useState(false);
+  // A double tap must not say who was missing, nor put back what it has just said.
+  const unread = useSecondTap([String(asking), String(recorded)]);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -48,7 +51,7 @@ export function AbsentPair({
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {locked && <ScopeLockMark />}
         {recorded ? (
-          <button type="button" className="btn btn-ghost" aria-label={`${PUT_IT_BACK}: ${match}`} disabled={pending || locked} onClick={() => say("")}>
+          <button type="button" className="btn btn-ghost" aria-label={`${PUT_IT_BACK}: ${match}`} disabled={pending || locked} {...unread} onClick={() => say("")}>
             {PUT_IT_BACK}
           </button>
         ) : !asking ? (
@@ -67,7 +70,7 @@ export function AbsentPair({
               Who did not turn up?
             </span>
             {[...pairs.map((p) => [p.id, p.name] as const), [BOTH_ABSENT, BOTH_DID_NOT] as const].map(([id, label]) => (
-              <button key={id} type="button" className="btn btn-secondary" disabled={pending || locked} onClick={() => say(id)}>
+              <button key={id} type="button" className="btn btn-secondary" disabled={pending || locked} {...unread} onClick={() => say(id)}>
                 {label}
               </button>
             ))}
