@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { prisma, makeClub, dropClub, makeEvent, signIn, centre, saidBeside } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSession, centre, saidBeside } from "./rounds-fixture";
+import { live } from "./live";
 import { consoleUrl } from "../src/lib/console-url";
 
 /**
@@ -108,6 +109,121 @@ test("a crew's game is renamed with its pots and its people, and a clash with an
     // The box stays open with what was typed, so the name can be changed and saved again.
     await saidBeside(refused, save, "renaming onto another crew's game");
     await expect(card.locator(".field", { has: page.getByText("What to call it", { exact: true }) }).locator("input"), "a refused name was thrown away").toHaveValue(OTHER);
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * A NAMED GAME IS BETWEEN THE PLAYERS IN IT; ONLY THE FIELD'S OWN GAME TAKES IN THE FIELD (Golf, 30 Dec 2026).
+ *
+ * Three of six are ticked into a birdie pot under a name of their own. The secretary presses "Everyone in the field" on it: the
+ * press is answered in words beside the choice, the game is still one people are ticked into, and the three are still the three.
+ * Every figure, and the games that do take everyone, are on real rows: `opt-out-pots.audit.test.ts`.
+ */
+test("a game under a name of its own is not set to everyone in the field, and the secretary reads why where the choice was pressed", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = `zz-sge-${testInfo.project.name}`;
+  await dropClub(mark).catch(() => {});
+  const club = await makeClub(mark);
+  const NAME = "Sunday Swindle";
+  try {
+    const { event, stages, players } = await makeEvent(club, "Saturday Medal", { status: "live", stages: [{}], players: 6 });
+    const crew = players.slice(0, 3);
+    const birdies = await prisma.sideGame.create({ data: { eventId: event.id, stageId: stages[0].id, kind: "birdies", groupKey: NAME, buyInCents: 200, entryMode: "opt-in" } });
+    await prisma.sideGameEntry.createMany({ data: crew.map((p) => ({ sideGameId: birdies.id, playerId: p.id, confirmed: true })) });
+    const stored = async () => {
+      const g = await prisma.sideGame.findUniqueOrThrow({ where: { id: birdies.id }, include: { entrants: true } });
+      return { entryMode: g.entryMode, staked: g.entrants.filter((e) => e.confirmed && !e.excluded).map((e) => e.playerId).sort() };
+    };
+    await signIn(context, baseURL!, club, event.id);
+
+    await openSideGames(page);
+    const card = page.locator(".card", { has: page.locator(".card-title", { hasText: `${NAME} — side game` }) }).last();
+    await expect(card, `Side games has no card for ${NAME}`).toBeVisible();
+    const choice = card.getByRole("button", { name: "Everyone in the field", exact: true });
+    await expect(choice, "the card does not offer how the game fills").toBeVisible();
+    await live(choice, "the choice of how the game fills");
+    const said = page.locator("main").getByRole("alert").filter({ hasText: /[a-z]/i });
+    await expect(said, "CONTROL: a refusal is on the screen before anything was pressed").toHaveCount(0);
+    await centre(choice);
+    await choice.click();
+    await expect(said.first(), "a named game is between the players in it: set to everyone in the field, it was not answered in words").toBeVisible();
+    expect(await stored(), "a named game took in the whole field").toEqual({ entryMode: "opt-in", staked: crew.map((p) => p.id).sort() });
+    await saidBeside(said.first(), choice, "setting a named game to everyone in the field");
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * A GROUP'S GAME KEEPS ITS NAME WHILE AN ASK FROM SOMEBODY NO LONGER IN THE GROUP IS ON IT (QA, 1 Jan 2027).
+ *
+ * Group 1's skins has two stakes in it and a name put down by somebody the sheet has since drawn into Group 2. One of the two who
+ * paid, on her own phone, gives the game a name of its own: she is told why not in the rename box, where Save name was pressed,
+ * the game is still Group 1's, and the name put down is still only put down. Real rows: the people file's Part 6.
+ */
+test("a group's game with a name put down by somebody drawn out of the group is not renamed by its players, and she reads why in the rename box", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "member");
+  const mark = `zz-sgf-${testInfo.project.name}`;
+  await dropClub(mark).catch(() => {});
+  const club = await makeClub(mark);
+  const [GROUP, OWN] = ["Group 1", "Lunch Club"];
+  try {
+    const { event, stages, players } = await makeEvent(club, "Saturday Medal", {
+      status: "live", stages: [{}], players: 5, event: { moneyMode: "split", launchedAt: new Date() },
+    });
+    const stageId = stages[0].id;
+    const [she, partner, third, drawnOut, fifth] = players;
+    const groups = [
+      { name: GROUP, startHole: 1, time: "8:00 AM", playerIds: [she.id, partner.id, third.id] },
+      { name: "Group 2", startHole: 1, time: "8:10 AM", playerIds: [drawnOut.id, fifth.id] },
+    ];
+    await prisma.stage.update({ where: { id: stageId }, data: { teeSheet: JSON.stringify({ savedAt: "", startType: "tee", groups, byHand: [] }) } });
+    const skins = await prisma.skinsPot.create({ data: { eventId: event.id, stageId, groupKey: GROUP, net: true, scope: "full", buyInCents: 500 } });
+    await prisma.skinsEntry.createMany({
+      data: [
+        { potId: skins.id, playerId: she.id, confirmed: true },
+        { potId: skins.id, playerId: partner.id, confirmed: true },
+        { potId: skins.id, playerId: drawnOut.id, confirmed: false },
+      ],
+    });
+    const stored = async () => {
+      const pot = await prisma.skinsPot.findUniqueOrThrow({ where: { id: skins.id }, include: { entrants: true } });
+      return {
+        name: pot.groupKey,
+        staked: pot.entrants.filter((e) => e.confirmed).map((e) => e.playerId).sort(),
+        asked: pot.entrants.filter((e) => !e.confirmed).map((e) => e.playerId),
+      };
+    };
+    const asItWas = { name: GROUP, staked: [she.id, partner.id].sort(), asked: [drawnOut.id] };
+    const member = await memberSession(event.id, she.email, she.name);
+    await signInWith(context, baseURL!, member.session, event.id);
+
+    await page.goto(`/group-games?round=${stageId}&bust=${Date.now()}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Side games" }), "Side games has not drawn for her").toBeVisible({ timeout: 30_000 });
+    const card = page.locator(".card", { has: page.getByText(`${GROUP} — Skins — net · All 18`, { exact: true }) }).last();
+    await expect(card, `Side games has no card for ${GROUP}'s skins`).toBeVisible();
+    const rename = card.getByRole("button", { name: "Rename", exact: true });
+    await live(rename, "Rename");
+    await centre(rename);
+    await rename.click();
+    const box = card.locator(".field", { has: page.getByText("What to call it", { exact: true }) }).locator("input");
+    await expect(box).toHaveValue(GROUP);
+    await box.fill(OWN);
+    const save = card.getByRole("button", { name: "Save name", exact: true });
+    await save.click();
+    const refused = card.locator(".form-error").filter({ hasText: /[a-z]/i });
+    await expect(refused.first(), "a group's game keeps its name while an ask from somebody no longer in the group is on it: the rename was not answered in words").toBeVisible();
+    expect(await stored(), "the game was renamed, or the name put down was moved").toEqual(asItWas);
+    await saidBeside(refused.first(), save, "renaming a group's game with an outside ask on it");
+    await expect(box, "the name she typed was thrown away").toHaveValue(OWN);
   } finally {
     await dropClub(mark);
   }

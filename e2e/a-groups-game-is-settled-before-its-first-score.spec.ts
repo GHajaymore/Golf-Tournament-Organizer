@@ -119,3 +119,47 @@ test("a stake typed after the first score of the game's people is refused in wor
   }
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+/**
+ * A STAKE STANDS ONCE SOMEBODY WHO PAID IT HAS LEFT (Golf, 30 Dec 2026). A game's price is agreed by everybody in it, and those
+ * still playing never change it for somebody who has gone. Ambrose has paid his $5 into Larch four's Birdie pot and withdraws
+ * before anybody has a score, after Perpetua's screen was drawn. She types 20 over the 5 and leaves the box: she is told why in
+ * words on the card, the box goes back to 5, and the club holds the $5 it held. Every other door, and the money, is on real rows.
+ */
+test("a stake typed after somebody who paid it has left is answered in words, and the box goes back to what the club holds", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "the phone, where a player keeps her games");
+  test.setTimeout(120_000);
+  const mark = `zz-ggl-${testInfo.project.name}`;
+  const errors: string[] = [];
+  try {
+    const club = await aClub(mark);
+    const held = async () => (await prisma.sideGame.findUniqueOrThrow({ where: { id: club.gameId }, select: { buyInCents: true } })).buyInCents;
+    const context = await signedIn(browser, testInfo, baseURL!, club.userId, club.eventId);
+    try {
+      const page = await context.newPage();
+      watchPageErrors(page, errors, "member");
+      await page.goto(`/group-games?round=${club.stageId}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Side games" }), "Side games has not drawn").toBeVisible({ timeout: 30_000 });
+      const card = page.locator("section.card, div.card", { has: page.locator(".card-title", { hasText: `${LARCH_FOUR} — side game` }) });
+      const box = card.getByLabel("Stake for Birdie pot");
+      await expect(box, "Side games draws her no box for the game she is in").toHaveValue(/^5(\.00)?$/, { timeout: 30_000 });
+      await expect(box, "CONTROL: nobody has left, and her box is greyed").toBeEnabled();
+      await live(box, "the Birdie pot's stake");
+      const wordsOn = async () => (await card.innerText()).replace(/\s+/g, " ").trim().length;
+      const before = await wordsOn();
+
+      // Ambrose withdraws after her screen was drawn. His $5 stays in the game: withdrawing is not a refund.
+      await prisma.player.update({ where: { id: club.ambrose }, data: { status: "withdrawn" } });
+      await box.fill("20");
+      await box.press("Tab");
+      await expect(box, "a stake stands once somebody who paid it has left: the box did not go back to the $5 the club holds").toHaveValue(/^5(\.00)?$/, { timeout: 20_000 });
+      await expect.poll(wordsOn, { timeout: 20_000, message: "she is not told why on the card, in words" }).toBeGreaterThan(before + 20);
+      expect(await held(), "the club no longer holds the $5 that was agreed").toBe(500);
+    } finally {
+      await context.close();
+    }
+  } finally {
+    await sweep(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
