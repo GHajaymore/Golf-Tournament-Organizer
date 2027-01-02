@@ -13,6 +13,8 @@ import { useClubCard, type CardQuestion, type ClubAnswer } from "./useClubCard";
 import { CardConflict } from "./CardConflict";
 import { CertifiedCard, OtherThanCertified, useTakenOff } from "./CertifiedCard";
 import { Icon } from "./Icon";
+import { ConfirmButton } from "./ConfirmButton";
+import { useSecondTap } from "./useSecondTap";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { cardTotals, TOTAL_LABEL } from "@/lib/domain/card-totals";
 import { computeStrokeCard, stablefordPointsForHole, modifiedStablefordForHole } from "@/lib/domain/stroke";
@@ -70,6 +72,7 @@ export function PlayCardStep(props: PlayProps) {
   const [opens, setOpens] = useStateHere<CardOpens | null>(props.certifiedOpens ?? (props.signed ? asCertified : null));
   /** A certified card takes no score until its player opens it (Rule 3.3b(2)), flagged since or not, as on My card. */
   const shut = props.signs !== false && certificateStands(flagged ? "disputed" : certified ? "certified" : "entered", opens !== null);
+  const signedNow = useSecondTap(String(shut)); // the new look: Change my card takes no tap as it comes to stand where Certify was
   /** Said, and to be taken back: once the committee approves the card it is theirs, and says so. */
   const saysFlagged = flagged && opens !== "approved";
   /** Signed: nothing found on this phone goes over it unasked. */
@@ -395,12 +398,18 @@ export function PlayCardStep(props: PlayProps) {
       </p>
     </div>
   );
-  const signOut = (
+  const leave = () => startTransition(async () => { await leavePlay(); window.location.reload(); });
+  // The new look: Sign out asks first. What stands over it gets shorter as it is answered, and it came up under a second tap.
+  const signOut = props.frame ? (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+      <ConfirmButton label="Sign out" title="Sign out" icon="sign-out" confirmLabel="Yes, sign out" keepLabel="Stay" className="btn btn-ghost" onConfirm={leave} />
+    </div>
+  ) : (
     <button
       type="button"
       className="btn btn-ghost"
       style={{ alignSelf: "flex-start", marginTop: 12 }}
-      onClick={() => startTransition(async () => { await leavePlay(); window.location.reload(); })}
+      onClick={leave}
     >
       Sign out
     </button>
@@ -588,7 +597,7 @@ export function PlayCardStep(props: PlayProps) {
             it&rsquo;s wrong.
           </p>
         )}
-        {shut && !open && <CertifiedCard opens={opens ?? asCertified} flagged={saysFlagged} lead={changeLeads} complete={cardComplete} busy={pending} onChange={changeCard} />}
+        {shut && !open && <CertifiedCard opens={opens ?? asCertified} flagged={saysFlagged} lead={changeLeads} complete={cardComplete} busy={pending} onChange={changeCard} frame={props.frame ? { hold: signedNow } : undefined} />}
         {/* On a card flagged after it was certified it takes the flag back. */}
         {props.signs !== false && cardComplete && (!shut || (saysFlagged && !open)) && (
         <>

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { Icon } from "./Icon";
+import type { useSecondTap } from "./useSecondTap";
 import { CERTIFIED_LINE, flaggedLine, itOpens, otherThanCertifiedWords, takenOffWords, type CardOpens } from "@/lib/domain/card-approval";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { certifiedHereKey } from "@/lib/domain/pending-card";
@@ -14,14 +15,14 @@ import { answerOf, answersOf, holeWords, sameAnswer, type KeptHole } from "@/lib
  */
 const BUTTON = "Change my card";
 
-export function CertifiedCard({ opens, flagged, lead, complete, busy, onChange }: { opens: CardOpens; flagged: boolean; lead: boolean; /** Every hole is on it. */ complete: boolean; busy: boolean; onChange: () => void }) {
+export function CertifiedCard({ opens, flagged, lead, complete, busy, onChange, frame }: { opens: CardOpens; flagged: boolean; lead: boolean; /** Every hole is on it. */ complete: boolean; busy: boolean; onChange: () => void; /** The new look: the button stands clear of where Certify stood, and takes no tap as it comes to stand there (its screen's `useSecondTap`). */ frame?: { hold: ReturnType<typeof useSecondTap> } }) {
   return (
     <div style={{ marginTop: 10 }}>
       <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, ...(flagged ? { color: "var(--color-danger)" } : {}) }}>
         <Icon name={flagged ? "warning-circle" : "check"} /> {flagged ? flaggedLine(opens, complete) : CERTIFIED_LINE[opens]}
       </p>
       {itOpens(opens) && (
-        <button type="button" className={lead ? "btn btn-primary" : "btn btn-secondary"} disabled={busy} onClick={onChange} style={{ width: "100%", minHeight: 52, marginTop: 10 }}>
+        <button type="button" className={lead ? "btn btn-primary" : "btn btn-secondary"} disabled={busy} {...frame?.hold} onClick={onChange} style={{ width: "100%", minHeight: 52, marginTop: frame ? 34 : 10 }}>
           {BUTTON}
         </button>
       )}

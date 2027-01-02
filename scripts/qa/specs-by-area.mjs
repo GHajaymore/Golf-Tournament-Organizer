@@ -374,6 +374,8 @@ export const AREAS = {
       "e2e/player-one-screen.spec.ts",
       // Page 83, build A: the player's new frame behind its switch (one bar, the name opens, Play suspended held over the tabs).
       "e2e/player-frame.spec.ts",
+      // 2 Jan 2027: the new look takes its second-tap rows (Forget me on this phone, Confirm my card, Certify my card), at 393 and 320.
+      "e2e/player-frame-second-taps.spec.ts",
       "e2e/player-help-search.spec.ts",
       "e2e/player-words.spec.ts",
       "e2e/player-calendar.spec.ts",

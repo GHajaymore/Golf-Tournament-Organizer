@@ -44,6 +44,7 @@ import { notInItWords, signsCards } from "@/lib/tournament-shape";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { CourseChosenNote } from "@/components/CourseChosenNote";
 import { courseChosenNotes } from "@/lib/services/course-chosen-notes";
+import { playerFrameShown } from "@/lib/domain/console-merges";
 
 export const metadata = screenMetadata("/me/card");
 
@@ -60,7 +61,7 @@ export const metadata = screenMetadata("/me/card");
  * all — and the save action enforces it independently, because hiding a
  * screen stops nobody from calling the action.
  */
-export default async function PlayCardPage({ searchParams }: { searchParams: Promise<{ round?: string }> }) {
+export default async function PlayCardPage({ searchParams }: { searchParams: Promise<{ round?: string; stepper?: string; build?: string }> }) {
   const session = await requirePlayingViewer();
   const state = await loadEventState(session.eventId);
   if (!state) redirect("/");
@@ -612,6 +613,7 @@ async function myCard({ session, state, me, asked, drawing }: { session: Viewer;
       // stops there, and saying "it's with the committee now" is a wait that
       // never ends. A casual round is exactly that case.
       staffApproves={!allowsAutoConfirm(settings)}
+      frame={await searchParams.then((q) => playerFrameShown(`?stepper=${q.stepper}&build=${q.build}`))}
       // A casual card is never signed or disputed — `signsCards`.
       signs={signsCards(state.event.shape)}
       // The club's badge at the head of the card, so the card a player holds

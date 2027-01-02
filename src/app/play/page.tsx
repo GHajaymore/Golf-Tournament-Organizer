@@ -27,6 +27,7 @@ import type { HoleResult } from "@/lib/domain/types";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { PlayClient } from "@/components/PlayClient";
+import { playerFrameShown } from "@/lib/domain/console-merges";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { distanceUnitFor } from "@/lib/services/round-card";
 import { NOINDEX } from "@/lib/site";
@@ -62,7 +63,7 @@ export const dynamic = "force-dynamic";
 // Reached with a Round Code, and it renders the field's names once redeemed.
 export const metadata = { title: "Enter your score", robots: NOINDEX };
 
-export default async function PlayPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
+export default async function PlayPage({ searchParams }: { searchParams: Promise<{ m?: string; stepper?: string; build?: string }> }) {
   const session = await getPlaySession();
 
   // Out of the field since they opened their card: said, with what to do, above the box for another code.
@@ -120,7 +121,7 @@ async function pairsOf(stageId: string) {
   return matches.map((m) => ({ id: m.id, seen: sidesOf(m) }));
 }
 
-async function playRound({ session, searchParams }: { session: PlaySession; searchParams: Promise<{ m?: string }> }) {
+async function playRound({ session, searchParams }: { session: PlaySession; searchParams: Promise<{ m?: string; stepper?: string; build?: string }> }) {
   /**
    * EVERY MATCH THIS PLAYER HAS IN THE ROUND, not an arbitrary one.
    *
@@ -132,7 +133,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
    * own matches are ever looked up, so a forged `m` finds nothing and falls
    * back to the first — and the save re-checks membership regardless.
    */
-  const { m: pickedMatch } = await searchParams;
+  const { m: pickedMatch, stepper, build } = await searchParams;
   /**
    * AND THE SIDES THIS PLAYER IS ON IN THIS ROUND (2026-10-16).
    *
@@ -503,6 +504,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
           keptCards={keptCards}
         expiryShort={expiryLine}
           stage="card"
+          frame={playerFrameShown(`?stepper=${stepper}&build=${build}`)}
           stageId={session.stageId}
           playerId={session.playerId}
           brand={brand}

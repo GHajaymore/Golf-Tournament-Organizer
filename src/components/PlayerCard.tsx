@@ -33,6 +33,7 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { startDictation, type Dictation } from "@/lib/dictation";
 import { parseStrokesTranscript, strokesStop } from "@/lib/domain/spoken-figures";
 import { ConfirmButton } from "./ConfirmButton";
+import { useSecondTap } from "./useSecondTap";
 import { GroupScoring, type GroupPartner } from "./GroupScoring";
 import type { PinSheet } from "@/lib/domain/pin-sheet";
 
@@ -106,7 +107,9 @@ function OneCard({
   pins = [],
   firstHole = 1,
   rulesHref,
+  frame,
 }: {
+  frame?: boolean; // the player's new look, read by the page (`playerFrameShown`): Change my card stands clear of Certify, and takes no tap as it comes
   /**
    * This tournament's own rules page, folded into the card's one "Rules"
    * line beside the Rules of Golf citation. The page used to print it as a
@@ -329,6 +332,7 @@ function OneCard({
   const locked = state === "approved";
   /** A certified card takes no score until its player opens it (Rule 3.3b(2)), flagged since or not. A casual card is never certified (`signs`). */
   const shut = signs && certificateStands(state, opens !== null);
+  const signedNow = useSecondTap(String(shut));
   const flagged = state === "disputed";
   /** Whether a spoken score may go on this card, as of now: the speech ends seconds after the press. */
   const shutAs: ShutToSpeech = locked ? "approved" : shut ? "certified" : "";
@@ -1311,7 +1315,7 @@ function OneCard({
               it&rsquo;s wrong.
             </p>
           )}
-          {shut && !approvedSince && !chooser && <CertifiedCard opens={opens ?? asCertified} flagged={flagged} lead={changeLeads} complete={complete} busy={pending} onChange={() => change()} />}
+          {shut && !approvedSince && !chooser && <CertifiedCard opens={opens ?? asCertified} flagged={flagged} lead={changeLeads} complete={complete} busy={pending} onChange={() => change()} frame={frame ? { hold: signedNow } : undefined} />}
           {/* On a card flagged after it was certified it takes the flag back. */}
           {signs && !approvedSince && complete && (!shut || (flagged && !chooser)) && (
             <>

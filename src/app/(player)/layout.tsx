@@ -187,7 +187,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
     : { locale: DEFAULT_LOCALE, currency: DEFAULT_CURRENCY };
   // Drawn once, by today's header or by the new frame's bar (`PlayerBar`): the same two presses in either look.
   const viewsAsStaff = session.viewRole === "admin" || session.viewRole === "assistant";
-  const leave = guest ? <GuestForget /> : <PlayerSignOut name={session.name} />;
+  const leave = guest ? <GuestForget frame={frame} /> : <PlayerSignOut name={session.name} />;
   const messages = ctx && (
           <Link
             href="/me/messages"

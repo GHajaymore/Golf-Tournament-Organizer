@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CertifiedCard } from "@/components/CertifiedCard";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { GuestForget } from "@/components/GuestLinkControls";
 import { SECOND_TAP_MS, useSecondTap } from "@/components/useSecondTap";
 import { act, pressable, type Pressable } from "./pressable";
 import { readSource } from "./source";
+
+// A guest's press reaches the club and this phone's alerts: neither is there to reach, and no row here lets the yes through.
+vi.mock("@/app/actions/player-link", () => ({ choosePlayerView: async () => {}, forgetThisPhone: async () => {} }));
+vi.mock("@/lib/push-client", () => ({ thisDevicesPushEndpoint: async () => "" }));
 
 /**
  * A SECOND TAP TAKES NOBODY ELSE (1 Jan 2027). The walk on a real page is `e2e/a-second-tap-takes-nobody-else.spec.ts` and
@@ -115,6 +123,9 @@ const PLACES: [file: string, spreads: string, times: number][] = [
   ["ConfirmButton", "{...unread}", 1],
   ["ClearScores", "{...unread}", 1],
   ["PlayGroupKeeping", "{...unread}", 4],
+  // The player's new look (2 Jan 2027): held there only, so each is spread behind the look's own word.
+  ["GuestLinkControls", "{...(frame ? unread : undefined)}", 1],
+  ["CertifiedCard", "{...frame?.hold}", 1],
 ];
 
 it.each(PLACES)("%s holds its presses by the one rule", (file, spreads, times) => {
@@ -122,4 +133,94 @@ it.each(PLACES)("%s holds its presses by the one rule", (file, spreads, times) =
   // A card that is handed its screen's hold names the rule in its type.
   expect(src).toContain("useSecondTap");
   expect(src.split(spreads).length - 1).toBe(times);
+});
+
+/**
+ * THE PLAYER'S NEW LOOK (2 Jan 2027; QA 85.4, 93.1, 93.4). Three presses of a player's own screens came to stand where another had just
+ * been pressed. Each is held, or asks first, in the new look only: today's screens are as they were. On a real page, at 393 and 320:
+ * `e2e/player-frame-second-taps.spec.ts`.
+ */
+describe("the player's new look: what comes to stand where a press was takes no tap from it", () => {
+  it("Forget me on this phone: 250 ms after it asks the yes takes no tap, and Keep does; a second later the yes takes one", async () => {
+    screen = await pressable(<GuestForget frame />);
+    expect(tap(screen.button(/Forget me on this phone/)), "the asking press, which was always there").toBe(true);
+    later(250);
+    expect(tap(screen.button("Forget")), "the repeat of the tap that asked").toBe(false);
+    expect(screen.button("Forget").props["aria-disabled"], "a browser test's click waits for this").toBe(true);
+    expect(tap(screen.button("Keep")), "Keep is never held").toBe(true);
+    tap(screen.button(/Forget me on this phone/));
+    later(1_000);
+    expect(screen.button("Forget").props["aria-disabled"]).toBeUndefined();
+    expect(screen.button("Forget").props.onClickCapture, "read, it is a press again").toBeUndefined();
+  });
+
+  it("today's look is as it was: the yes is not held", async () => {
+    screen = await pressable(<GuestForget />);
+    tap(screen.button(/Forget me on this phone/));
+    expect(screen.button("Forget").props["aria-disabled"]).toBeUndefined();
+    expect(screen.button("Forget").props.onClickCapture).toBeUndefined();
+  });
+
+  /** A card's screen as `PlayCardStep` and `PlayerCard` hand their hold on: Certify leaves, and the certified card is drawn in its place. */
+  function OwnCard({ frame, signed = false, onChange }: { frame: boolean; signed?: boolean; onChange: () => void }) {
+    const [shut, setShut] = useState(signed);
+    const signedNow = useSecondTap(String(shut));
+    if (!shut) {
+      return (
+        <button type="button" onClick={() => setShut(true)}>
+          Certify my card
+        </button>
+      );
+    }
+    return <CertifiedCard opens="minutes" flagged={false} lead={false} complete busy={false} onChange={onChange} frame={frame ? { hold: signedNow } : undefined} />;
+  }
+
+  it("Change my card: as it comes to stand where Certify was it takes no tap; a second later it opens the card", async () => {
+    const opened = vi.fn();
+    screen = await pressable(<OwnCard frame onChange={opened} />);
+    tap(screen.button("Certify my card"));
+    later(250);
+    expect(tap(screen.button("Change my card")), "the repeat of the tap that certified").toBe(false);
+    expect(opened).not.toHaveBeenCalled();
+    later(750);
+    expect(tap(screen.button("Change my card"))).toBe(true);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it("a card that was certified when the page opened takes its tap at once, and so does today's look", async () => {
+    const opened = vi.fn();
+    screen = await pressable(<OwnCard frame signed onChange={opened} />);
+    expect(tap(screen.button("Change my card"))).toBe(true);
+    screen.close();
+    screen = await pressable(<OwnCard frame={false} onChange={opened} />);
+    tap(screen.button("Certify my card"));
+    expect(tap(screen.button("Change my card")), "today's screen is as it was").toBe(true);
+    expect(opened).toHaveBeenCalledTimes(2);
+  });
+
+  it("Change my card stands 34 under the certified line in the new look, and 10 today", () => {
+    const card = (frame: boolean) => renderToStaticMarkup(<CertifiedCard opens="approval" flagged={false} lead={false} complete busy={false} onChange={() => {}} frame={frame ? { hold: undefined } : undefined} />);
+    expect(card(true)).toMatch(/<button[^>]*margin-top:34px[^>]*>Change my card/);
+    expect(card(false)).toMatch(/<button[^>]*margin-top:10px[^>]*>Change my card/);
+  });
+
+  it("each card hands Change my card its own screen's hold, and Sign out on a round code's card asks first", () => {
+    for (const [file, look] of [
+      ["PlayCardStep", "props.frame"],
+      ["PlayerCard", "frame"],
+    ]) {
+      const src = readSource(`src/components/${file}.tsx`);
+      expect(src, file).toContain("const signedNow = useSecondTap(String(shut));");
+      expect(src.split(`frame={${look} ? { hold: signedNow } : undefined}`).length - 1, file).toBe(1);
+    }
+    const code = readSource("src/components/PlayCardStep.tsx");
+    // Today's Sign out is the other arm, and leaves at once: the new look's is the one question everywhere (`ConfirmButton`).
+    expect(code).toMatch(/const signOut = props\.frame \? \(\s*<div[^>]*>\s*<ConfirmButton label="Sign out"[^>]*onConfirm=\{leave\} \/>/);
+    expect(code).toMatch(/const leave = \(\) => startTransition\(async \(\) => \{ await leavePlay\(\);/);
+    expect(code.split("{leave}").length - 1, "the new look's yes and today's Sign out are the one way out").toBe(2);
+    // The two pages read the look where the layout does: on the server, from the address.
+    expect(readSource("src/app/play/page.tsx")).toMatch(/frame=\{playerFrameShown\(`\?stepper=\$\{stepper\}&build=\$\{build\}`\)\}/);
+    expect(readSource("src/app/(player)/me/card/page.tsx")).toMatch(/frame=\{await searchParams\.then\(\(q\) => playerFrameShown\(`\?stepper=\$\{q\.stepper\}&build=\$\{q\.build\}`\)\)\}/);
+    expect(readSource("src/app/(player)/layout.tsx")).toContain("<GuestForget frame={frame} />");
+  });
 });
