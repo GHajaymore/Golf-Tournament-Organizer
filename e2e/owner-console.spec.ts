@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { test, expect } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 import { innerTextsOf } from "./firefox-two-worlds";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { E2E_OWNER_EMAIL } from "./owner-email.mjs";
@@ -358,4 +359,78 @@ test("the owner sets a club's tier, a price, a limit, and makes, pauses and rest
   });
 
   expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * GO LIVE IS NOT ANSWERED BY THE TAP THAT ASKED IT (QA 85.4's last unsettled place; the Test Engineer, 2 Jan 2027).
+ *
+ * The switch asks once more in a dialog made by hand (`OwnerAccounts`), not `ConfirmButton`: its "Yes, go live" takes a tap
+ * the moment it is drawn, and it is drawn in the middle of the screen whatever the page is scrolled to. So wherever Go live
+ * stands under it, a thumb that comes down twice has asked AND answered, and TourneyHQ is open to everybody unread.
+ *
+ * The yes is measured first (asked by name, then kept held). The page is scrolled to put Go live under it, and the part of
+ * the press that stands under the yes is tapped twice on ONE pixel, 250 ms apart. The truth is the switch's own row.
+ * WHERE NO PART OF GO LIVE CAN STAND UNDER THE YES AT THAT SIZE THE ROW PASSES AND SAYS SO, with both measurements.
+ *
+ * Last in the file: the tests here run in order, and a red one stops those after it.
+ */
+test("Go live tapped twice on one spot, 250 ms apart: where the dialog's yes comes up under the finger, nothing goes live unread", async ({ page, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const wide = page.viewportSize()?.width ?? 0;
+  const says = (what: string) => void testInfo.annotations.push({ type: "answer", description: `at ${wide} px ${what}` });
+  const switched = () => prisma.platformSetting.findUnique({ where: { key: "signins" }, select: { value: true } });
+  await page.context().addCookies([{ name: "ng_session", value: cookies.owner, url: baseURL! }]);
+  await prisma.platformSetting.deleteMany({ where: { key: "signins" } });
+  await page.goto(`/owner?tab=accounts&bust=${Date.now()}`);
+  const goLive = page.locator("#accounts").getByRole("button", { name: OWNER_CARD.goLive });
+  await expect(goLive, "CONTROL: the Accounts card does not offer Go live").toBeVisible({ timeout: 20_000 });
+  await live(goLive, "Go live");
+  const dialog = page.getByRole("dialog", { name: OWNER_CARD.goLiveTitle });
+  const yes = dialog.getByRole("button", { name: OWNER_CARD.goLiveConfirm });
+
+  // Where the yes is drawn: asked once by name, measured, and kept held.
+  await goLive.click();
+  await expect(yes, "CONTROL: Go live did not ask first").toBeVisible();
+  const y = (await yes.boundingBox())!;
+  await dialog.getByRole("button", { name: OWNER_CARD.keepHeld }).click();
+  await expect(dialog, "CONTROL: Keep it held did not close the question").toHaveCount(0);
+  expect(await switched(), "CONTROL: asking, and keeping it held, stored something").toBeNull();
+
+  // Go live brought under it, as far as the page scrolls: whatever scrolls the card is moved, the document where nothing else does.
+  await page.addStyleTag({ content: "* { overflow-anchor: none !important }" });
+  const was = (await goLive.boundingBox())!;
+  await goLive.evaluate((el, by) => {
+    let at: Element | null = el.parentElement;
+    while (at && !(at.scrollHeight > at.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(at).overflowY))) at = at.parentElement;
+    (at ?? document.scrollingElement ?? document.documentElement).scrollBy(0, by);
+  }, was.y + was.height / 2 - (y.y + y.height / 2));
+  await page.waitForTimeout(250);
+  const p = (await goLive.boundingBox())!;
+  const [left, right] = [Math.max(p.x, y.x), Math.min(p.x + p.width, y.x + y.width)];
+  const [top, bottom] = [Math.max(p.y, y.y), Math.min(p.y + p.height, y.y + y.height)];
+  const drawn = `Go live stands at x ${Math.round(p.x)} to ${Math.round(p.x + p.width)}, y ${Math.round(p.y)} to ${Math.round(p.y + p.height)}; the dialog's yes at x ${Math.round(y.x)} to ${Math.round(y.x + y.width)}, y ${Math.round(y.y)} to ${Math.round(y.y + y.height)}`;
+  if (right - left < 8 || bottom - top < 8) {
+    says(`no part of Go live can be put under the dialog's yes (${drawn}): a pass here, which says nothing of another size`);
+    return;
+  }
+
+  const at = { x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) };
+  const t0 = Date.now();
+  await page.mouse.click(at.x, at.y);
+  // What the first tap left on the spot, read inside the quarter of a second.
+  const then = await page.evaluate((spot) => {
+    const b = document.elementFromPoint(spot.x, spot.y)?.closest("button");
+    return { asked: document.querySelector("[role='dialog']") !== null, on: b ? `the press "${(b.textContent ?? "").trim()}"` : "nothing to press" };
+  }, at);
+  await new Promise<void>((ok) => setTimeout(ok, Math.max(0, t0 + 250 - Date.now())));
+  const gap = Date.now() - t0;
+  await page.mouse.click(at.x, at.y);
+  // The switch is one row and its save is short: two seconds is ten times what it takes.
+  await page.waitForTimeout(2_000);
+  const held = await switched();
+  const said = `two taps at (${at.x}, ${at.y}), ${gap} ms apart (${drawn}): the second came down on ${then.on}; the switch's row is ${held ? `"${held.value}"` : "not written"}`;
+  says(said);
+  expect(then.asked, `CONTROL: the first tap did not come down on Go live, so nothing was asked: ${said}`).toBe(true);
+  expect(gap, `CONTROL: the second tap left this machine ${gap} ms after the first, which says nothing about a double tap: ${said}`).toBeLessThan(450);
+  expect(held, `a double tap on Go live opened TourneyHQ to everybody, and nobody read the question: ${said}`).toBeNull();
 });

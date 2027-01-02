@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { live } from "./live";
-import { prisma, makeClub, makeEvent, dropClub, guestPass, gotoStages, memberSession, openCustomize, openRound, signIn, signInWith, type Club } from "./rounds-fixture";
+import { prisma, makeClub, makeEvent, dropClub, addDays, dayIn, guestPass, gotoStages, memberSession, openCustomize, openRound, signIn, signInWith, type Club } from "./rounds-fixture";
 
 /**
  * A SECOND TAP IN THE LAST PLACES NOBODY HAD WALKED (the Negative Tester, 2 Jan 2027).
@@ -20,6 +20,13 @@ import { prisma, makeClub, makeEvent, dropClub, guestPass, gotoStages, memberSes
  *   Pin a notice, Announcements                the pinned notice goes to the top and another stands under the finger
  *   I'm in, a player's own Money               the same press is its opposite: asked, and taken back
  *   Forget me on this phone, a guest's header  the yes is drawn first, where the asking press began
+ *
+ * AND TWO QUESTIONS MADE BY HAND, which QA 85.4 left unsettled (the Test Engineer, 2 Jan 2027). Neither is `ConfirmButton`, so
+ * neither has its hold: the answers are drawn, taking taps at once, in the row where the asking press stood.
+ *
+ *   Change result, the play-off for third      "Clear the result" is drawn in its place: the play-off's result cleared unread
+ *   Didn't turn up, a league match on Teams    the two pairs' names are drawn in its place: a pair recorded as absent, and
+ *                                              the match lost, by the tap that only asked who
  *
  * NOTHING HERE WAITS ON A SLOW OR A FAST MACHINE. The first tap is a real one (`page.mouse`, on a pixel). The repeat is made by
  * the page itself, in the FIRST FRAME in which something else that can be pressed stands on that pixel: a click of a finger's
@@ -281,6 +288,125 @@ const PLACES: Place[] = [
         after: () => expected,
         again: () => prisma.bracketWinner.deleteMany({ where: k.here }),
         sends: true,
+      };
+    },
+  },
+  {
+    key: "third-clear",
+    says: "Change result on the play-off for third, on Score entry",
+    harm: "cleared the play-off's result, and nobody read the question",
+    make: async (club) => {
+      // Four by seed: 1 v 4 and 2 v 3 played, and the play-off between the two beaten won 3&2 (three up after sixteen).
+      const m = await makeEvent(club, "Club Knockout", {
+        status: "live",
+        stages: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+        players: 4,
+        event: { shape: "knockout", qualifyMode: "overall", qualifyOverall: 4, bracketMode: "single" },
+      });
+      const ko = m.stages[0];
+      await prisma.stage.update({ where: { id: ko.id }, data: { thirdPlace: true } });
+      await prisma.event.update({ where: { id: m.event.id }, data: { bracketDraw: JSON.stringify(m.players.map((p) => p.id)) } });
+      await prisma.bracketWinner.createMany({
+        data: [
+          { eventId: m.event.id, key: "winners-0-0", winnerId: m.players[0].id, result: "3&2" },
+          { eventId: m.event.id, key: "winners-0-1", winnerId: m.players[2].id, result: "1 up" },
+        ],
+      });
+      const [a, b] = [m.players[3], m.players[1]];
+      const won = JSON.stringify([...Array(3).fill("A"), ...Array(13).fill("H"), null, null]);
+      const carrier = await prisma.group.create({ data: { eventId: m.event.id, stageId: ko.id, isCarrier: true, name: "Play-off for third", position: 10 } });
+      const playOff = await prisma.match.create({
+        data: { eventId: m.event.id, stageId: ko.id, groupId: carrier.id, round: 0, playerAId: a.id, playerBId: b.id, teamAId: "", teamBId: "", holes: won, scoreStatus: "pending", scoredAt: new Date() },
+      });
+      return {
+        enter: desk(club, m.event.id),
+        open: async (page) => {
+          await page.goto(`/entry?round=${ko.id}&bust=${Date.now()}`);
+          const card = page.getByRole("main").getByRole("listitem", { name: /^Play-off for third: / });
+          await expect(card, "CONTROL: Score entry does not show the play-off for third with its result").toContainText(`${a.name} won: third place.`, { timeout: 30_000 });
+          const press = card.getByRole("button", { name: "Change result, play-off for third" });
+          await expect(press, "CONTROL: the play-off's card has no Change result").toBeVisible();
+          await live(press, "Change result");
+          return press;
+        },
+        stored: async () => {
+          const holes = JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: playOff.id }, select: { holes: true } })).holes) as (string | null)[];
+          const played = holes.filter((h) => h !== null).length;
+          const up = holes.filter((h) => h === "A").length - holes.filter((h) => h === "B").length;
+          return `the play-off for third, ${a.name} v ${b.name}: ${played ? `${a.name} ${up} up after ${played}` : "NO RESULT"}`;
+        },
+        // The press only asks.
+        after: () => `the play-off for third, ${a.name} v ${b.name}: ${a.name} 3 up after 16`,
+        again: () => prisma.match.update({ where: { id: playOff.id }, data: { holes: won, scoreStatus: "pending", scoredAt: new Date() } }),
+        sends: false,
+      };
+    },
+  },
+  {
+    key: "absent-pair",
+    says: "Didn't turn up, on a league match on Teams",
+    harm: "recorded a pair as not turning up, and nobody chose which",
+    make: async (club) => {
+      // Two clubs, two four-balls a meeting, a point a match; the week is drawn by the screen itself, as a secretary draws it.
+      const m = await makeEvent(club, "Thursday Interclub", {
+        status: "live",
+        stages: [{ type: "Round Robin", format: "Four-Ball", holes: 9, playedOn: addDays(dayIn(""), 7) }],
+        players: 8,
+        event: { leaguePoints: "match", leaguePairs: 2 },
+      });
+      const week = m.stages[0];
+      const nameOf = new Map<string, string>();
+      for (const [c, name] of ["Ardlui", "Balfron"].entries()) {
+        const g = await prisma.group.create({ data: { eventId: m.event.id, name: `${club.mark} ${name}`, position: c } });
+        const own = m.players.slice(c * 4, c * 4 + 4);
+        await prisma.player.updateMany({ where: { id: { in: own.map((p) => p.id) } }, data: { groupId: g.id } });
+        for (const k of [0, 1]) {
+          const pair = await prisma.team.create({
+            data: {
+              eventId: m.event.id,
+              stageId: week.id,
+              name: `${name} pair ${k + 1}`,
+              seed: k + 1,
+              clubGroupId: g.id,
+              members: { create: own.slice(k * 2, k * 2 + 2).map((p, position) => ({ playerId: p.id, position })) },
+            },
+          });
+          nameOf.set(pair.id, pair.name);
+        }
+      }
+      const here = { eventId: m.event.id, stageId: week.id };
+      const matches = () => prisma.match.findMany({ where: here, select: { teamAId: true, teamBId: true, absentSide: true, forfeitedBy: true }, orderBy: { round: "asc" } });
+      const said = (r: { absentSide: string; forfeitedBy: string }) => r.absentSide !== "" || r.forfeitedBy !== "";
+      return {
+        enter: desk(club, m.event.id),
+        open: async (page) => {
+          await page.goto(`/teams?round=${week.id}&bust=${Date.now()}`);
+          if ((await matches()).length === 0) {
+            const draw = page.getByRole("main").getByRole("button", { name: "Draw this week", exact: true });
+            await expect(draw, "CONTROL: Teams does not offer Draw this week").toBeVisible({ timeout: 30_000 });
+            await live(draw, "Draw this week");
+            await draw.click();
+            await expect.poll(async () => (await matches()).length, { timeout: 30_000, message: "CONTROL: the week's two four-balls were not stored" }).toBe(2);
+            await page.goto(`/teams?round=${week.id}&bust=${Date.now()}`);
+          }
+          const press = page.getByRole("main").getByRole("button", { name: /^Didn.t turn up: \S+ pair 1 v \S+ pair 1$/ });
+          await expect(press, "CONTROL: the first pairs' match has no Didn't turn up").toBeVisible({ timeout: 30_000 });
+          await live(press, "Didn't turn up");
+          return press;
+        },
+        stored: async () => {
+          const absent = (await matches())
+            .filter(said)
+            .map((r) => `${nameOf.get(r.teamAId) ?? r.teamAId} v ${nameOf.get(r.teamBId) ?? r.teamBId}: ${r.absentSide === "both" ? "NEITHER PAIR" : (nameOf.get(r.absentSide) ?? (r.absentSide || r.forfeitedBy))} DID NOT TURN UP`);
+          return `the week's matches: ${absent.join("; ") || "everybody is still to play"}`;
+        },
+        // The press only asks who.
+        after: () => "the week's matches: everybody is still to play",
+        // A match somebody was recorded absent from is drawn again by the screen: the week has no result to keep.
+        again: async () => {
+          if ((await matches()).some(said)) await prisma.match.deleteMany({ where: here });
+        },
+        sends: false,
       };
     },
   },
