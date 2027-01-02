@@ -458,14 +458,15 @@ describe("R16 (Golf Product Lead, 2 Jan 2027): stopped after 15 with the match n
   }, LONG);
 
   it("a $10.00 Nassau, the front nine won by Ann and the match level: the same words; only the front is paid", async () => {
-    // Front: Ann 3, Bea 2, 1 up. Back: Bea 1 up after 15. Six skins, three each: 9.00 back each, so the skins move nothing.
+    // Front: Ann 3, Bea 2, 1 up: 10.00 to Ann. Back: Bea 1 up after 15, not decided. Skins: Ann wins holes 1 to 3, three; Bea wins 4 and 5
+    // and then the 10th with the four tied holes before it, seven. 18.00 / 10 = 1.80: Ann 5.40 - 9.00 = -3.60. In all Ann +6.40.
     const holes = "AAABBHHHHBHHHHH...";
     const r = await rows.casualMatch({ holes, cards: cardsOf(holes) });
     await r.e.game(r.stageId, "nassau");
     // While the match is open the round's line has no result: the front nine is said there as settled so far, and not as where anybody stands.
     await askedAndNothingDone(r, await rows.finish(r), NOT_DECIDED);
     expect(await rows.finish(r, true)).toMatchObject({ ok: true });
-    expect((await rows.stands(r)).standing, "the back nine or the match was paid to somebody").toEqual({ Ann: 1000, Bea: -1000 });
+    expect((await rows.stands(r)).standing, "the back nine or the match was paid to somebody").toEqual({ Ann: 640, Bea: -640 });
   }, LONG);
 
   it("CONTROL: $10.00 on a match already won 5 and 3: one press, no question, and the match is paid beside the skins", async () => {
