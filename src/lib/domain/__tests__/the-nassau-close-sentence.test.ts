@@ -31,9 +31,9 @@ describe("the close asks about a nine and an unsigned card in one dialog, the ni
   // The Golf Product Lead's words of 2 Jan 2027, whole. Friends have no committee, and a casual round has no number.
   const casual = { short: [], unsigned: [], staffApproves: false, played: true, disputed: 0, unwonContests: [], skinsShort: [], skinsNobodyScored: false as const, casual: true, label: "this round" };
   it.each([
-    [{ left: 1, total: 1 }, 0, "1 match is not decided. Finished like this, nobody wins it: a stake on the match goes back, and a Nassau pays only the nines already won. If one side gave it up, give the other side the holes left first. Finish anyway?"],
-    [{ left: 2, total: 2 }, 0, "2 matches are not decided. Finished like this, nobody wins them: a stake on a match goes back, and a Nassau pays only the nines already won. If one side gave it up, give the other side the holes left first. Finish anyway?"],
-    [{ left: 1, total: 2 }, 1, "1 match is not decided. Finished like this, nobody wins it: a stake on the match goes back, and a Nassau pays only the nines already won. 1 other match was won with a nine unfinished: finishing the round halves that nine, so nobody wins it in a Nassau. If one side gave it up, give the other side the holes left first. Finish anyway?"],
+    [{ left: 1, total: 1 }, 0, "1 match is not decided. Finished like this, nobody wins it: a stake on the match goes back, and a Nassau pays only the nines already won. If one side gave it up, record that first. Finish anyway?"],
+    [{ left: 2, total: 2 }, 0, "2 matches are not decided. Finished like this, nobody wins them: a stake on a match goes back, and a Nassau pays only the nines already won. If one side gave it up, record that first. Finish anyway?"],
+    [{ left: 1, total: 2 }, 1, "1 match is not decided. Finished like this, nobody wins it: a stake on the match goes back, and a Nassau pays only the nines already won. If one side gave it up, record that first. 1 other match was won with a nine unfinished: finishing the round halves that nine, so nobody wins it in a Nassau. If one side gave it up, give the other side the holes left first. Finish anyway?"],
   ])("a casual round stopped with a staked match not decided: %j, %i nine(s) halved", (unfinishedMatches, halvedNines, ask) => {
     expect(roundCloseCheck({ ...casual, unfinishedMatches, halvedNines })).toEqual({ ask });
   });

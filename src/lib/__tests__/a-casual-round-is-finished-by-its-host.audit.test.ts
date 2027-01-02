@@ -429,7 +429,7 @@ describe("R11: every hole scored by both and every one tied", () => {
 /** The Golf Product Lead's words for one match not decided with a stake on it (2 Jan 2027), whole. */
 const NOT_DECIDED =
   "1 match is not decided. Finished like this, nobody wins it: a stake on the match goes back, and a Nassau pays only the nines already won. " +
-  "If one side gave it up, give the other side the holes left first. Finish anyway?";
+  "If one side gave it up, record that first. Finish anyway?";
 
 describe("R16 (Golf Product Lead, 2 Jan 2027): stopped after 15 with the match not decided", () => {
   // Ann wins 8 holes and Bea 7: Ann is 1 up with three to play. Fifteen skins of the 18.00 pot at 1.20: 9.60 and 8.40, less 9.00 each.
@@ -462,7 +462,8 @@ describe("R16 (Golf Product Lead, 2 Jan 2027): stopped after 15 with the match n
     const holes = "AAABBHHHHBHHHHH...";
     const r = await rows.casualMatch({ holes, cards: cardsOf(holes) });
     await r.e.game(r.stageId, "nassau");
-    await askedAndNothingDone(r, await rows.finish(r), NOT_DECIDED, { Ann: 1000, Bea: -1000 });
+    // While the match is open the round's line has no result: the front nine is said there as settled so far, and not as where anybody stands.
+    await askedAndNothingDone(r, await rows.finish(r), NOT_DECIDED);
     expect(await rows.finish(r, true)).toMatchObject({ ok: true });
     expect((await rows.stands(r)).standing, "the back nine or the match was paid to somebody").toEqual({ Ann: 1000, Bea: -1000 });
   }, LONG);

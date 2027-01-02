@@ -1855,8 +1855,8 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   // Asked together, each says what the close does to its own matches, for they are never the same ones (`otherNinesUnfinished`).
   const both = left > 0 && r.halvedNines > 0;
   const notFinished = left === 1 ? "is not finished. It keeps the holes it has, and the committee decides it" : "are not finished. They keep the holes they have, and the committee decides them";
-  // Between friends nobody rules on it (Golf, 2 Jan 2027). "Gave it up" is said once: by the nines where both are asked.
-  const undecided = `${left === 1 ? "1 match is" : `${left} matches are`} not decided. Finished like this, nobody wins ${left === 1 ? "it: a stake on the" : "them: a stake on a"} match goes back, and a Nassau pays only the nines already won.${both ? "" : " If one side gave it up, give the other side the holes left first."} `;
+  // Between friends nobody rules on it (Golf, 2 Jan 2027). A card gives no holes, so the concession is "recorded".
+  const undecided = `${left === 1 ? "1 match is" : `${left} matches are`} not decided. Finished like this, nobody wins ${left === 1 ? "it: a stake on the" : "them: a stake on a"} match goes back, and a Nassau pays only the nines already won. If one side gave it up, record that first. `;
   const unfinished =
     left === 0 ? "" : r.casual ? undecided : `${left} of ${total} ${total === 1 ? "match" : "matches"} in ${r.label} ${notFinished}${both ? `: ${act} halves nothing in ${left === 1 ? "it" : "them"}` : ""}. `;
   // One question, whatever there is to ask: the matches first, then the nines the close halves (`ninesUnfinished`).
