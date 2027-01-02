@@ -657,7 +657,7 @@ export function CourseLibrary({
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
         <div className="field" style={{ minWidth: 220, flex: 1 }}>
           <label htmlFor="course-name">Course name</label>
-          <input id="course-name" className="input" value={name} disabled={pending} onChange={(e) => { typedRows.current.add("name"); setName(e.target.value); }} />
+          <input id="course-name" ref={room && bringIntoView} className="input" value={name} disabled={pending} onChange={(e) => { typedRows.current.add("name"); setName(e.target.value); }} />
         </div>
         <div className="field" style={{ minWidth: 180, flex: 1 }}>
           <label htmlFor="course-city">City</label>
