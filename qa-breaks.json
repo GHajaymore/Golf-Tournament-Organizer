@@ -1,0 +1,114 @@
+[
+  {
+    "what": "CS1 in the room an answered row of Club staff is not held: it leaves, and the next row comes up under the thumb",
+    "file": "src/components/OrganizationAccess.tsx",
+    "from": "(room ? held : now.map((row) => ({ row, gone: false })));",
+    "to": "(!room ? held : now.map((row) => ({ row, gone: false })));",
+    "unit": [
+      "src/lib/__tests__/club-staff-rows-stand-still.test.tsx"
+    ]
+  },
+  {
+    "what": "CS2 in the room an answered row keeps its presses and never says what was done",
+    "file": "src/components/OrganizationAccess.tsx",
+    "from": "const over = (id: string, gone: boolean) => room && (gone || id in done);",
+    "to": "const over = (id: string, gone: boolean) => !room && (gone || id in done);",
+    "unit": [
+      "src/lib/__tests__/club-staff-rows-stand-still.test.tsx"
+    ]
+  },
+  {
+    "what": "CS3 the line that waits for her arrives shut",
+    "file": "src/components/SettingsTabs.tsx",
+    "from": "arrives={needsYou ? \"open\" : \"shut\"} atHash>",
+    "to": "arrives={needsYou ? \"shut\" : \"shut\"} atHash>",
+    "unit": [
+      "src/lib/__tests__/club-settings-lines.test.tsx"
+    ]
+  },
+  {
+    "what": "CS4 any link with a place in it opens every line, not the one it names",
+    "file": "src/components/setup/SectionFold.tsx",
+    "from": "if (atHash && window.location?.hash === `#${id}`) setOpen(true);",
+    "to": "if (atHash && window.location?.hash && id) setOpen(true);",
+    "unit": [
+      "src/lib/__tests__/club-settings-lines.test.tsx"
+    ]
+  },
+  {
+    "what": "CS5 the room's switch draws the tabs, and today's look draws the lines",
+    "file": "src/components/SettingsTabs.tsx",
+    "from": "if (!folds) return <Tabs {...tabs} />;",
+    "to": "if (folds) return <Tabs {...tabs} />;",
+    "unit": [
+      "src/lib/__tests__/club-settings-lines.test.tsx"
+    ]
+  },
+  {
+    "what": "CS6 the page never tells Club staff it is in the room: a second tap on the same spot answers the next person",
+    "file": "src/app/(app)/organization/page.tsx",
+    "from": "      room={redesigned}",
+    "nth": 1,
+    "to": "      room={false}",
+    "spec": "e2e/club-settings-room.spec.ts",
+    "grep": "tapped",
+    "project": "phone"
+  },
+  {
+    "what": "CS7 a failed payment does not open Plan or mark it",
+    "file": "src/app/(app)/organization/page.tsx",
+    "from": "needsYou: planNeedsYou },",
+    "to": "needsYou: planNeedsYou && !org.id },",
+    "spec": "e2e/club-settings-room.spec.ts",
+    "grep": "arrival",
+    "project": "phone"
+  },
+  {
+    "what": "CS8 somebody who only reads Club settings is not told why nothing can be changed",
+    "file": "src/app/(app)/organization/page.tsx",
+    "from": "reads: !canEdit }",
+    "to": "reads: !canEdit && !org.id }",
+    "spec": "e2e/club-settings-room.spec.ts",
+    "grep": "an Admin cannot end the club",
+    "project": "phone"
+  },
+  {
+    "what": "CS9 the buying presses stand over Compare plans again",
+    "file": "src/components/club-settings-room.css",
+    "from": "  order: 1;",
+    "to": "  order: 0;",
+    "spec": "e2e/club-settings-room.spec.ts",
+    "grep": "Plan open",
+    "project": "phone"
+  },
+  {
+    "what": "CS10 Save changes with no signal goes to the error screen, and what was typed goes with it",
+    "file": "src/components/OrganizationClient.tsx",
+    "from": "await inWords(() => saveOrganizationBranding(name, shortName, logoUrl, { city, region, country }, brandDisplay));",
+    "to": "await (typeof inWords === \"function\" ? saveOrganizationBranding(name, shortName, logoUrl, { city, region, country }, brandDisplay) : saveOrganizationBranding(name, shortName, logoUrl, { city, region, country }, brandDisplay));",
+    "spec": "e2e/club-settings-room.spec.ts",
+    "grep": "no signal on Save changes",
+    "project": "phone"
+  },
+  {
+    "what": "CS11 in the room the Admin press does not ask first",
+    "file": "src/components/OrganizationAccess.tsx",
+    "from": "onClick={() => room && (grant[ask.id] ?? \"admin\") === \"admin\" ? askFirst(ask.id, true) :",
+    "to": "onClick={() => !room && (grant[ask.id] ?? \"admin\") === \"admin\" ? askFirst(ask.id, true) :",
+    "unit": [
+      "src/lib/__tests__/club-staff-rows-stand-still.test.tsx"
+    ],
+    "spec": "e2e/club-settings-room.spec.ts",
+    "grep": "Add as Admin on the first",
+    "project": "phone"
+  },
+  {
+    "what": "CS12 the question leaves out the address",
+    "file": "src/components/OrganizationAccess.tsx",
+    "from": "question: `Add ${ask.name} (${ask.email}) as Admin?`",
+    "to": "question: `Add ${ask.name} as Admin?`",
+    "unit": [
+      "src/lib/__tests__/club-staff-rows-stand-still.test.tsx"
+    ]
+  }
+]
