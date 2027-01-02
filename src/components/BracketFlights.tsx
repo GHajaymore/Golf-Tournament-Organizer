@@ -304,14 +304,16 @@ export function BracketFlights({
         {canChange && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {criterion === "random" && (
-              <button
-                type="button"
+              <ConfirmButton
+                onConfirm={() => run(() => divideIntoFlights("random", drawnAgainAs))}
+                label="Draw again"
+                title="Draw every flight again at random"
+                confirmLabel="Draw every flight again"
+                icon="shuffle"
+                note="Every flight is drawn again at random. A move or a seeding made by hand is undone."
                 className="btn btn-secondary"
                 disabled={pending}
-                onClick={() => run(() => divideIntoFlights("random", drawnAgainAs))}
-              >
-                <Icon name="shuffle" /> Draw again
-              </button>
+              />
             )}
             {divideAgain && (
               <ConfirmButton
