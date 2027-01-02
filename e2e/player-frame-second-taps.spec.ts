@@ -64,6 +64,8 @@ type Place = {
   comes?: RegExp;
   /** The repeat goes to the press of these words in the first frame it takes a tap, wherever it stands. */
   chase?: string;
+  /** The press chased only asks a question, however late it is tapped: it is never greyed for a time, so how soon the page drew it proves nothing. */
+  asks?: boolean;
   /** Asked after the first walk, where the first tap alone was taken: where the press stood on the SCREEN, where the finger is, and how far the page was rolled. */
   then?: (o: Opened, stood: { top: number; bottom: number; rolled: number }) => Promise<void>;
 };
@@ -309,7 +311,7 @@ async function walked(place: Place, annotations: Array<{ type: string; descripti
     if (place.sends) expect(saves.sent, `CONTROL: the first tap sent nothing to the club: ${said}`).toBeGreaterThan(sentBefore);
     if (place.chase) {
       expect(r!.ms, `CONTROL: the press "${place.chase}" took no tap from the page, so nothing was proved: ${said}`).toBeGreaterThanOrEqual(0);
-      expect(r!.ms, `CONTROL: the press "${place.chase}" was greyed for longer than a repeat tap takes (the machine, not the app): ${said}`).toBeLessThanOrEqual(REPEAT_BY_MS);
+      if (!place.asks) expect(r!.ms, `CONTROL: the press "${place.chase}" was greyed for longer than a repeat tap takes (the machine, not the app): ${said}`).toBeLessThanOrEqual(REPEAT_BY_MS);
     }
     if (i === 0 && place.then && holds(held)) await place.then(o, { top: box.y, bottom: box.y + box.height, rolled });
 
@@ -495,7 +497,7 @@ test.describe("@redesign the player's new look: a tap on the same spot does noth
         );
 
         // And wherever it stands: tapped by the page in the first frame it takes a tap.
-        const { page } = await walked({ ...place, says: `Change my card ${door.name}, tapped as it comes to stand after Certify`, chase: "Change my card" }, testInfo.annotations);
+        const { page } = await walked({ ...place, says: `Change my card ${door.name}, tapped as it comes to stand after Certify`, chase: "Change my card", asks: true }, testInfo.annotations);
 
         // The tap asked, and no more; and CONTROL: read and answered yes, it opens the card, and a fresh load offers Certify again.
         const yes = page.getByRole("button", { name: "Change it", exact: true });
