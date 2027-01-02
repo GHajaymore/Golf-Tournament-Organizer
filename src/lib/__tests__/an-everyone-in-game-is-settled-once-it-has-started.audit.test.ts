@@ -46,6 +46,7 @@ import { confirmSideGameEntry, requestSideGameEntry, setSideGameEntrants } from 
 import { requestSkinsEntry } from "@/app/actions/skins";
 import { recordTieResult, saveScorecard, setEventStatus, setRoundClosed } from "@/app/actions/tournament";
 import { moneyFor } from "@/lib/services/expenses";
+import { startedForPlayers } from "@/lib/services/game-access";
 import { loadEventState } from "@/lib/services/tournament";
 import { completeAnyway } from "./complete-anyway";
 import { holesOf, LEVEL, moneyClub, type MoneyEvent } from "./money-fixture";
@@ -760,6 +761,44 @@ describe("the score that starts an everyone-in game is one of the game's own rou
     await prisma.player.update({ where: { id: d.id.Hal }, data: { status: "withdrawn" } });
     const out = await d.press(BIRDIES, game, "Eve", false);
     expect({ out, rows: await d.rows(BIRDIES, game) }, "a game one of its people has begun has begun, whoever has left since").toEqual({ out: STARTED, rows: [] });
+  });
+
+  /** Group 2's own birdie game, and the desk then draws Dot in for Hal and ticks her in: her $5 is in it beside the four's. */
+  const dotTickedIn = async () => {
+    const { d, game } = await twoGroups();
+    const four = (["Eve", "Fay", "Gus", "Hal"] as const).map((w) => d.id[w]);
+    await prisma.sideGame.update({ where: { id: game }, data: { agreedWith: four } });
+    const groups = [["Ann", "Bea", "Cat", "Hal"], ["Eve", "Fay", "Gus", "Dot"]] as const;
+    const teeSheet = JSON.stringify({
+      savedAt: "", startType: "tee", byHand: [],
+      groups: groups.map((who, i) => ({ name: `Group ${i + 1}`, startHole: 1, time: i === 0 ? "8:00 AM" : "2:00 PM", playerIds: who.map((w) => d.id[w]) })),
+    });
+    await prisma.stage.update({ where: { id: d.stageId }, data: { teeSheet } });
+    await d.asDesk();
+    expect(await setSideGameEntrants(game, [d.id.Dot]), "fixture: the desk ticks Dot in").toMatchObject({ ok: true });
+    return { d, game, begun: () => startedForPlayers(d.e.eventId, d.stageId, "Group 2", { kind: "birdies" }) };
+  };
+
+  it("Group 2's own birdie game with Dot ticked in by the desk, one hole of Dot's card in: Eve does not go out, and her screen says it has begun", async () => {
+    const { d, game, begun } = await dotTickedIn();
+    await d.card(d.stageId, "Dot", ONE_HOLE);
+    const out = await d.press(BIRDIES, game, "Eve", false);
+    expect({ out, rows: await d.rows(BIRDIES, game), begun: await begun() }, "a game is begun by the first score of anybody with a stake in it").toEqual({ out: STARTED, rows: ["Dot: in"], begun: true });
+  });
+
+  it("Group 2's own birdie game with Dot ticked in by the desk, one hole of Fay's card in: Eve does not go out, and her screen says it has begun", async () => {
+    const { d, game, begun } = await dotTickedIn();
+    await d.card(d.stageId, "Fay", ONE_HOLE);
+    const out = await d.press(BIRDIES, game, "Eve", false);
+    expect({ out, rows: await d.rows(BIRDIES, game), begun: await begun() }, "the door and the screen give one answer").toEqual({ out: STARTED, rows: ["Dot: in"], begun: true });
+  });
+
+  it("CONTROL: Group 2's own birdie game with Dot ticked in by the desk, one hole of Ann's card in from Group 1: Eve goes out, and her screen says it has not begun", async () => {
+    const { d, game, begun } = await dotTickedIn();
+    await d.card(d.stageId, "Ann", ONE_HOLE);
+    const before = await begun();
+    const out = await d.press(BIRDIES, game, "Eve", false);
+    expect({ out, rows: await d.rows(BIRDIES, game), before }).toEqual({ out: TAKEN, rows: ["Dot: in", "Eve: out"], before: false });
   });
 
   it("CONTROL: Group 2's own birdie game, no score anywhere: Eve goes out, and three stakes settle Fay +$10.00", async () => {

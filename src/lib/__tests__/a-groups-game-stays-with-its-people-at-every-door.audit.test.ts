@@ -543,6 +543,17 @@ describe("a second game started under Group 3's name after the redraw", () => {
     expect(said).toEqual({ ok: false, error: notAskedYet(1) });
   });
 
+  it("the birdies were agreed by Eve, Fay and Gus, the low gross by Eve and Fay, and Gus has withdrawn: one agreement again, so Eve starts a low net with Fay in it", async () => {
+    const { e, ids, stageId, gameId } = await redrawn();
+    await prisma.sideGame.update({ where: { id: gameId }, data: { agreedWith: [ids.Eve, ids.Fay, ids.Gus] } });
+    await prisma.sideGame.create({ data: { eventId: e.eventId, stageId, kind: "low-gross", groupKey: "Group 3", buyInCents: 500, agreedWith: [ids.Eve, ids.Fay] } });
+    await signIn(e.eventId, e.email("Eve"));
+    expect(await lowNet(stageId, [ids.Eve, ids.Fay]), "CONTROL: while Gus plays they are two agreements, and Fay is asked").toEqual({ ok: false, error: notAskedYet(1) });
+    await prisma.player.update({ where: { id: ids.Gus }, data: { status: "withdrawn" } });
+    expect(await lowNet(stageId, [ids.Eve, ids.Fay]), "somebody who left the field is no second agreement").toMatchObject({ ok: true });
+    expect((await theLowNet(stageId))?.staked).toEqual([ids.Eve, ids.Fay].sort());
+  });
+
   it("the same two agreements: Eve starts the low net alone and ticks Dot on its list: refused until Dot asks in, and taken then", async () => {
     const { e, ids, stageId } = await redrawn();
     await prisma.sideGame.create({ data: { eventId: e.eventId, stageId, kind: "low-gross", groupKey: "Group 3", buyInCents: 500, agreedWith: [ids.Dot, ids.Gus] } });

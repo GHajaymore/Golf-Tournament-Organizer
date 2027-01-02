@@ -57,7 +57,8 @@ export function groupOfGame(game: { groupKey: string; agreedWith: readonly strin
  * THE PEOPLE A NAME'S GAMES WERE AGREED BETWEEN, on one round (Golf Product Lead, 28 Dec 2026). One name is one set of people:
  * four who agree a Nassau and skins on the first tee are the same four for both, so a skins game under a group's name is SHOWN
  * to, and RUN by, the people who agreed a side game under that name, and not whoever a redraw put in the group since. Where two
- * games under the name were agreed between different people (`sets` is 2 or more), it is everybody who agreed either.
+ * games under the name were agreed between different people (`sets` is 2 or more), it is everybody who agreed either. Two that
+ * differ only by somebody who has left the field are one set: the people still playing are the same people.
  *
  * Three things it keeps:
  *   1. sight and standing only, never a stake: nobody is IN a skins game but by a row of their own, and no reader of the money
@@ -74,8 +75,10 @@ export function agreedUnderTheName(
   const key = (game.groupKey ?? "").trim();
   if (!key) return { people: [], sets: 0 };
   const agreed = sideGames.filter((g) => g.stageId === game.stageId && (g.groupKey ?? "").trim() === key && g.agreedWith.length > 0);
-  const sets = new Set(agreed.map((g) => [...g.agreedWith].sort().join(" ")));
   const inField = new Set(fieldIds);
+  const sets = new Set(agreed.map((g) => g.agreedWith.filter((id) => inField.has(id)).sort().join(" ")));
+  // An agreement everybody has left is nobody's second word, and is still an agreement.
+  if (sets.size > 1) sets.delete("");
   const people = [...new Set(agreed.flatMap((g) => g.agreedWith))].filter((id) => inField.has(id));
   return { people, sets: sets.size };
 }

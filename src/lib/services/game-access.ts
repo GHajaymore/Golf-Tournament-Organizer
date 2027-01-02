@@ -144,7 +144,7 @@ export type GameChange = "stake" | { who: readonly string[] } | null;
  * WHOSE ONE GAME IS: the one check every player's door asks after the name. A game is run by its people, whatever its name: those
  * it was agreed between, else the group out under the name now, so long as every stake in it is one of theirs, a leaver's too; and
  * by whoever has a stake in it. Under a name that is no group, a game with no stake yet is open.
- * A game that takes in everybody unasked (a Nassau, the match, an everyone-in pot) is its group's or the desk's, never a payer's. `people` is whose score starts it, whoever asks: the group that holds every stake in it, else those ticked in. `held`: its stake, if it stands.
+ * A game that takes in everybody unasked (a Nassau, the match, an everyone-in pot) is its group's or the desk's, never a payer's. `people` is whose score starts it, whoever asks: the group that holds every stake in it, else those ticked in, with its group where everyone is in. `held`: its stake, if it stands.
  */
 async function whoseGame(eventId: string, stageId: string, groupKey: string, asked: GameAsked, me: string, box = false): Promise<{ refusal: PotRefusal | null; group: readonly string[] | null; people: readonly string[]; staked: readonly string[]; held: PotRefusal["changed"] }> {
   const stake = { buyInCents: true, stakeNote: true, entrants: { where: { confirmed: true }, select: { playerId: true } } };
@@ -166,7 +166,7 @@ async function whoseGame(eventId: string, stageId: string, groupKey: string, ask
   const unasked = side?.entryMode === "opt-out" || ("kind" in asked && paysWhen(asked.kind) === "as-each-bet-is-decided");
   const his = group || (!unasked && (staked.includes(me) || (!named && staked.length === 0)));
   const refusal = his ? null : no(THEIRS_TO_RUN, named ? "a-group-not-his" : staked.length > 0 ? "not-in-it" : undefined);
-  return { refusal, group, people: holds.length > 0 ? holds.flat() : staked, staked, held: row ? { buyInCents: row.buyInCents, stakeNote: row.stakeNote } : undefined };
+  return { refusal, group, people: [...(holds.length > 0 ? holds : unasked ? groups : []).flat(), ...staked], staked, held: row ? { buyInCents: row.buyInCents, stakeNote: row.stakeNote } : undefined };
 }
 
 /** Whether a game's own people have begun, for the screen that draws it to a player: the answer its doors give (`requirePotAccess`). */

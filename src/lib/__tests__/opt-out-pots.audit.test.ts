@@ -55,6 +55,8 @@ import { setPotEntryMode } from "@/app/actions/money-setup";
 import { potMembership } from "@/lib/domain/pot-entry";
 import { moneyFor } from "@/lib/services/expenses";
 import { LEVEL, moneyClub } from "./money-fixture";
+import { prisma as appPrisma } from "@/lib/db";
+import { landsFreely } from "./lands-in-between";
 
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-OPTOUT";
@@ -561,6 +563,31 @@ describe("setting a named game to everyone in", () => {
     expect(await renameBet(d.stageId, "Group 1", "zz Sunday four"), "fixture: Ann gives the game a name of its own").toEqual({ ok: true });
     await d.asDesk();
     const said = await setPotEntryMode("sideGame", d.gameId, "opt-out");
+    expect(await d.mode(), "a named game is between the players in it: it does not take in the whole field").toBe("opt-in");
+    expect(said).toMatchObject(inWords);
+    expect(await d.settled()).toEqual(BETWEEN_THE_FOUR);
+  });
+
+  it("Group 1's game is given a name of its own while the desk's press for everyone in is on its way: the four ticked in stay the four, $20, and nobody else owes", async () => {
+    const d = await day("Group 1", "the four");
+    await d.asDesk();
+    const write = appPrisma.sideGame.updateMany.bind(appPrisma.sideGame);
+    let landed = false;
+    const spy = vi.spyOn(appPrisma.sideGame, "updateMany").mockImplementation(((args: Parameters<typeof write>[0]) => {
+      // The name's own write goes as the app sends it, inside its own transaction.
+      if (landed) return write(args);
+      landed = true;
+      return (async () => {
+        await landsFreely(async () => {
+          await d.asAnn();
+          expect(await renameBet(d.stageId, "Group 1", "zz Sunday four"), "STAGING: Ann names the game").toEqual({ ok: true });
+          await d.asDesk();
+        });
+        return write(args);
+      })();
+    }) as unknown as typeof appPrisma.sideGame.updateMany);
+    const said = await setPotEntryMode("sideGame", d.gameId, "opt-out").finally(() => spy.mockRestore());
+    expect(landed, "STAGING: the name landed before the press was written").toBe(true);
     expect(await d.mode(), "a named game is between the players in it: it does not take in the whole field").toBe("opt-in");
     expect(said).toMatchObject(inWords);
     expect(await d.settled()).toEqual(BETWEEN_THE_FOUR);

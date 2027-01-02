@@ -30,11 +30,19 @@ describe("who agreed a game under the name", () => {
     expect(agreedUnderTheName([A, again], NAME, FIELD).sets).toBe(1);
   });
 
-  it("somebody who has left the field is not among them, and the sets are still counted as agreed", () => {
+  it("somebody who has left the field is not among them, and two sets that still differ are still two", () => {
     const withoutFay = FIELD.filter((id) => id !== "fay");
     const said = agreedUnderTheName([A, B], NAME, withoutFay);
     expect(sorted(said.people)).toEqual(["ann", "bea", "cat", "dot", "eve"]);
     expect(said.sets).toBe(2);
+  });
+
+  it("two games that differ only by somebody who has left are one set, and an agreement everybody has left is not a second one", () => {
+    const withGus = { ...A, agreedWith: [...A.agreedWith, "gus"] };
+    expect(agreedUnderTheName([withGus, A], NAME, FIELD).sets).toBe(2);
+    expect(agreedUnderTheName([withGus, A], NAME, FIELD.filter((id) => id !== "gus"))).toEqual({ people: A.agreedWith, sets: 1 });
+    expect(agreedUnderTheName([A, B], NAME, ["eve", "gus"])).toEqual({ people: ["eve"], sets: 1 });
+    expect(agreedUnderTheName([A, B], NAME, ["gus"])).toEqual({ people: [], sets: 1 });
   });
 
   it("a game on another round, under another name, or never agreed between people adds nobody", () => {

@@ -566,7 +566,7 @@ export async function requestSideGameEntry(
     where: { id: sideGameId, eventId: session.eventId },
     // `stageId` and `groupKey` come with it because the audience check below
     // needs both — the round's tee sheet, and which group the game is for.
-    select: { id: true, kind: true, entryMode: true, stageId: true, groupKey: true, agreedWith: true },
+    select: { id: true, kind: true, entryMode: true, stageId: true, groupKey: true, agreedWith: true, entrants: { where: { confirmed: true }, select: { playerId: true } } },
   });
   if (!game) return { ok: false, error: "That side game isn't in this tournament." };
   if (MATCH_BETS.has(game.kind)) {
@@ -638,8 +638,8 @@ export async function requestSideGameEntry(
    * `requestContestEntry`.
    */
   if (game.entryMode === "opt-out") {
-    // A named game starts with the first score of one of its own people (`gameHasStarted`), one who has left since included; the field's, with the round's first.
-    const started = session.role === "player" && (game.groupKey ? await gameHasStarted(session.eventId, game.stageId, groupOfGame(game, stage?.teeSheet ?? "") ?? audience) : (await enteredCardCount(session.eventId, game.stageId)) > 0);
+    // A named game starts with the first score of one of its own people (`gameHasStarted`), one who has left since and one the desk ticked in included; the field's, with the round's first.
+    const started = session.role === "player" && (game.groupKey ? await gameHasStarted(session.eventId, game.stageId, [...(groupOfGame(game, stage?.teeSheet ?? "") ?? audience), ...game.entrants.map((e) => e.playerId)]) : (await enteredCardCount(session.eventId, game.stageId)) > 0);
     if (join) {
       if (existing?.excluded) {
         if (started) return { ok: false, error: GAME_HAS_STARTED };
