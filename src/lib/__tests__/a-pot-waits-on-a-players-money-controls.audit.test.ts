@@ -133,4 +133,20 @@ describe("3. with the match still out: not called final", () => {
     expect(pots).toContain("Nothing settled yet");
     expect(readOf(pots).claims, pots).toEqual([]);
   }, LONG);
+
+  /**
+   * QA 96.5: the control of the thirteenth's cure. At 12 holes the round is not called final, so its row does not say a pot
+   * waits under a round called final, and Money and the ledger, with no list, print what they always printed: no sentence that
+   * a game is not final yet, and nobody "square so far" (UI/UX Lead, 2 Jan 2027: "At 12 holes nothing here changes").
+   */
+  it("CONTROL at 12 holes: Money and the ledger with no list do not say a pot waits under a final round, and nobody is square so far", async () => {
+    const r = await rows.casualMatch({ matchBet: false, holes: AFTER_12 });
+    expect((await rows.figures(r)).final, "fixture: the match is still out, so the round is not called final").toBe(false);
+    const { money, ledger, moneyHasAList, ledgerHasAList } = await rows.pages(r);
+    expect([moneyHasAList, ledgerHasAList], "fixture: nothing is owed or paid yet, so there is no list").toEqual([false, false]);
+    for (const [page, words] of [["Money", money], ["the ledger", ledger]] as const) {
+      expect(words, `${page} says a game is not final yet at 12 holes, with no list: ${words}`).not.toContain("is not final yet");
+      expect(words, `${page} says "so far" at 12 holes: ${words}`).not.toContain("so far");
+    }
+  }, LONG);
 });

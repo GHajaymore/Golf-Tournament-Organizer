@@ -6,6 +6,7 @@ import { OrganizerLedger } from "@/components/OrganizerLedger";
 import { RoundMoney } from "@/components/RoundMoney";
 import { moneyFor, roundMoneyFor } from "@/lib/services/expenses";
 import { moneyShownTo, roundMoneyShownTo, type MoneyViewer } from "@/lib/services/money-shown";
+import { settleHalfFor } from "@/lib/services/money-settle";
 import { wordsOnThePage } from "./drawn-words";
 import type { MoneyEvent, moneyClub } from "./money-fixture";
 
@@ -129,11 +130,11 @@ export function potWaitsRows(prisma: PrismaClient, club: ReturnType<typeof money
 
   /**
    * (b) A TOURNAMENT'S SINGLES kept on gross cards: Ann v Bea and Cat v Dot, both won 5 and 3, and Ann's and Bea's own $9
-   * skins, a group's game ("Our two"). Not the field's ticked pot: there the stakes are in the organizer's hand
-   * (`stakesInHand`), which is a list of its own in the ledger and another question. `signedOff`: both results confirmed,
+   * skins, a group's game ("Our two"). Not the field's ticked pot, unless `field` asks for it: there the stakes are in the
+   * organizer's hand (`stakesInHand`), which is a list of its own in the ledger. `signedOff`: both results confirmed,
    * which is what a match has where a stroke card has a signature (Rule 3.2: a match's card is agreed, not certified).
    */
-  async function tournamentSingles(o: { signedOff: boolean }): Promise<PotRound> {
+  async function tournamentSingles(o: { signedOff: boolean; field?: boolean }): Promise<PotRound> {
     const e = await club.event();
     const { stageId, matchIds } = await e.singles(
       [
@@ -145,7 +146,7 @@ export function potWaitsRows(prisma: PrismaClient, club: ReturnType<typeof money
     await setCards(e, matchIds[0], AFTER_15);
     await setCards(e, matchIds[1], AFTER_15);
     if (o.signedOff) await prisma.match.updateMany({ where: { stageId }, data: { scoreStatus: "confirmed" } });
-    await skins(e, stageId, "Our two");
+    await skins(e, stageId, o.field ? "" : "Our two");
     return { e, stageId, casual: false, holesAre: (next) => setCards(e, matchIds[0], next), close: closes(stageId) };
   }
 
@@ -163,17 +164,26 @@ export function potWaitsRows(prisma: PrismaClient, club: ReturnType<typeof money
     };
   }
 
-  /** The views are read as the pages read them (`money-shown.ts`): Ann as a player, and the desk. */
+  /**
+   * The views are read as the pages read them (`money-shown.ts`): Ann as a player, and the desk. And each page is handed what
+   * its own page hands it about a round called final while a pot of it waits (design of 2 Jan 2027, cure 1, steps 3 and 4):
+   * `/me/money` works it from the round rows it already holds, and the organizer's ledger is told by `settleHalfFor`.
+   * Written before the build, so each is read through a cast: `RoundMoneyRow.potWaits`, the `roundWaits` prop of `MoneyClient`
+   * and of `OrganizerLedger`, and `roundWaits` in what `settleHalfFor` answers. Until they exist the pages are drawn as they were.
+   */
   async function pages(r: PotRound): Promise<Pages> {
     const ann: MoneyViewer = { email: r.e.email("Ann"), name: `${tag} Ann`, role: "player", viewRole: "player" };
     const desk: MoneyViewer = { email: r.e.email("Ann"), role: "admin", viewRole: "admin" };
     const rounds = await roundMoneyShownTo(ann, r.e.eventId);
     const mine = await moneyShownTo(ann, r.e.eventId);
     const all = await moneyShownTo(desk, r.e.eventId);
+    const annsRoundWaits = rounds.rounds.some((round) => (round as { potWaits?: boolean }).potWaits === true);
+    const settle = await settleHalfFor({ eventId: r.e.eventId, email: desk.email, name: "", isStaff: true, moneyMode: "split" });
+    const desksRoundWaits = (settle as { roundWaits?: boolean }).roundWaits === true;
     return {
       pots: draw(createElement(RoundMoney, { view: rounds, casual: r.casual })),
-      money: draw(createElement(MoneyClient, { view: mine })),
-      ledger: draw(createElement(OrganizerLedger, { view: all })),
+      money: draw(createElement(MoneyClient, { view: mine, roundWaits: annsRoundWaits } as Parameters<typeof MoneyClient>[0])),
+      ledger: draw(createElement(OrganizerLedger, { view: all, roundWaits: desksRoundWaits } as Parameters<typeof OrganizerLedger>[0])),
       moneyHasAList: mine.transfers.length + mine.settlements.length > 0,
       ledgerHasAList: all.transfers.length + all.settlements.length > 0,
     };
