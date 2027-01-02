@@ -477,6 +477,7 @@ export const FULL_ONLY = [
   "e2e/club-course.spec.ts",
   "e2e/clubhouse-and-event-page.spec.ts",
   "e2e/club-record.spec.ts",
+  "e2e/club-settings-room.spec.ts",
   "e2e/club-settings-tabs.spec.ts",
   "e2e/club-settings-words.spec.ts",
   // Intl S3: each new date line and currency picked on Club settings and read back (fr-CA, en-CA, en-NZ, en-AE, th-TH, KRW).

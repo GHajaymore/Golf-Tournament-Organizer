@@ -11,6 +11,18 @@ export const CLUB_SETTINGS_GUIDE: GuideVariant = {
   replaces: [],
   sections: [
     {
+      id: "clubsettingslines",
+      part: "The club",
+      title: "Club settings, line by line",
+      blocks: [
+        {
+          kind: "p",
+          text: "**Club settings** is seven lines: Name & branding, Colour, House defaults, Handicaps, Money, Plan, and Staff & access. Each says what is set now. Press a line to open it; a line marked **Needs you** is open already. Opening one line does not shut another, and each part keeps its own Save.",
+        },
+        { kind: "where", text: "Club settings → Plan" },
+      ],
+    },
+    {
       id: "clubaccess",
       part: "The club",
       title: "Staff & access",

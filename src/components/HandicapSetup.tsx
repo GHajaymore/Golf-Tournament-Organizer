@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { useAction } from "./useAction";
 import { useGolfTerms } from "./GolfTermsProvider";
-import { aNumber, bodyInProse, bodyShortLabel, handicapBody } from "@/lib/domain/handicap-body";
+import { aNumber, bodyInProse, handicapBody, policyLabel } from "@/lib/domain/handicap-body";
 import { offeredHandicapPolicies, SERVICE_ONLY } from "@/lib/domain/handicap-policy";
 
 /**
@@ -113,12 +113,12 @@ export function HandicapSetup({ view }: { view: HandicapSetupView }) {
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
           {(
             [
-              { id: "club", label: "Entered here only" },
+              { id: "club", label: policyLabel("club", body) },
               // Not "Both" (Ajay, 2026-10-17: "what is both means?"): the
               // button says what it does — the body's index for a member who
               // has a number, the club's figure for a guest who has none.
-              { id: "hybrid", label: `${bodyShortLabel(body)} where a member has one` },
-              { id: "ghin", label: `${bodyShortLabel(body)} only` },
+              { id: "hybrid", label: policyLabel("hybrid", body) },
+              { id: "ghin", label: policyLabel("ghin", body) },
             ] as const
           )
             // Only what the server will store today — `offeredHandicapPolicies`

@@ -280,7 +280,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/NewMatchForm.tsx": 1,
   "src/components/OrgKindPicker.tsx": 1,
   "src/components/OrgNounPicker.tsx": 1,
-  "src/components/OrganizationClient.tsx": 1,
   "src/components/OrganizerLedger.tsx": 2,
   "src/components/OwnerAccounts.tsx": 2,
   "src/components/OwnerAiBudget.tsx": 1,
@@ -358,7 +357,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 268;
+const STILL_BARE_IN_ALL = 267;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through

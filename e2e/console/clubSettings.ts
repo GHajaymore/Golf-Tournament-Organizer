@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { consoleUrl } from "../../src/lib/console-url";
 import { SCREENS_BUILT, openFold } from "./index";
 import { openSettingsTab } from "../settings-tabs";
@@ -9,6 +9,18 @@ import { openSettingsTab } from "../settings-tabs";
  * you): "On this event" is this tournament's helpers (what `/access` was), "Club staff" is the club's own list.
  */
 export const CLUB_SETTINGS_PATH = SCREENS_BUILT.clubSettings ?? "/organization";
+
+/** One of the room's seven lines, by its section's id (`identity`, `theme`, `defaults`, `handicaps`, `money`, `plan`, `access`). */
+export const settingsLine = (page: Page, id: string): Locator => page.locator(`main .club-room > section[data-section="${id}"] > button`);
+/** All of them, top to bottom. */
+export const settingsLines = (page: Page): Locator => page.locator("main .club-room > section[data-section] > button");
+
+/** Opens Club settings as a building screen at `hash` ("" for none) and waits until its lines have settled. Nothing is opened. */
+export async function openClubSettings(page: Page, hash = ""): Promise<void> {
+  await page.goto(consoleUrl(`${CLUB_SETTINGS_PATH}${hash}`, "build"));
+  await expect(settingsLines(page)).toHaveCount(7);
+  for (const line of await settingsLines(page).all()) await expect(line).toHaveAttribute("data-fold-ready", "true");
+}
 
 /** Opens Club settings as a building screen, on its Staff & access tab. Returns the tab's panel. */
 export async function openStaffAndAccess(page: Page): Promise<Locator> {

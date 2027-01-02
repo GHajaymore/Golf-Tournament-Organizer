@@ -15,6 +15,9 @@ import { Icon } from "../Icon";
  * WITH `arrives` THE CALLER SAYS IT ONCE, for a phone and a desk alike: shut or open as the page opens, and only a press changes it
  * after that, whatever the next answer is. Its line is then two lines of one height, whatever they come to say, with the mark of a
  * line that opens (the one `room/Customise` wears) at its end.
+ *
+ * WITH `atHash` A LINK THAT NAMES THE SECTION OPENS IT (`/organization#plan`): once, as the page wakes, and never after a press. The
+ * server cannot see the address after `#`, so this is the one thing about arriving it cannot say.
  */
 const PHONE = "(max-width: 767px)";
 
@@ -25,6 +28,7 @@ export function SectionFold({
   needsYou,
   openOnPhone = true,
   arrives,
+  atHash = false,
   children,
 }: {
   id: string;
@@ -34,6 +38,7 @@ export function SectionFold({
   needsYou: boolean;
   openOnPhone?: boolean;
   arrives?: "open" | "shut";
+  atHash?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(arrives !== "shut");
@@ -43,13 +48,14 @@ export function SectionFold({
   useEffect(() => {
     if (decided.current) return;
     decided.current = true;
+    if (atHash && window.location?.hash === `#${id}`) setOpen(true);
     try {
       if (!arrives && window.matchMedia(PHONE).matches && !openOnPhone) setOpen(false);
     } catch {
       /* no matchMedia: leave it open */
     }
     setReady(true);
-  }, [openOnPhone, arrives]);
+  }, [openOnPhone, arrives, atHash, id]);
   const bodyId = `${id}-body`;
   const line: CSSProperties = arrives ? { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : { overflowWrap: "anywhere" };
   const words = (

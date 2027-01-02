@@ -3,7 +3,7 @@ import { overflowing } from "./overflow";
 import { openSettingsTab } from "./settings-tabs";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signInWith, sessionOf } from "./rounds-fixture";
-import { openStaffAndAccess, openAccessSection } from "./console/clubSettings";
+import { openStaffAndAccess, openAccessSection, settingsLine } from "./console/clubSettings";
 import { consoleUrl } from "../src/lib/console-url";
 
 /**
@@ -170,7 +170,7 @@ test.describe("@redesign", () => {
       await expect(bossStaff, "CONTROL: the Commissioner does not see the namesake").toContainText(namesakeName);
       await expect(bossStaff, "CONTROL: the Commissioner does not see the other tournament's player").toContainText(otherPlayerEmail);
       await expect(bossStaff, "CONTROL: the Commissioner does not see the other tournament").toContainText(otherEventName);
-      await expect(bossDesk.getByRole("tab", { name: /^Staff & access \(\d+ waiting\)/ }), "CONTROL: the tab does not count who waits").toBeVisible();
+      await expect(settingsLine(bossDesk, "access"), "CONTROL: the line does not say who waits").toContainText(/\d+ asked to join/);
       const bossHtml = await bossDesk.content();
       for (const secret of [applicantEmail, applicantNote, namesakeName, otherPlayerEmail, otherEventName]) {
         expect(bossHtml, `CONTROL: the Commissioner's document lacks ${secret}`).toContain(secret);
@@ -183,7 +183,7 @@ test.describe("@redesign", () => {
       const clubStaff = await openAccessSection(desk, "club");
       await expect(clubStaff.getByText("The club's staff list is for its Commissioner and Admins."), "the reason is not said where the list would be").toBeVisible();
       await expect(clubStaff.getByRole("button", { name: "Add staff" }), "an event Admin is offered Add staff").toHaveCount(0);
-      await expect(desk.getByRole("tab", { name: /^Staff & access$/ }), "the tab counts people waiting at the club").toBeVisible();
+      await expect(settingsLine(desk, "access"), "the line counts people waiting at the club").not.toContainText(/asked to join|Needs you/);
       const deskHtml = await desk.content();
       for (const secret of [club.mark + "-secretary@example.invalid", applicantEmail, applicantNote, namesakeName, otherPlayerEmail, otherEventName]) {
         expect(deskHtml, `the event Admin's document carries ${secret}`).not.toContain(secret);

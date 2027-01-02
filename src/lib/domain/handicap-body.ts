@@ -109,6 +109,11 @@ export function bodyShortLabel(b: HandicapBody): string {
   return b.id === "national" ? "Association" : b.id === "ghin" ? "GHIN" : b.name;
 }
 
+/** Where indexes come from, as its choice says it and as Club settings' line says which is set: "GHIN where a member has one". */
+export function policyLabel(policy: "club" | "hybrid" | "ghin", b: HandicapBody): string {
+  return policy === "club" ? "Entered here only" : `${bodyShortLabel(b)} ${policy === "ghin" ? "only" : "where a member has one"}`;
+}
+
 /** "England Golf" in a sentence — "your national association" stays lower case there. */
 export function bodyInProse(b: HandicapBody): string {
   return b.id === "national" ? "your national association" : b.id === "ghin" ? "GHIN" : b.name;

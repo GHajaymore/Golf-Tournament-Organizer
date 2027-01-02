@@ -1,4 +1,8 @@
 import { expect, type Page } from "./coverage";
+import { openFold } from "./console";
+
+/** The new look's lines (the Club settings room): each section is one line that opens, and there is no row of tabs. */
+const LINES = "main .club-room > section[data-section] > button";
 
 /**
  * OPEN ONE SECTION OF CLUB SETTINGS, THE WAY A PERSON DOES: BY ITS TAB.
@@ -11,11 +15,18 @@ import { expect, type Page } from "./coverage";
  *
  * Named by the start of the tab's label: a tab with something waiting reads
  * "Staff & access (2 waiting)" to a screen reader.
+ *
+ * IN THE NEW LOOK the section is a line, not a tab: the line is opened (an open one is left alone) and its section handed back.
  */
 export async function openSettingsTab(page: Page, label: string) {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const tab = page.locator("main").getByRole("tab", { name: new RegExp(`^${escaped}\\b`) });
-  await expect(tab, `Club settings has no "${label}" tab`).toHaveCount(1);
+  const line = page.locator(LINES).filter({ hasText: new RegExp(`^${escaped}`) });
+  await expect(tab.or(line), `Club settings has no "${label}" tab or line`).toHaveCount(1);
+  if ((await line.count()) === 1) {
+    await openFold(line);
+    return line.locator("xpath=..");
+  }
   if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
   await expect(tab, `the "${label}" tab did not open`).toHaveAttribute("aria-selected", "true");
   const panel = page.locator(`[id="${await tab.getAttribute("aria-controls")}"]`);
@@ -41,6 +52,8 @@ export async function openSettingsTab(page: Page, label: string) {
  * content hidden behind it. The landing's tabs name none: the sign-in form's
  * two swap one form in place, and "The week, by time" is a picture.
  *
+ * IN THE NEW LOOK each line is opened in turn, looked at, and shut again, so what is found is filed under its own section.
+ *
  * Returns how many sections were opened, so a caller can say it saw some.
  */
 export async function eachOtherSection(page: Page, look: (section: string) => Promise<void>): Promise<number> {
@@ -55,6 +68,13 @@ export async function eachOtherSection(page: Page, look: (section: string) => Pr
     await expect(tab, `the tab for "${id}" did not open`).toHaveAttribute("aria-selected", "true");
     await expect(page.locator(`[id="${id}"]`), `the "${id}" section is not on the screen`).toBeVisible();
     await look(id);
+    opened += 1;
+  }
+  for (const line of await page.locator(LINES).all()) {
+    await openFold(line);
+    await look((await line.getAttribute("aria-controls"))!.replace(/-body$/, ""));
+    await line.click();
+    await expect(line, "a line of Club settings did not shut").toHaveAttribute("aria-expanded", "false");
     opened += 1;
   }
   return opened;

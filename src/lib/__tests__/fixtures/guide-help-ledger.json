@@ -1592,6 +1592,9 @@
 {"k":"redesign:prizes:prizesoffer:steps:press add a prize. press a ready list,","t":"press add a prize. press a ready list, such as top 3 overall, and type the amounts in the list; or type a cate","w":55},
 {"k":"redesign:prizes:prizesoffer:steps:an amount is saved when you leave its","t":"an amount is saved when you leave its box. a prize that could not be saved says not saved, keeps what you type","w":47},
 {"k":"redesign:prizes:prizesoffer:steps:one prize per player is the tick over","t":"one prize per player is the tick over the list: a player who wins one placing prize is set aside for the next.","w":36},
-{"k":"redesign:prizes:prizesoffer:steps:under the prizes are the side games of","t":"under the prizes are the side games of one round; with more than one round, pick it there. set the buy-in and ","w":84},
-{"k":"redesign:prizes:prizesoffer:steps:players who asked to join a pot or","t":"players who asked to join a pot or a contest stand last on its card. press tick in beside a name and it reads ","w":47}
+{"k":"redesign:prizes:prizesoffer:steps:under the prizes are the side games of","t":"under the prizes are the side games of one round; with more than one round, pick it there. set the buy-in and ","w":136},
+{"k":"redesign:prizes:prizesoffer:steps:players who asked to join a pot or","t":"players who asked to join a pot or a contest stand last on its card. press tick in beside a name and it reads ","w":47},
+{"k":"redesign:clubSettings:clubsettingslines","t":"The club - Club settings, line by line","w":5,"rep":[]},
+{"k":"redesign:clubSettings:clubsettingslines:p:club settings is seven lines: name & branding,","t":"club settings is seven lines: name & branding, colour, house defaults, handicaps, money, plan, and staff & acc","w":52},
+{"k":"redesign:clubSettings:clubsettingslines:where:club settings → plan","t":"club settings → plan","w":4}
 ]

@@ -2,6 +2,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { SettingsSection } from "./SettingsNav";
 import { readsAsRefusal, tabAfterKey, tabFromHash } from "@/lib/settings-tabs";
+import { SectionFold } from "./setup/SectionFold";
+import "./club-settings-room.css";
 
 /**
  * A LONG SETTINGS SCREEN, ONE SECTION AT A TIME.
@@ -61,7 +63,7 @@ function tellTheRouter(id: string) {
   window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${id}`);
 }
 
-export function SettingsTabs({
+function Tabs({
   sections,
   label,
   children,
@@ -328,7 +330,7 @@ function refusalIn(node: Node): HTMLElement | null {
   return null;
 }
 
-export function SettingsTabPanel({ id, children }: { id: string; children: React.ReactNode }) {
+function TabPanel({ id, children }: { id: string; children: React.ReactNode }) {
   const tabsState = useContext(TabsContext);
   if (!tabsState) throw new Error("SettingsTabPanel must sit inside SettingsTabs");
   const { selected, flag } = tabsState;
@@ -369,5 +371,33 @@ export function SettingsTabPanel({ id, children }: { id: string; children: React
     >
       {children}
     </section>
+  );
+}
+
+/** The new look's sections, for the panels under them: each is then one line that opens (`SectionFold`), not a tab's panel. */
+const FoldsContext = createContext<readonly SettingsSection[] | null>(null);
+
+/**
+ * THE SAME SECTIONS, AS TABS OR AS LINES. With `folds` (the Club settings room, behind its switch) there is no row of tabs: each
+ * section is one shut line saying what is set now, opened by a press, by a link that names it, or by the server where it waits for
+ * her. No line shuts another. Without `folds` it is the tabs, as they were.
+ */
+export function SettingsTabs({ folds = false, ...tabs }: Parameters<typeof Tabs>[0] & { folds?: boolean }) {
+  if (!folds) return <Tabs {...tabs} />;
+  return (
+    <FoldsContext.Provider value={tabs.sections}>
+      <div className="club-room">{tabs.children}</div>
+    </FoldsContext.Provider>
+  );
+}
+
+export function SettingsTabPanel({ id, children }: { id: string; children: React.ReactNode }) {
+  const fold = useContext(FoldsContext)?.find((s) => s.id === id);
+  if (!fold) return <TabPanel id={id}>{children}</TabPanel>;
+  const needsYou = fold.needsYou === true;
+  return (
+    <SectionFold id={id} title={fold.label} state={fold.state ?? ""} needsYou={needsYou} arrives={needsYou ? "open" : "shut"} atHash>
+      {children}
+    </SectionFold>
   );
 }
