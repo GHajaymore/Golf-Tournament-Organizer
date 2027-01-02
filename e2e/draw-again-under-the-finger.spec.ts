@@ -121,6 +121,7 @@ test.describe("the only report turned down, and the same spot tapped again", () 
       await aKnockoutInThreeFlights(`place${n}`, { page, baseURL }, testInfo, async (k) => {
         const saves = await holdsTheAnswerBack(page);
         const redrawn: string[] = [];
+        const metAt: string[] = [];
         for (const names of [SHORT, LONG])
           for (const flight of [0, 1, 2])
             for (const low of [false, true]) {
@@ -135,6 +136,7 @@ test.describe("the only report turned down, and the same spot tapped again", () 
               await page.locator('[aria-labelledby="reported-results"]').waitFor({ state: "detached" });
               await page.waitForTimeout(AFTER_IT_LEFT_MS);
               const there = await standsAt(page, spot);
+              metAt.push(there);
               await page.mouse.click(spot.x, spot.y);
               await page.waitForTimeout(300);
               await expect.poll(() => saves.out, { timeout: 20_000, message: "a save is still out" }).toBe(0);
@@ -151,6 +153,9 @@ test.describe("the only report turned down, and the same spot tapped again", () 
               if (now !== AS_DRAWN) redrawn.push(line);
             }
         expect(redrawn, `a second tap on ${place.name} drew the flights again, and nobody asked for it`).toEqual([]);
+        // The corner is where the fault was seen at both sizes: there the press must have come up under the finger, or this says nothing.
+        if (place.name === "its top left corner")
+          expect(metAt.some((t) => t.startsWith('the button "Draw again"')), `CONTROL: no second tap came down on Draw again, so nothing is proved. They met: ${[...new Set(metAt)].join(" / ")}`).toBe(true);
       });
     });
 

@@ -348,6 +348,7 @@ const PLACES: Place[] = [
     key: "third-clear",
     says: "Change result on the play-off for third, on Score entry",
     harm: "cleared the play-off's result, and nobody read the question",
+    comes: /^the press "Clear the result"/,
     make: async (club) => {
       // Four by seed: 1 v 4 and 2 v 3 played, and the play-off between the two beaten won 3&2 (three up after sixteen).
       const m = await makeEvent(club, "Club Knockout", {
