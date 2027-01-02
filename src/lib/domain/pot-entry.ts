@@ -186,6 +186,9 @@ export const GAME_HAS_STARTED = "This game has started, so only the organizer ca
 /** The same of a players' own game, once one of its people has a score: a stake box's and Remove's refusal, and its greyed card's line. */
 export const STAKE_IS_SETTLED = "This game has started, so only the organizer can change its stake or remove it. Ask them.";
 export const GAME_IS_SETTLED = "This game has started, so only the organizer can change it. Ask them.";
+/** A stake box's, a note's and Remove's refusal while a stake of somebody who has left the field is in a players' own game (Golf, 30 Dec 2026): the name, then these words. */
+export const STAKE_OF_A_LEAVER = " has paid into this game and has left the tournament, so its stake cannot be changed and it cannot be removed while their stake is in it. Take them out of the game first, which hands the stake back, or ask the organizer.";
+export const stakeOfALeaver = (name: string): string => `${name}${STAKE_OF_A_LEAVER}`;
 
 /** What the mode is called on screen, and what it promises. */
 export const POT_MODE_LABEL: Record<PotEntryMode, string> = {

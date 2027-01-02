@@ -19,7 +19,7 @@ import { inWords, mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-w
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
 import { useSeenFigures, useStoredFacts } from "./useStoredFacts";
-import { GAME_IS_SETTLED, STAKE_IS_SETTLED } from "@/lib/domain/pot-entry";
+import { GAME_IS_SETTLED, STAKE_IS_SETTLED, STAKE_OF_A_LEAVER } from "@/lib/domain/pot-entry";
 import { netSkinsWords, type GameNotWorkedOut } from "@/lib/domain/board-without-an-index";
 import type { CourselessReader } from "@/lib/domain/round-without-a-course";
 import { AskedToJoin } from "./TickIn";
@@ -289,8 +289,8 @@ function RoundSkins({
       );
       if ("failed" in res) return mayHaveGoneThrough(res.failed) ? { ok: false, error: FORM_MAY_NOT_HAVE_SAVED } : res;
       // Another nine refused because it stands is changed on its own card, never by pressing here again: this card still showed nothing
-      // of it. So Holes and the buy-in go back to this card's own, or one more press would price this game with the other one's figure. The buy-in too where it is settled now.
-      if (!res.ok && res.changed && (another || res.error === STAKE_IS_SETTLED)) {
+      // of it. So Holes and the buy-in go back to this card's own, or one more press would price this game with the other one's figure. The buy-in too where it is settled now, or stands for somebody who has left.
+      if (!res.ok && res.changed && (another || res.error === STAKE_IS_SETTLED || res.error?.endsWith(STAKE_OF_A_LEAVER))) {
         seen.forget(fact);
         boxBack();
         setChosen(null);

@@ -9,7 +9,7 @@ import { paysWhen } from "../domain/money-layout";
 import type { SkinsScope } from "../domain/skins-pot";
 import { potScopeOn } from "./skins-pot";
 import type { ScopeLock } from "../domain/tournament-status";
-import { GAME_HAS_STARTED, STAKE_IS_SETTLED } from "../domain/pot-entry";
+import { GAME_HAS_STARTED, STAKE_IS_SETTLED, stakeOfALeaver } from "../domain/pot-entry";
 import { gameHasStarted } from "./playing-history";
 
 /**
@@ -144,7 +144,7 @@ export type GameChange = "stake" | { who: readonly string[] } | null;
  * by whoever has a stake in it. Under a name that is no group, a game with no stake yet is open.
  * A game that takes in everybody unasked (a Nassau, the match, an everyone-in pot) is its group's or the desk's, never a payer's. `people` is whose score starts it, whoever asks: the group that holds every stake in it, else those ticked in. `held`: its stake, if it stands.
  */
-async function whoseGame(eventId: string, stageId: string, groupKey: string, asked: GameAsked, me: string): Promise<{ refusal: PotRefusal | null; group: readonly string[] | null; people: readonly string[]; held: PotRefusal["changed"] }> {
+async function whoseGame(eventId: string, stageId: string, groupKey: string, asked: GameAsked, me: string): Promise<{ refusal: PotRefusal | null; group: readonly string[] | null; people: readonly string[]; staked: readonly string[]; held: PotRefusal["changed"] }> {
   const stake = { buyInCents: true, stakeNote: true, entrants: { where: { confirmed: true }, select: { playerId: true } } };
   const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } });
   const side = "kind" in asked ? await prisma.sideGame.findFirst({ where: { stageId, kind: asked.kind, groupKey }, select: { agreedWith: true, entryMode: true, ...stake } }) : null;
@@ -163,7 +163,7 @@ async function whoseGame(eventId: string, stageId: string, groupKey: string, ask
   const unasked = side?.entryMode === "opt-out" || ("kind" in asked && paysWhen(asked.kind) === "as-each-bet-is-decided");
   const his = group || (!unasked && (staked.includes(me) || (!named && staked.length === 0)));
   const refusal = his ? null : no(THEIRS_TO_RUN, named ? "a-group-not-his" : staked.length > 0 ? "not-in-it" : undefined);
-  return { refusal, group, people: holds.length > 0 ? holds.flat() : staked, held: row ? { buyInCents: row.buyInCents, stakeNote: row.stakeNote } : undefined };
+  return { refusal, group, people: holds.length > 0 ? holds.flat() : staked, staked, held: row ? { buyInCents: row.buyInCents, stakeNote: row.stakeNote } : undefined };
 }
 
 /** Whether a game's own people have begun, for the screen that draws it to a player: the answer its doors give (`requirePotAccess`). */
@@ -180,6 +180,9 @@ export async function requirePotAccess(stageId: string, groupKey: string, ask: {
     if (whose.refusal) return whose.refusal;
     const named = ask.changes === "stake" ? (whose.held ? [] : null) : ask.changes && (ask.changes.who ?? []);
     if (named && (await gameHasStarted(access.eventId, stageId, [...whose.people, ...named]))) return ask.changes === "stake" ? { ...no(STAKE_IS_SETTLED), changed: whose.held } : no(GAME_HAS_STARTED);
+    // A price is agreed by everybody in the game: while a stake of somebody who has left the field is in it, its players change neither the stake nor whether the game stands.
+    const left = ask.changes === "stake" && whose.held ? await prisma.player.findFirst({ where: { id: { in: [...whose.staked] }, status: { in: ["withdrawn", "disqualified"] } }, orderBy: { id: "asc" }, select: { name: true } }) : null;
+    if (left) return { ...no(stakeOfALeaver(left.name)), changed: whose.held };
     access.group = whose.group;
   }
   return access;
