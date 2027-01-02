@@ -119,10 +119,10 @@ test("a crew's game is renamed with its pots and its people, and a clash with an
  * A NAMED GAME IS BETWEEN THE PLAYERS IN IT; ONLY THE FIELD'S OWN GAME TAKES IN THE FIELD (Golf, 30 Dec 2026).
  *
  * Three of six are ticked into a birdie pot under a name of their own. The secretary presses "Everyone in the field" on it: the
- * press is answered in words beside the choice, the game is still one people are ticked into, and the three are still the three.
+ * press is answered in words on the game's card, the game is still one people are ticked into, and the three are still the three.
  * Every figure, and the games that do take everyone, are on real rows: `opt-out-pots.audit.test.ts`.
  */
-test("a game under a name of its own is not set to everyone in the field, and the secretary reads why where the choice was pressed", async ({ page, context, baseURL }, testInfo) => {
+test("a game under a name of its own is not set to everyone in the field, and the secretary reads why on its card", async ({ page, context, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
   const errors: string[] = [];
   watchPageErrors(page, errors, "secretary");
@@ -147,13 +147,14 @@ test("a game under a name of its own is not set to everyone in the field, and th
     const choice = card.getByRole("button", { name: "Everyone in the field", exact: true });
     await expect(choice, "the card does not offer how the game fills").toBeVisible();
     await live(choice, "the choice of how the game fills");
-    const said = page.locator("main").getByRole("alert").filter({ hasText: /[a-z]/i });
+    // The answer to this choice is said at the foot of the game's own card, and brought into view.
+    const said = card.getByRole("alert").filter({ hasText: /[a-z]/i });
     await expect(said, "CONTROL: a refusal is on the screen before anything was pressed").toHaveCount(0);
     await centre(choice);
     await choice.click();
     await expect(said.first(), "a named game is between the players in it: set to everyone in the field, it was not answered in words").toBeVisible();
     expect(await stored(), "a named game took in the whole field").toEqual({ entryMode: "opt-in", staked: crew.map((p) => p.id).sort() });
-    await saidBeside(said.first(), choice, "setting a named game to everyone in the field");
+    await expect(said.first(), "the answer is not on the screen of the person who pressed").toBeInViewport();
   } finally {
     await dropClub(mark);
   }
