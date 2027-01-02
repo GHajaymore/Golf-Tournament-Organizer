@@ -603,7 +603,7 @@ describe("the score that starts an everyone-in game is one of the game's own rou
    * A straight knockout of four with a closest to the pin on its round, everybody in; the desk's account and each player's.
    * `qualifying`: a stroke round is played first, and all four of its cards are in and approved before the knockout is drawn.
    */
-  const knockout = async (on: "the round" | "the tournament", qualifying = false) => {
+  const knockout = async (on: "the round" | "the tournament", qualifying = false, medalAfter = false) => {
     const org = await prisma.organization.findFirstOrThrow({ where: { name: `${TAG} club` }, select: { id: true } });
     const stamp = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const { id: eventId } = await prisma.event.create({
@@ -636,12 +636,22 @@ describe("the score that starts an everyone-in game is one of the game's own rou
       data: { eventId, stageId: on === "the round" ? stageId : "", kind: "closest-pin", name: `${TAG} pin`, hole: 7, buyInCents: 500, entryMode: "opt-out" },
       select: { id: true },
     });
+    // `medalAfter`: a stroke round follows the knockout, nobody has a card on it, and it has a closest to the pin of its own.
+    const medal = medalAfter
+      ? (await prisma.stage.create({ data: { eventId, position: 1, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "gross" }, select: { id: true } })).id
+      : "";
+    const medalPin = medalAfter
+      ? (await prisma.contest.create({
+          data: { eventId, stageId: medal, kind: "closest-pin", name: `${TAG} medal pin`, hole: 7, buyInCents: 500, entryMode: "opt-out" },
+          select: { id: true },
+        })).id
+      : "";
     const nameOf = (playerId: string) => FOUR.find((w) => id[w] === playerId) ?? "somebody else";
     return {
-      eventId, pin, id,
-      press: async (w: (typeof FOUR)[number], join: boolean) => {
+      eventId, pin, id, stageId, medal, medalPin,
+      press: async (w: (typeof FOUR)[number], join: boolean, contestId = pin) => {
         await signIn(eventId, email(w));
-        return requestContestEntry(pin, join);
+        return requestContestEntry(contestId, join);
       },
       /** The desk records the first tie of the draw as played, through the door Score entry uses. */
       firstTieDecided: async () => {
@@ -651,7 +661,7 @@ describe("the score that starts an everyone-in game is one of the game's own rou
         const pair = [first.a.playerId!, first.b.playerId!];
         expect(await recordTieResult({ key: first.key, players: pair, winnerId: pair[0], how: "played", margin: "3&2", showed: "" }), "fixture: the desk records the tie").toMatchObject({ ok: true });
       },
-      rows: async () => (await prisma.contestEntry.findMany({ where: { contestId: pin } })).map((r) => `${nameOf(r.playerId)}: ${inWords(r)}`).sort(),
+      rows: async (contestId = pin) => (await prisma.contestEntry.findMany({ where: { contestId } })).map((r) => `${nameOf(r.playerId)}: ${inWords(r)}`).sort(),
       record: () => prisma.auditLog.count({ where: { eventId, action: "contest.request" } }),
     };
   };
@@ -696,6 +706,44 @@ describe("the score that starts an everyone-in game is one of the game's own rou
     expect(out).toEqual(TAKEN);
     const back = await k.press("Dot", true);
     expect({ back, rows: await k.rows(), record: await k.record() }).toEqual({ back: TAKEN, rows: [], record: 2 });
+  });
+
+  /**
+   * A game is begun by the first score of ITS OWN round. A tie decided is a score of the knockout round. A stroke round of the
+   * same tournament that nobody has a card on has no score yet, so its closest to the pin is still open to its players: a player
+   * goes out of it and comes back. The knockout round's own contest, in the same tournament, has begun.
+   */
+  const medalAndKnockout = async () => {
+    const k = await knockout("the round", false, true);
+    await k.firstTieDecided();
+    const staged = {
+      tiesDecided: await prisma.bracketWinner.count({ where: { eventId: k.eventId, winnerId: { not: "" } } }),
+      cardsOnTheStrokeRound: await prisma.scorecard.count({ where: { stageId: k.medal } }),
+      rounds: (await prisma.stage.findMany({ where: { eventId: k.eventId }, orderBy: { position: "asc" }, select: { type: true, closedAt: true } })).map((s) => `${s.type}${s.closedAt ? ", closed" : ""}`),
+      contests: (await prisma.contest.findMany({ where: { eventId: k.eventId }, select: { stageId: true, entryMode: true } })).map((c) => `${c.stageId === k.medal ? "stroke" : c.stageId === k.stageId ? "knockout" : "neither"}: ${c.entryMode}`).sort(),
+    };
+    expect(staged, "STAGING: one tie of the knockout is decided, the stroke round has no card, and each round has its own contest").toEqual({
+      tiesDecided: 1, cardsOnTheStrokeRound: 0, rounds: ["Bracket Stage", "Stroke Play Round"], contests: ["knockout: opt-out", "stroke: opt-out"],
+    });
+    return k;
+  };
+
+  it("a closest to the pin on a stroke round nobody has a card on, the first tie of the same tournament's knockout decided: Dot still goes out of it and comes back", async () => {
+    const k = await medalAndKnockout();
+    const out = await k.press("Dot", false, k.medalPin);
+    expect(await k.rows(k.medalPin), "a tie decided is the knockout round's score: it begins nothing on a stroke round of the same tournament").toEqual(["Dot: out"]);
+    expect(out).toEqual(TAKEN);
+    const back = await k.press("Dot", true, k.medalPin);
+    expect({ back, rows: await k.rows(k.medalPin), record: await k.record() }).toEqual({ back: TAKEN, rows: [], record: 2 });
+  });
+
+  it("CONTROL: the same tournament, the closest to the pin on its knockout round: Dot does not go out of that one, and nothing is written", async () => {
+    const k = await medalAndKnockout();
+    const out = await k.press("Dot", false);
+    expect({ knockout: await k.rows(), stroke: await k.rows(k.medalPin), record: await k.record() }, "the tie decided has begun the knockout round's own contest").toEqual({
+      knockout: [], stroke: [], record: 0,
+    });
+    expect(out).toEqual(STARTED);
   });
 
   it("CONTROL: a closest to the pin across a knockout tournament, the first tie decided: neither press moves anybody", async () => {
