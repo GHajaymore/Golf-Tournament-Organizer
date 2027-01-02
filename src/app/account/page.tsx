@@ -49,7 +49,7 @@ export default async function AccountPage() {
       }}
     >
       <div style={{ width: "min(640px, 100%)", display: "flex", flexDirection: "column", gap: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <Lockup size={LOGO_SIZE.md} />
           <AccountSignOut />
         </div>

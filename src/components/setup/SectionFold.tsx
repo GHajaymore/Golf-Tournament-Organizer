@@ -58,17 +58,20 @@ export function SectionFold({
     }
     setReady(true);
   }, [openOnPhone, arrives, atHash, id]);
-  // A REFUSAL IS NEVER BEHIND A SHUT LINE (2 Jan 2027): a Save answered after its line was shut opens the line, where the refusal is said.
+  // A REFUSAL IS NEVER BEHIND A SHUT LINE THAT DOES NOT SAY SO (2 Jan 2027): a Save refused after its line was shut is said on the
+  // line. It does not open by itself: everything under it would move down under the next tap.
+  const [refused, setRefused] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!arrives || !body.current || typeof MutationObserver === "undefined") return;
-    const refusal = (n: Node) => n instanceof Element && (n.matches('[role="alert"]') || n.querySelector('[role="alert"]') !== null);
-    const seen = new MutationObserver((changes) => changes.some((c) => Array.from(c.addedNodes).some(refusal)) && setOpen(true));
-    seen.observe(body.current, { childList: true, subtree: true });
+    const inside = body.current;
+    if (!arrives || !inside || typeof MutationObserver === "undefined") return;
+    const seen = new MutationObserver(() => setRefused(Array.from(inside.querySelectorAll('[role="alert"]')).some((a) => a.textContent)));
+    seen.observe(inside, { childList: true, subtree: true });
     return () => seen.disconnect();
   }, [arrives]);
   const bodyId = `${id}-body`;
   const line: CSSProperties = arrives ? { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : { overflowWrap: "anywhere" };
+  const behind = refused && !open;
   const words = (
     <>
       <span style={{ fontWeight: 600, minWidth: 0, ...line }}>{title}</span>
@@ -77,8 +80,8 @@ export function SectionFold({
           Needs you
         </span>
       )}
-      <span className="text-muted" style={{ fontSize: "0.8125rem", minWidth: 0, ...line }}>
-        {state}
+      <span className={behind ? undefined : "text-muted"} aria-live={arrives && "polite"} style={{ fontSize: "0.8125rem", minWidth: 0, ...line, ...(behind && { color: "var(--color-danger)", fontWeight: 600 }) }}>
+        {behind ? "Not saved. Open to see why." : state}
       </span>
     </>
   );

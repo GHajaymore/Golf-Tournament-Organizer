@@ -15,7 +15,7 @@ import { MoneyScreen } from "./console/money";
  *      that is the Organizer's), and the one press she IS offered, who has paid, is taken
  *   c. "Open the pots and contests" on Winners & money lands on the pots with their lines open (cured 2 Jan 2027: the lines
  *      read the link's `#side-games`, `SectionFold atHash`)
- *   d. a refusal given while its fold is shut can still be seen (cured 2 Jan 2027: the line opens on it, `SectionFold`)
+ *   d. a refusal given while its fold is shut can still be seen (cured 2 Jan 2027: the shut line says it, `SectionFold`)
  *
  * THE FIGURES OF a, WORKED BY HAND. Gross skins, $5.00 a head, four in: the pot is $20.00. Everybody has par on every hole but
  * the first player, who has a birdie on the 1st (a 3 on a par 4). The 1st is hers outright; every other hole is tied and no
@@ -215,6 +215,7 @@ test.describe("@redesign the Prizes & side games room, the rows it owed", () => 
     await expect.poll(() => saves, { timeout: 20_000, message: "CONTROL: Save sent nothing to the club" }).toBe(1);
     await line.click();
     await expect(line, "CONTROL: the line did not shut").toHaveAttribute("aria-expanded", "false");
+    const before = await line.boundingBox();
 
     // ── another desk sets $7.00 before hers arrives, so the club refuses hers ──
     await rf.prisma.skinsPot.update({ where: { id: net.id }, data: { buyInCents: 700 } });
@@ -223,8 +224,12 @@ test.describe("@redesign the Prizes & side games room, the rows it owed", () => 
     await expect(fold, "CONTROL: the club's refusal never reached the pot's card").toContainText("Changed to $7.00 on another screen. You typed $6.00: type it again to replace it.", { timeout: 20_000 });
     expect((await rf.prisma.skinsPot.findUniqueOrThrow({ where: { id: net.id } })).buyInCents, "CONTROL: her figure was stored over the other desk's").toBe(700);
 
-    // The refusal is not left behind a shut line: the line opens on it, and it is read beside the Save she pressed.
-    await expect(line, "her Save was refused behind a shut line, and the line stayed shut").toHaveAttribute("aria-expanded", "true", { timeout: 5_000 });
+    // The line says so and stays shut: opened by itself, it would move every line under it down beneath her next tap.
+    await expect(line, "her Save was refused behind a shut line, and the line does not say so").toContainText("Not saved. Open to see why.", { timeout: 5_000 });
+    await expect(line, "the line opened by itself and moved what is under it").toHaveAttribute("aria-expanded", "false");
+    expect(Math.round((await line.boundingBox())!.height), "the line changed its height as it said so").toBe(Math.round(before!.height));
+    // Opened, the refusal is read beside the Save she pressed.
+    await line.click();
     await expect(screen.room().getByText(/Changed to \$7\.00 on another screen/).locator("visible=true").first(), "her Save was refused and nothing on the screen says so: the line reads as if it had been taken").toBeVisible({ timeout: 5_000 });
   });
 });

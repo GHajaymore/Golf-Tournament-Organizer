@@ -10,9 +10,10 @@ export function AccountSignOut({ label = "Sign out", everywhere = false }: { lab
   const { pending, error, run } = useAction();
   const out = () => run(async () => (await (everywhere ? signOutEverywhereAction() : signOutAction(await releaseThisDevicesPush())), { ok: true }));
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: everywhere ? undefined : "flex-end", alignItems: "center", gap: 8, minWidth: 0 }}>
+    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: everywhere ? undefined : "flex-end", alignItems: "center", gap: 8, minWidth: 0, marginLeft: everywhere ? undefined : "auto" }}>
       <ConfirmButton onConfirm={out} label={label} confirmLabel={everywhere ? "Yes, sign out everywhere" : "Yes, sign out"} keepLabel="Stay" title={label} icon="sign-out" className="btn btn-secondary" style={everywhere ? undefined : { fontSize: 12 }} disabled={pending} />
-      {error && <p className="form-error" role="alert" style={{ margin: 0, flexBasis: "100%" }}>{error}</p>}
+      {/* Its room is kept: a refusal comes late, and would push down what is under it. */}
+      <div style={{ flexBasis: "100%", minHeight: 20 }}>{error && <p className="form-error" role="alert" style={{ margin: 0 }}>{error}</p>}</div>
     </div>
   );
 }
