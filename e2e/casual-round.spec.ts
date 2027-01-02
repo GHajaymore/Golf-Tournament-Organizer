@@ -259,8 +259,9 @@ async function putTenOnTheMatch(page: Page) {
   const add = page.locator("summary", { hasText: "Add a game" });
   await expect(add, "the money page has no Add a game").toBeVisible({ timeout: 30_000 });
   const stake = page.getByRole("textbox", { name: "Stake for The match", exact: true });
-  await live(stake, "the stake box for The match");
-  if (!(await stake.isVisible())) await add.click();
+  // Skins are on already, so the games not being played are under a fold that is shut: nothing in it has a role until it opens.
+  await live(add, "Add a game");
+  await add.click();
   await expect(stake, "Add a game does not offer The match on a match").toBeVisible();
   await stake.fill("10");
   await stake.press("Tab");
@@ -811,9 +812,8 @@ test.describe("a casual round at the course", () => {
       await moneyOnTheMoneyPage(page, atTheEnd);
 
       // One absolute row of the pot itself, on the money page: eighteen skins won, ten to eight, a dollar each.
-      await expect(page.getByText(/18 skins actually won/).first(), "the pot does not count eighteen skins won").toBeVisible();
-      const text = await page.locator("main").innerText();
-      expect(text, "the pot is not two stakes of $9.00").toMatch(/2 × \$9\.00 = \$18\.00/);
+      const text = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+      expect(text, "the pot is not two stakes of $9.00 over eighteen skins, every one of them won").toMatch(/2 × \$9\.00 = \$18\.00 over 18 skins\./);
       const row = (name: string, skins: number, won: string, net: string) => new RegExp(`${name}\\s+${skins}\\s+${won}(\\.00)?\\s+${net}(\\.00)?\\b`);
       expect(text, "Ann's row is not 10 skins, $10, +$1").toMatch(row(ANN, 10, "10", "\\+1"));
       expect(text, "Bea's row is not 8 skins, $8, -$1").toMatch(row(BEA, 8, "8", "[-−]1"));
