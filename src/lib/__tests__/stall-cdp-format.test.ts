@@ -74,6 +74,13 @@ describe("goto hang probe (30 Nov 2026)", () => {
     expect(watchdog).toContain("stallCdp(page)");
     expect(watchdog).toContain("probe(true)");
   });
+
+  it("every failed test looks once at the pages it still has open, whichever context they are in", () => {
+    const fixture = readSource("e2e/coverage.ts");
+    expect(fixture).toContain("if (testInfo.status !== testInfo.expectedStatus) await lookAfterFailure(");
+    expect(fixture).toContain("context.browser()?.contexts()");
+    expect(fixture.indexOf("await use(context);"), "the look comes after the test, not before it").toBeLessThan(fixture.indexOf("await lookAfterFailure("));
+  });
 });
 
 describe("stall-cdp formatting (B112)", () => {

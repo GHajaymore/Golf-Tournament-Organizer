@@ -15,6 +15,7 @@ import { MoreInfo } from "./MoreInfo";
 import { RefusalLine } from "./RefusalLine";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { useAction } from "./useAction";
+import { useSecondTap } from "./useSecondTap";
 import { useWiderThanItsFrame } from "./useWiderThanItsFrame";
 import { roleName, orgRoleName } from "@/lib/roles";
 import { mayChangeMembership } from "@/lib/domain/membership-rule";
@@ -132,6 +133,7 @@ export function OrganizationAccess({
    * off the screen, so the button looked as though it had done nothing. The
    * same thing the course editor did, found the same morning.
    */
+  const moved = useSecondTap([...asks, ...namesakes].map((a) => a.id));
   const press = (where: string, fn: Parameters<typeof run>[0], after?: () => void) => {
     setSaid("");
     run(fn, after, where);
@@ -178,6 +180,7 @@ export function OrganizationAccess({
             {asks.map((ask) => (
               <div
                 key={ask.id}
+                {...moved}
                 style={{
                   display: "flex",
                   flexWrap: "wrap",
@@ -251,6 +254,7 @@ export function OrganizationAccess({
             {namesakes.map((n) => (
               <div
                 key={n.id}
+                {...moved}
                 style={{
                   display: "flex",
                   flexWrap: "wrap",

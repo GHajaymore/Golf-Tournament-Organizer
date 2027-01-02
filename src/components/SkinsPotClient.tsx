@@ -19,10 +19,10 @@ import { inWords, mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-w
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
 import { useSeenFigures, useStoredFacts } from "./useStoredFacts";
-import { askedToJoin, GAME_IS_SETTLED, STAKE_IS_SETTLED, TICK_IN_LINE } from "@/lib/domain/pot-entry";
+import { GAME_IS_SETTLED, STAKE_IS_SETTLED } from "@/lib/domain/pot-entry";
 import { netSkinsWords, type GameNotWorkedOut } from "@/lib/domain/board-without-an-index";
 import type { CourselessReader } from "@/lib/domain/round-without-a-course";
-import { TickIn } from "./TickIn";
+import { AskedToJoin } from "./TickIn";
 import { potWaitsWords } from "@/lib/domain/pot-waits";
 
 /**
@@ -540,6 +540,32 @@ function RoundSkins({
 
       {/* ── Who paid in ───────────────────────────────────────────────── */}
       <div style={{ borderTop: "1px solid var(--color-divider)", paddingTop: 12 }}>
+        {/*
+          People who have asked to get in and not paid yet.
+
+          Shown here because an ask nobody is shown is an ask that was never
+          made — the player tapped a button on their phone and, without this,
+          nothing would ever appear to anybody who could act on it. They are
+          NOT in the pot until somebody ticks them in: the figures below count
+          confirmed stakes only. First, as on a contest's card, because the names
+          of those who are in grow with every tick and would push these down.
+        */}
+        {!list && (
+          <AskedToJoin
+            key={`${view.net}|${view.scope}|${groupKey}`}
+            asking={view.pendingIds.map((id) => ({ id, name: name(id) }))}
+            inGame={view.entrantIds}
+            disabled={pending || another || begun}
+            describedBy={whyShut}
+            onTick={(id) => {
+              setSetupPressed(false);
+              setListPressed(false);
+              setStarted(null);
+              run(() => confirmSkinsEntry(activeStageId, view.net, view.scope, groupKey, id, true));
+            }}
+            style={{ marginBottom: 12 }}
+          />
+        )}
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <span className="card-kicker">
             In the pot — {view.entrantIds.length} {view.entrantIds.length === 1 ? "player" : "players"}
@@ -578,43 +604,6 @@ function RoundSkins({
           <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
             Nobody yet. Add whoever put money in.
           </p>
-        )}
-
-        {/*
-          People who have asked to get in and not paid yet.
-
-          Shown here because an ask nobody is shown is an ask that was never
-          made — the player tapped a button on their phone and, without this,
-          nothing would ever appear to anybody who could act on it. They are
-          NOT in the pot until somebody takes the cash: the figures above count
-          confirmed stakes only, which is why this sits below them rather than
-          among them.
-        */}
-        {!list && view.pendingIds.length > 0 && (
-          <div style={{ marginTop: 10 }}>
-            <span className="card-kicker">{askedToJoin(view.pendingIds.length)}</span>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-              {/* Tick in, never "take": TourneyHQ records who is in and never moves money, and the control carries no
-                  figure (Golf, "Piece D: four more" 2). */}
-              {view.pendingIds.map((id) => (
-                <TickIn
-                  key={id}
-                  name={name(id)}
-                  disabled={pending || another || begun}
-                  describedBy={whyShut}
-                  onClick={() => {
-                    setSetupPressed(false);
-                    setListPressed(false);
-                    setStarted(null);
-                    run(() => confirmSkinsEntry(activeStageId, view.net, view.scope, groupKey, id, true));
-                  }}
-                />
-              ))}
-            </div>
-            <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.5 }}>
-              {TICK_IN_LINE}
-            </p>
-          </div>
         )}
 
         {list && (
