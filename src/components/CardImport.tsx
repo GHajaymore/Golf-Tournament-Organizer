@@ -90,7 +90,8 @@ export function CardImport({
    *  rather than discovered, so the locked state renders before a photo is
    *  taken and uploaded. */
   cardScanAvailable?: boolean;
-  onDone?: () => void;
+  /** The card is in: the name it was added under, for the screen that now shuts this box. */
+  onDone?: (added: string) => void;
 }) {
   const fid = useId();
   const [name, setName] = useState("");
@@ -131,7 +132,7 @@ export function CardImport({
       setYards("");
       setStrokeIndex("");
       setSourceUrl("");
-      onDone?.();
+      onDone?.(name.trim());
     });
   };
 

@@ -1273,7 +1273,7 @@ export function CourseLibrary({
 
       {canEdit && pasting && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <CardImport defaultCity={clubCity} cardScanAvailable={cardScanAvailable} onDone={() => setPasting(false)} />
+          <CardImport defaultCity={clubCity} cardScanAvailable={cardScanAvailable} onDone={(added) => { setPasting(false); setNotice(`${added} added.`); }} />
           {!room && (
           <button type="button" className="btn btn-ghost" style={{ alignSelf: "flex-start" }} onClick={() => setPasting(false)}>
             Done
