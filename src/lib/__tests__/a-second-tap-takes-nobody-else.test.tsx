@@ -115,6 +115,8 @@ const PLACES: [file: string, spreads: string, times: number][] = [
   ["ConfirmButton", "{...unread}", 1],
   ["ClearScores", "{...unread}", 1],
   ["PlayGroupKeeping", "{...unread}", 4],
+  // The tick that finishes a casual round stands under lines that change; the question's yes is handed the same hold.
+  ["RoundClosedControl", "{...moved}", 1],
 ];
 
 it.each(PLACES)("%s holds its presses by the one rule", (file, spreads, times) => {

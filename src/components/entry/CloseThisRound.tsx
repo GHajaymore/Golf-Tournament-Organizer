@@ -97,7 +97,7 @@ export function CloseThisRound({
           <div>
             {held && <p data-round-held style={{ margin: "0 0 10px", fontSize: 14, overflowWrap: "anywhere" }}>{held}</p>}
             <p className="card-title" style={{ fontSize: 14, margin: "0 0 6px" }}>Is this round over?</p>
-            <RoundClosedControl stageId={stageId} closed={closed} kind={kind} tickGoes={tickGoes} infoBehind lockedBecause={lockedBecause} />
+            <RoundClosedControl stageId={stageId} closed={closed} kind={kind} tickGoes={tickGoes} infoBehind above="" lockedBecause={lockedBecause} />
           </div>
         )}
         <div>

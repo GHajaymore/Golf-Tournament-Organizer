@@ -1,6 +1,8 @@
 import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
 import { RoundExpiryBanner } from "./RoundExpiryBanner";
+import { RoundClosedControl } from "./RoundClosedControl";
+import { HOST_CAN_FINISH } from "@/lib/domain/closing-words";
 import { CasualRoundPanel } from "./entry/lazy";
 import { LeaderboardTable } from "./LeaderboardTable";
 import { ModifiedStablefordTable } from "./PointsLeaderboard";
@@ -143,7 +145,7 @@ export async function CasualRoundScreen({
           {cash.final && cash.gamesNotWorkedOut && <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{cash.gamesNotWorkedOut}</p>}
           {cash.final ? (
             cash.handovers.length > 0 ? (
-              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 15, lineHeight: 1.7 }}>
+              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 15, lineHeight: 1.7, overflowWrap: "anywhere" }}>
                 {cash.handovers.map((h) => (
                   <li key={h}>{h}</li>
                 ))}
@@ -158,7 +160,13 @@ export async function CasualRoundScreen({
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>
               {cash.stake ? `${cash.stake} ` : ""}
               {moneyWaitsFor(state, cash)}
+              {!isStaff && scored ? ` ${HOST_CAN_FINISH}` : ""}
             </p>
+          )}
+          {/* Whoever set the round up finishes it, or takes that back, at the foot of the answer: while the money waits or the round
+              is finished, never once every hole is in and nothing waits. The server asks first when the skins' holes are uneven. */}
+          {isStaff && stage && scored && (stage.closedAt != null || !cash.final || !!cash.gamesNotWorkedOut) && (
+            <RoundClosedControl stageId={stage.id} closed={stage.closedAt != null} kind="casual" tickGoes={false} infoBehind={false} above={[standing.matchLine, cash.final, ...cash.handovers].join("|")} />
           )}
         </section>
       )}

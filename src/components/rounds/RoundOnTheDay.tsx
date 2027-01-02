@@ -23,7 +23,7 @@ export function RoundOnTheDay({ ctx }: { ctx: RoundCtx }) {
                 stageId={stage.id}
                 closed={stage.closed}
                 kind={closingKind(stage)}
-                tickGoes={tickGoesWhenOpened(stage)}
+                tickGoes={tickGoesWhenOpened(stage)} above=""
                 // Rounds & formats draws the whole paragraph; Score entry draws its own copy with the ⓘ (R12).
                 infoBehind={false}
               />

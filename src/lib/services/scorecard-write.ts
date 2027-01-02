@@ -273,6 +273,8 @@ interface ScorecardToWrite {
 
 /** The ONE sentence a closed round gives a player (B128). */
 export const ROUND_CLOSED_REFUSAL = "The committee has closed this round, so nothing was saved. If a score is missing or wrong, tell the committee.";
+/** The same, of a casual round: nobody there is a committee, and nobody is named (2 Jan 2027). */
+export const ROUND_FINISHED_REFUSAL = "Whoever set this round up has finished it, so nothing was saved. If a score is missing or wrong, tell them.";
 
 /** The columns of a card its writer judges by. */
 const CARD_READ = { id: true, status: true, certifiedBy: true, certifiedAt: true, strokes: true, pickUpMarks: true, writeNo: true, sends: true } as const;
@@ -729,8 +731,9 @@ export async function assertRoundOpen(eventId: string, stageId: string): Promise
 
 /** `ROUND_CLOSED_REFUSAL` while the round is closed, else null: the answer `assertRoundOpen` throws and `mayWriteMatch` returns. */
 export async function roundClosedRefusal(eventId: string, stageId: string): Promise<string | null> {
-  const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true } });
-  return stage?.closedAt ? ROUND_CLOSED_REFUSAL : null;
+  const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true, event: { select: { shape: true } } } });
+  if (!stage?.closedAt) return null;
+  return signsCards(stage.event?.shape) ? ROUND_CLOSED_REFUSAL : ROUND_FINISHED_REFUSAL;
 }
 
 /**

@@ -3,11 +3,12 @@ import Link from "@/components/RoomLink";
 import { useState } from "react";
 import { setRoundClosed } from "@/app/actions/tournament";
 import { bringIntoView } from "@/lib/bring-into-view";
-import { closingWords, type ClosingKind } from "@/lib/domain/closing-words";
+import { CASUAL_ASK, closingWords, type ClosingKind } from "@/lib/domain/closing-words";
 import FieldInfo from "./FieldInfo";
 import { Icon } from "./Icon";
 import { RoundCloseAsk } from "./RoundCloseAsk";
 import { useAction } from "./useAction";
+import { useSecondTap } from "./useSecondTap";
 
 /**
  * Whether the organizer has declared this round finished.
@@ -32,8 +33,14 @@ export function RoundClosedControl({
   kind,
   tickGoes,
   infoBehind,
+  above,
   lockedBecause = "",
 }: {
+  /**
+   * REQUIRED: what stands above the press and can change under a finger (a casual round's money lines), "" where nothing does.
+   * For a moment after it changes, or the tick does, or the question opens, the tick and the question's yes take no tap (`useSecondTap`).
+   */
+  above: string;
   /** The tournament is completed (WA-7): the sentence that says why the tick is shut, "" while it is open. */
   lockedBecause?: string;
   stageId: string;
@@ -53,6 +60,7 @@ export function RoundClosedControl({
   const words = closingWords(kind, tickGoes);
   /** The server's question — a card not yet approved or signed (`roundCloseCheck`) — while it is open. */
   const [asking, setAsking] = useState("");
+  const moved = useSecondTap([String(closed), asking, above]);
   /** What closing it did to a knockout's draw (`drawAskedWords`), or "". */
   const [said, setSaid] = useState("");
   /** The earlier round a refusal asks to be finished first (`roundsToFinishFirst`), for the way there. */
@@ -72,7 +80,7 @@ export function RoundClosedControl({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <label style={{ display: "flex", alignItems: "flex-start", gap: 9, cursor: "pointer" }}>
+      <label {...moved} style={{ display: "flex", alignItems: "flex-start", gap: 9, cursor: "pointer" }}>
         <input
           type="checkbox"
           checked={closed}
@@ -80,7 +88,7 @@ export function RoundClosedControl({
           onChange={(e) => close(e.target.checked)}
           style={{ marginTop: 3, accentColor: "var(--color-accent)" }}
         />
-        <span>
+        <span style={{ minWidth: 0 }}>
           <span style={{ fontWeight: 500 }}>This round is finished</span>
           <span className="text-muted" style={{ display: "block", fontSize: 13, lineHeight: 1.6 }}>
             {infoBehind ? words.short : words.whole}
@@ -119,7 +127,7 @@ export function RoundClosedControl({
       )}
 
       {asking && (
-        <RoundCloseAsk question={asking} pending={pending} onClose={() => close(true, true)} onKeepOpen={() => setAsking("")} />
+        <RoundCloseAsk question={asking} pending={pending} words={kind === "casual" ? CASUAL_ASK : undefined} held={moved} onClose={() => close(true, true)} onKeepOpen={() => setAsking("")} />
       )}
 
       {said && (

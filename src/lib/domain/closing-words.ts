@@ -3,8 +3,14 @@ import { isKnockoutRound } from "../stage-types";
 import { matchKeptBy } from "./match-kept-by";
 import { isStablefordRound } from "./week-basis";
 
-/** What a round's close section talks about: strokes and places, points, or matches (B113). */
-export type ClosingKind = "stroke" | "points" | "match";
+/** What a round's close section talks about: strokes and places, points, or matches (B113); or a casual round's money, which only its own screen asks for. */
+export type ClosingKind = "stroke" | "points" | "match" | "casual";
+
+/** Said to a friend beside a casual round's waiting money: who can finish it. No name, no hole, no figure (2 Jan 2027). */
+export const HOST_CAN_FINISH = "When nobody is playing on, whoever set the round up can finish it.";
+
+/** A casual round's question before it is finished: its name, and its two answers. Never "closed"; "Not yet" is true whether they play on or a score is owed. */
+export const CASUAL_ASK = { label: "Finish the round anyway?", yes: "Finish anyway", no: "Not yet" };
 
 /**
  * IS THIS ROUND PLAYED AS MATCHES: the one answer (B142, B148), asked of the STAGE and never of whether fixtures are
@@ -121,6 +127,11 @@ export function closingWords(kind: ClosingKind, tickGoes: boolean): { short: str
   const onceOpened = tickGoes
     ? ". The tick then goes and players can enter scores again, until Make results final closes the round."
     : " — nothing is lost either way.";
+  if (kind === "casual") {
+    // Two to eight friends: no board, no committee and no place to lose. Finishing pays the money on the holes played; a hole can still be corrected.
+    const whole = "Nobody is playing any more holes. The money is worked out on the holes that were played.";
+    return { short: whole, whole, closedNote: "Finished. Untick it and friends can score again, and the money waits again. Nothing is lost either way." };
+  }
   if (kind === "match") {
     // A match has no scorecard and no place (Rule 3.2a; Rule 23 for four-ball): it is decided on holes won, and an
     // unfinished one is the committee's to settle (Committee Procedures, terms of the competition). No word "card" or
