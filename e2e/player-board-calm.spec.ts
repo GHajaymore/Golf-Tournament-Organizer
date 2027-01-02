@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { test, expect, closeAll, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from "./coverage";
+import { test, expect, closeAll, type Browser, type Locator, type Page, type TestInfo } from "./coverage";
 import { expectAtLeastPx } from "./at-least-px";
 import { textContentsOf } from "./firefox-two-worlds";
 import { live } from "./live";
@@ -35,9 +35,9 @@ const FRAME = "?stepper=1&build=1";
 
 async function club(browser: Browser, baseURL: string, testInfo: TestInfo) {
   const mark = `zz-pboard-${randomBytes(3).toString("hex")}`;
-  const contexts: BrowserContext[] = [];
+  const shut: (() => Promise<unknown>)[] = [];
   const done = async () => {
-    await closeAll(...contexts);
+    for (const one of shut) await one();
     await dropClub(mark);
   };
   try {
@@ -47,7 +47,7 @@ async function club(browser: Browser, baseURL: string, testInfo: TestInfo) {
       const me = await prisma.player.findUniqueOrThrow({ where: { id: playerId } });
       const { session } = await memberSession(eventId, me.email!, me.name);
       const ctx = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] }, serviceWorkers: "block" });
-      contexts.push(ctx);
+      shut.push(() => closeAll(ctx));
       await signInWith(ctx, baseURL, session, eventId);
       const page = await ctx.newPage();
       watchPageErrors(page, errors, me.name);
