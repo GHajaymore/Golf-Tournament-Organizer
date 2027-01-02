@@ -15,7 +15,7 @@ import {
 import { consentRefusal, isUniqueViolation, stakeFromTheFieldRefusal, whereToChange, whoMayBeNamed } from "@/lib/services/game-people";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
-import { potAudience } from "@/lib/domain/pot-audience";
+import { groupOfGame, potAudience } from "@/lib/domain/pot-audience";
 import { STAKE_NOTE_MAX } from "@/lib/domain/quick-match";
 import { namesTouched, shownLists, type PotPress } from "@/lib/domain/who-is-in";
 import { logAudit } from "@/lib/services/action-shared";
@@ -474,9 +474,10 @@ export async function setSideGameEntrants(
     where: { eventId, status: "confirmed" },
     select: { id: true },
   });
-  const allowed = new Set(
-    potAudience(game, stage?.teeSheet ?? "", field.map((p) => p.id)),
-  );
+  // Somebody the sheet has drawn into the group since is out until ticked in, and is the desk's to tick in.
+  const drawnIn = found.isStaff ? (groupOfGame({ groupKey: game.groupKey, agreedWith: [] }, stage?.teeSheet ?? "") ?? []) : [];
+  const fieldIds = field.map((p) => p.id);
+  const allowed = new Set([...potAudience(game, stage?.teeSheet ?? "", fieldIds), ...drawnIn.filter((id) => fieldIds.includes(id))]);
   if (broughtIn.some((id) => !allowed.has(id))) {
     return { ok: false, error: NOT_IN_THIS_GAME };
   }

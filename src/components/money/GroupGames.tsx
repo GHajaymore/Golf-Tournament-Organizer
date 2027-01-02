@@ -390,7 +390,9 @@ export async function GroupGames({
     // Who that group's game was agreed between, where a redraw has kept it (`groupOfGame`): one group, one agreement.
     const agreedWith = namedSideGames.find((g) => g.groupKey === name && g.agreedWith.length > 0)?.agreedWith ?? [];
     const audience = potAudience({ groupKey: name, agreedWith }, week?.teeSheet ?? "", potFieldIds);
-    const field = state.confirmed.filter((p) => audience.includes(p.id)).map((p) => ({ id: p.id, name: p.name, playing: true }));
+    // The desk is offered the sheet's group too: somebody drawn in since is the desk's to tick in (`setSideGameEntrants`).
+    const onSheet = asPlayer ? [] : (drawn.find((g) => g.name === name)?.playerIds ?? []);
+    const field = state.confirmed.filter((p) => audience.includes(p.id) || onSheet.includes(p.id)).map((p) => ({ id: p.id, name: p.name, playing: true }));
     return {
       name,
       field,
