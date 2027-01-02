@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useState } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { CertifiedCard } from "@/components/CertifiedCard";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { GuestForget } from "@/components/GuestLinkControls";
@@ -125,13 +123,11 @@ const PLACES: [file: string, spreads: string, times: number][] = [
   ["PlayGroupKeeping", "{...unread}", 4],
   // The player's new look (2 Jan 2027): held there only, so each is spread behind the look's own word.
   ["GuestLinkControls", "{...(frame ? unread : undefined)}", 1],
-  ["CertifiedCard", "{...frame?.hold}", 1],
   ["PlayerSignOut", "{...(frame ? unread : undefined)}", 1],
 ];
 
 it.each(PLACES)("%s holds its presses by the one rule", (file, spreads, times) => {
   const src = readSource(`src/components/${file}.tsx`);
-  // A card that is handed its screen's hold names the rule in its type.
   expect(src).toContain("useSecondTap");
   expect(src.split(spreads).length - 1).toBe(times);
 });
@@ -162,57 +158,43 @@ describe("the player's new look: what comes to stand where a press was takes no 
     expect(screen.button("Forget").props.onClickCapture).toBeUndefined();
   });
 
-  /** A card's screen as `PlayCardStep` and `PlayerCard` hand their hold on: Certify leaves, and the certified card is drawn in its place. */
-  function OwnCard({ frame, signed = false, onChange }: { frame: boolean; signed?: boolean; onChange: () => void }) {
-    const [shut, setShut] = useState(signed);
-    const signedNow = useSecondTap(String(shut));
-    if (!shut) {
-      return (
-        <button type="button" onClick={() => setShut(true)}>
-          Certify my card
-        </button>
-      );
-    }
-    return <CertifiedCard opens="minutes" flagged={false} lead={false} complete busy={false} onChange={onChange} frame={frame ? { hold: signedNow } : undefined} />;
-  }
+  const ownCard = (onChange: () => void, frame?: boolean) => <CertifiedCard opens="minutes" flagged={false} lead={false} complete busy={false} onChange={onChange} frame={frame} />;
 
-  it("Change my card: as it comes to stand where Certify was it takes no tap; a second later it opens the card", async () => {
+  it("Change my card asks first: tapped, and tapped again 250 ms later, nothing opens the card; the yes, once read, does", async () => {
     const opened = vi.fn();
-    screen = await pressable(<OwnCard frame onChange={opened} />);
-    tap(screen.button("Certify my card"));
+    screen = await pressable(ownCard(opened, true));
+    expect(tap(screen.button("Change my card")), "it comes up where Certify stood: the repeat of the tap that certified").toBe(true);
     later(250);
-    expect(tap(screen.button("Change my card")), "the repeat of the tap that certified").toBe(false);
+    expect(tap(screen.button("Change it")), "the repeat of the tap that asked").toBe(false);
     expect(opened).not.toHaveBeenCalled();
     later(750);
-    expect(tap(screen.button("Change my card"))).toBe(true);
+    expect(tap(screen.button("Change it"))).toBe(true);
     expect(opened).toHaveBeenCalledTimes(1);
   });
 
-  it("a card that was certified when the page opened takes its tap at once, and so does today's look", async () => {
+  it("Keep the certified card puts Change my card back, and opens nothing", async () => {
     const opened = vi.fn();
-    screen = await pressable(<OwnCard frame signed onChange={opened} />);
-    expect(tap(screen.button("Change my card"))).toBe(true);
-    screen.close();
-    screen = await pressable(<OwnCard frame={false} onChange={opened} />);
-    tap(screen.button("Certify my card"));
-    expect(tap(screen.button("Change my card")), "today's screen is as it was").toBe(true);
-    expect(opened).toHaveBeenCalledTimes(2);
+    screen = await pressable(ownCard(opened, true));
+    tap(screen.button("Change my card"));
+    expect(tap(screen.button("Keep the certified card")), "Keep is never held").toBe(true);
+    expect(screen.button("Change my card")).toBeTruthy();
+    expect(opened).not.toHaveBeenCalled();
   });
 
-  it("Change my card stands 34 under the certified line in the new look, and 10 today", () => {
-    const card = (frame: boolean) => renderToStaticMarkup(<CertifiedCard opens="approval" flagged={false} lead={false} complete busy={false} onChange={() => {}} frame={frame ? { hold: undefined } : undefined} />);
-    expect(card(true)).toMatch(/<button[^>]*margin-top:34px[^>]*>Change my card/);
-    expect(card(false)).toMatch(/<button[^>]*margin-top:10px[^>]*>Change my card/);
+  it("today's look is as it was: one tap on Change my card opens the card", async () => {
+    const opened = vi.fn();
+    screen = await pressable(ownCard(opened));
+    tap(screen.button("Change my card"));
+    expect(opened).toHaveBeenCalledTimes(1);
   });
 
-  it("each card hands Change my card its own screen's hold, and Sign out on a round code's card, and on its match, asks first", () => {
+  it("each card tells its certified card of the look, and Sign out on a round code's card, and on its match, asks first", () => {
     for (const [file, look] of [
       ["PlayCardStep", "props.frame"],
       ["PlayerCard", "frame"],
     ]) {
       const src = readSource(`src/components/${file}.tsx`);
-      expect(src, file).toContain("const signedNow = useSecondTap(String(shut));");
-      expect(src.split(`frame={${look} ? { hold: signedNow } : undefined}`).length - 1, file).toBe(1);
+      expect(src.match(new RegExp(`<CertifiedCard [^\\n]* frame=\\{${look.replace(".", "\\.")}\\} />`, "g"))?.length, file).toBe(1);
     }
     const code = readSource("src/components/PlayCardStep.tsx");
     // Today's Sign out is the other arm, and leaves at once: the new look's is the one question everywhere (`ConfirmButton`).

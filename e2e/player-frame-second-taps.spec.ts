@@ -15,14 +15,14 @@ import { DOORS, certify, changeMyCard, ownCard } from "./own-card";
  *
  *   Forget me on this phone, under the name   the yes is drawn where the asking press began: it takes no tap for 0.6 s
  *   Confirm my card, a round code's card      the check gets shorter and the phone's Sign out comes up: Sign out asks first
- *   Certify my card, by code and on My card   Change my card stands clear of where Certify stood, and takes no tap as it comes
+ *   Certify my card, by code and on My card   Change my card comes up where Certify stood: it asks first
  *
  * NOTHING HERE WAITS ON A SLOW OR A FAST MACHINE, as in that spec. The first tap is a real one (`page.mouse`, on a pixel). The
  * repeat is made by the page itself, in the FIRST FRAME in which something else that can be pressed stands on that pixel: a
  * click of a finger's kind (`detail` 1) on whatever is there. The first walk taps the middle of the press; each other press that
  * came up under the rest of it is walked again with the first tap on that part. WHERE NOTHING COMES UP THE WALK PASSES AND SAYS
  * SO, so two rows do not leave it at that: Sign out is pressed by itself and must ask, and Change my card is tapped by the page
- * in the first frame it takes a tap, wherever it stands.
+ * in the first frame it takes a tap, wherever it stands, and must ask too.
  *
  * The truth is read from the club's own rows (and, for a phone, from whether it still holds its way in), never from the screen.
  * At 393 and 320 (the phone and the small phone). The page's own scroll anchoring is switched off: Safari has none.
@@ -445,7 +445,7 @@ test.describe("@redesign the player's new look: a tap on the same spot does noth
   }
 
   for (const door of DOORS) {
-    test(`Certify my card ${door.name}: Change my card stands clear of where Certify stood, and a tap as it comes opens no signed card`, async ({ browser, baseURL }, testInfo) => {
+    test(`Certify my card ${door.name}: Change my card asks first, and a tap as it comes opens no signed card`, async ({ browser, baseURL }, testInfo) => {
       const mark = `zz-pf2-certify-${door.key}-${testInfo.project.name}-${testInfo.workerIndex}w`;
       const phones: BrowserContext[] = [];
       const errors: string[] = [];
@@ -487,7 +487,6 @@ test.describe("@redesign the player's new look: a tap on the same spot does noth
               const clear = Math.round(under ? box.y - stood.bottom : stood.top - (box.y + box.height));
               const measured = `${page.viewportSize()?.width} px: on the screen Certify stood from ${Math.round(stood.top)} to ${Math.round(stood.bottom)}, and Change my card stands from ${Math.round(box.y)} to ${Math.round(box.y + box.height)}, ${clear} px clear ${under ? "under" : "over"} it (the page rolled ${Math.round(stood.rolled)}, then ${Math.round(rolled)})`;
               testInfo.annotations.push({ type: "answer", description: measured });
-              expect(clear, `a second tap that lands a little off the first meets Change my card. ${measured}`).toBeGreaterThanOrEqual(12);
             },
           },
           testInfo.annotations,
@@ -496,10 +495,12 @@ test.describe("@redesign the player's new look: a tap on the same spot does noth
         // And wherever it stands: tapped by the page in the first frame it takes a tap.
         const { page } = await walked({ ...place, says: `Change my card ${door.name}, tapped as it comes to stand after Certify`, chase: "Change my card" }, testInfo.annotations);
 
-        // CONTROL: it is still a press. Read and pressed, it opens the card, and a fresh load offers Certify again.
-        await page.waitForTimeout(1_000);
-        await changeMyCard(page).click();
-        await expect.poll(async () => (await card.club()).status, { timeout: 30_000, message: "CONTROL: read and pressed, Change my card did not open the card" }).toBe("entered");
+        // The tap asked, and no more; and CONTROL: read and answered yes, it opens the card, and a fresh load offers Certify again.
+        const yes = page.getByRole("button", { name: "Change it", exact: true });
+        await expect(yes, "Change my card did not ask first: it comes up where Certify stood, and a second tap met it").toBeVisible({ timeout: 15_000 });
+        await live(yes, "Change it");
+        await yes.click();
+        await expect.poll(async () => (await card.club()).status, { timeout: 30_000, message: "CONTROL: answered yes, Change my card did not open the card" }).toBe("entered");
         await page.goto(`${door.path}${FRAME}`);
         await expect(certify(page), "a card opened again does not offer Certify on a fresh load").toBeVisible({ timeout: 30_000 });
       } finally {
