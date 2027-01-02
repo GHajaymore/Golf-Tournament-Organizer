@@ -11,6 +11,7 @@ import { DIRECTORY_ATTRIBUTION } from "@/lib/domain/course-directory";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { inWords } from "@/lib/press-in-words";
 import { Icon } from "./Icon";
+import { useJustChanged } from "./room/useJustChanged";
 import { ImportedTeeFlags, type ImportedTeeFlag } from "./ImportedTeeFlags";
 
 /**
@@ -146,7 +147,10 @@ export function CourseSearch({ onImported }: { onImported?: (courseId: string) =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
+  // What an import did is said over the list and moves it down: for a second nothing in it is added, so a second tap adds no other.
+  const resting = useJustChanged(note?.text ?? "");
   const importOne = (hit: DirectorySearchHit) => {
+    if (resting) return;
     setError("");
     setNote(null);
     setTeeFlags([]);
@@ -158,6 +162,7 @@ export function CourseSearch({ onImported }: { onImported?: (courseId: string) =
         setError(res.error ?? "Couldn't import that course.");
         return;
       }
+      setHits((listed) => listed && listed.map((h) => (h.id === hit.id ? { ...h, inLibrary: true } : h)));
       setTeeFlags(res.teeFlags ?? []);
       // A set saved unrated is not a rated one: say how many came in rated, and name the rest below.
       const rated = (res.teeCount ?? 0) - (res.teeFlags ?? []).filter((f) => f.kind === "refused").length;
