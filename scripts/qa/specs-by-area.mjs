@@ -762,8 +762,12 @@ export const FULL_ONLY = [
   "e2e/lost-scores-part-2.spec.ts",
   // 31 Dec: the desk's match card stands still between a press and its answer, and a tap at an ordinary pace is kept for the side tapped.
   "e2e/a-tap-while-the-match-card-moves.spec.ts",
+  // 1 Jan 2027, the whole class: a second tap on the spot of Mark settled (both screens), of a member removed and of an entry accepted stores nothing for the next person.
+  "e2e/a-second-tap-takes-nobody-else.spec.ts",
   // 1 Jan 2027, the rows QA 80.1 wants seen on today's screens (pages 81 to 84): a second tap on a remembered spot of Prizes & side games (a tick-in, a removed prize).
   "e2e/prizes-two-taps.spec.ts",
+  // 1 Jan 2027, QA 83.9: the press that asks first (Delete club, Withdraw, a concession) tapped twice on one spot, 250 ms apart: the armed yes must not take the second tap.
+  "e2e/a-double-tap-never-answers-the-question.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
   // The state machine's family walks (PR 3): the core lifecycle every tournament goes through.
   // PR 4: each action that now asks the machine, pressed once in the state it refuses (launch, complete, close a round, every door into scoring).

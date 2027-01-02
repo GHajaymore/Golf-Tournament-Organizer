@@ -6,6 +6,7 @@ import { holeNumber } from "@/lib/domain/hole-number";
 import { RuleCite } from "./RuleCite";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
+import { useSecondTap } from "./useSecondTap";
 
 /**
  * The committee's step: accepting a round's cards.
@@ -61,6 +62,8 @@ export function RoundApproval({
   // apart, folded, where Reopen still lives.
   const attention = needsAttention(review);
   const approved = approvedCards(review);
+  // What was done or refused is said over the lists, so it moves them as a card leaving does.
+  const moved = useSecondTap([...attention.map((e) => e.id), ...approved.map((e) => e.id), note, refusal]);
   /**
    * What a hole with no score costs this card, under the name: `shortCardCost`'s words, the holes numbered as the card
    * heads them. Only a card that holds a score: one with none is nobody's card yet (every survivor's, the morning after a cut).
@@ -133,6 +136,7 @@ export function RoundApproval({
             {attention.map((e) => (
               <div
                 key={e.id}
+                {...moved}
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -219,6 +223,7 @@ export function RoundApproval({
             {approved.map((e) => (
               <div
                 key={e.id}
+                {...moved}
                 style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", paddingTop: 6, borderTop: "1px solid var(--color-divider)" }}
               >
                 <span style={{ flex: 1, minWidth: 150, fontSize: 14 }}>
