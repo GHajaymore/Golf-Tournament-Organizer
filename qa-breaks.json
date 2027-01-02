@@ -1,0 +1,56 @@
+[
+  {
+    "what": "the desk's card of a group's side game goes by the agreed people alone: somebody the sheet has drawn into the group is not on its list",
+    "file": "src/components/money/GroupGames.tsx",
+    "from": "    const onSheet = asPlayer ? [] : (drawn.find((g) => g.name === name)?.playerIds ?? []);",
+    "to": "    const onSheet = !asPlayer ? [] : (drawn.find((g) => g.name === name)?.playerIds ?? []);",
+    "spec": "e2e/side-game-renamed.spec.ts",
+    "project": "phone",
+    "grep": "into its low net on Side games"
+  },
+  {
+    "what": "the side game's tick list takes nobody the sheet has drawn in since from the desk: the desk's tick of the newcomer is answered and not kept",
+    "file": "src/app/actions/side-games.ts",
+    "from": "  const drawnIn = found.isStaff ? (groupOfGame(",
+    "to": "  const drawnIn = !found.isStaff ? (groupOfGame(",
+    "spec": "e2e/side-game-renamed.spec.ts",
+    "project": "phone",
+    "grep": "into its low net on Side games"
+  },
+  {
+    "what": "a player's card of an everyone-in game is begun only by the people it was agreed between: the first score of somebody the desk ticked in does not grey it",
+    "file": "src/lib/services/game-access.ts",
+    "from": "people: [...(holds.length > 0 ? holds : unasked ? groups : []).flat(), ...staked], staked,",
+    "to": "people: [...(holds.length > 0 ? holds : unasked ? groups : []).flat()], staked,",
+    "spec": "e2e/side-game-renamed.spec.ts",
+    "project": "phone",
+    "grep": "is drawn to one of its players as begun"
+  },
+  {
+    "what": "a game a player starts under a group's name is written down between nobody, so it goes by the sheet: somebody drawn into the group since is shown it",
+    "file": "src/app/actions/side-games.ts",
+    "from": "          agreedWith: (await agreedPeopleUnder(eventId, stageId, groupKey)).written,",
+    "to": "          agreedWith: (await agreedPeopleUnder(eventId, stageId, groupKey)).written.slice(0, 0),",
+    "spec": "e2e/side-game-renamed.spec.ts",
+    "project": "phone",
+    "grep": "is between the two who agreed the group"
+  },
+  {
+    "what": "a decided tie no longer begins an everyone-in contest on a knockout round: a player comes back into it after the first tie",
+    "file": "src/app/actions/contests.ts",
+    "from": "where: { eventId: session.eventId, winnerId: { not: \"\" }, NOT: { players: { endsWith: \"|\" } },",
+    "to": "where: { eventId: session.eventId, winnerId: \"\", NOT: { players: { endsWith: \"|\" } },",
+    "spec": "e2e/side-game-renamed.spec.ts",
+    "project": "phone",
+    "grep": "before any tie is decided"
+  },
+  {
+    "what": "every card of the tournament begins a contest on a knockout round: with the medal's cards in and no tie decided, a player's press to go out is refused",
+    "file": "src/app/actions/contests.ts",
+    "from": "      ((await enteredCardCount(session.eventId, contest.stageId)) > 0 ||",
+    "to": "      ((await enteredCardCount(session.eventId)) > 0 ||",
+    "spec": "e2e/side-game-renamed.spec.ts",
+    "project": "phone",
+    "grep": "before any tie is decided"
+  }
+]
