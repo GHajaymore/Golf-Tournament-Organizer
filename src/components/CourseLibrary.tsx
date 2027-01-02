@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { PanelLoading, orNeedsSignal } from "./LazyPanel";
 import { screenName } from "@/lib/nav";
 import { bringIntoView } from "@/lib/bring-into-view";
-import { Fragment, useRef, useState, useTransition, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useHeldRows } from "./room/useHeldRows";
 import { NEW_ACT_MS } from "./room/useJustChanged";
 import type { DockPress } from "./room/Dock";
@@ -264,6 +264,12 @@ export function CourseLibrary({
   /** What a press that threw says: the club's own screen needs no event open, the event's does. */
   const lost = { anyEventOpen: !eventPick };
   const held = useHeldRows(courses, "");
+  /** The line pressed, and where it stood: it stays there when the open one above it shuts (as the Members room's does). */
+  const stood = useRef<{ at: HTMLElement; top: number } | null>(null);
+  useLayoutEffect(() => {
+    if (stood.current) window.scrollBy({ top: stood.current.at.getBoundingClientRect().top - stood.current.top, behavior: "instant" });
+    stood.current = null;
+  }, [openId]);
 
   // The one reading of a typed whole number (`readWhole`). A box left empty, or
   // holding a typo — "4x", which `parseInt` called a par of 4 — is nought, and
@@ -814,7 +820,7 @@ export function CourseLibrary({
         shown: res.shown,
       });
     });
-  const openLine = (id: string) => {
+  const openLine = (id: string, at: HTMLElement) => {
     if (form || searching || pasting) return setBlocked(true);
     // No Change is taken within a second of the last: the second tap neither shuts the line nor opens the one that came under it.
     if (Date.now() - openedAt.current < NEW_ACT_MS) return;
@@ -824,6 +830,7 @@ export function CourseLibrary({
     setNotice("");
     setCheck(null);
     setSourceScored(null);
+    stood.current = { at, top: at.getBoundingClientRect().top };
     setOpenId(openId === id ? null : id);
   };
   const verify = (c: ClubCourse, on: boolean) => {
@@ -929,7 +936,7 @@ export function CourseLibrary({
                   </td>
                   <td>
                     {!gone && (
-                      <button type="button" className="btn btn-secondary" aria-label={`${canEdit ? "Change" : "Open"} ${c.name}`} aria-expanded={openId === c.id} onClick={() => openLine(c.id)}>
+                      <button type="button" className="btn btn-secondary" aria-label={`${canEdit ? "Change" : "Open"} ${c.name}`} aria-expanded={openId === c.id} onClick={(e) => openLine(c.id, e.currentTarget)}>
                         {canEdit ? "Change" : "Open"}
                       </button>
                     )}

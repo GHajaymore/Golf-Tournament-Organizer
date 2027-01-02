@@ -66,6 +66,7 @@ const answered = async () => {
 };
 const draw = async (screen: Parameters<typeof pressable>[0]) => {
   on = await pressable(screen);
+  Object.assign(Object.getPrototypeOf(on.box), { getBoundingClientRect: () => ({ top: 0 }) });
   await answered();
 };
 const press = async (n: Pressable) => {
@@ -99,6 +100,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   club.doors.length = 0;
   club.next.length = 0;
+  // This page is not laid out: where a line stands and where the keyboard goes are asked in `e2e/courses-room-held.spec.ts`.
+  vi.stubGlobal("scrollBy", () => {});
+  vi.stubGlobal("MutationObserver", class { observe() {} disconnect() {} });
   theClubAnswers(ALL_WELL);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
