@@ -20,6 +20,18 @@ import { openSettingsTab } from "./settings-tabs";
  *   the line has LEFT the spot (a true repeat of a slow press)                   → still that one, and nobody else
  *   and the same spot a second after that, when it is read and meant             → the one standing there now, as it should
  *
+ * WHERE A ROW NAMES ITS NEXT PRESS (`next`), THE REPEAT WAITS FOR THAT PRESS (QA 85.3 and 86.4, 2 Jan 2027). A guest approved
+ * becomes one short line first and leaves a moment later, so the spot holds NO button before it holds the next guest's Approve.
+ * A repeat timed from "the line has left" came down on nothing, and the row was green with the hold taken out. So there the
+ * repeat is 250 ms after ANOTHER press that takes a tap has come to stand on the spot, by the page's own clock.
+ *
+ * AND THE GUESTS HAVE A CLUB OF THEIR OWN, WITH ONE MEMBER ON ITS ROSTER (2 Jan 2027). On a phone "Add from the club roster"
+ * stands ABOVE the guests. A guest approved is given a row on the roster, so where the roster was EMPTY that card's five lines
+ * ("The roster is empty. Everyone you add below …") became one ("Nobody is left to add from the roster."), everything under it
+ * rose by about four lines more, and the next Approve came to rest above the finger: the row failed its own CONTROL, with the
+ * hold in and with it out. It passed in the whole file only because the Members row before it had left a member in the shared
+ * club. A club with a member who is not playing keeps that card as it is, and the next Approve comes to the spot.
+ *
  * The rows, worst first (the whole class and its grades are in the sweep's table):
  *
  *   Mark settled, the organizer's ledger       a handover recorded as paid between two people nobody chose
@@ -57,6 +69,8 @@ const ANSWER_HELD_MS = 1_500;
 type Made = {
   /** The tournament whose screens these are. */
   event: string;
+  /** The club whose desk it is, where the row has its own; the file's otherwise. */
+  club?: Club;
   /** A player's own session, where the screen is a player's; the desk's otherwise. */
   player?: string;
   /** The screens that may hold the list, in the order to look: the first that shows the three is the one walked. */
@@ -81,6 +95,8 @@ type Row = {
   stores: string;
   /** The press that asks first, and the words of its yes: the pair of taps then stores nothing at all. */
   yes?: string;
+  /** The words of the next person's press, where the spot is bare before that press stands on it: the repeat waits for it. */
+  next?: string;
   make: () => Promise<Made>;
 };
 
@@ -123,8 +139,8 @@ const lineOf = async (press: Locator) => (await press.locator("xpath=..").textCo
 const tableLineOf = async (press: Locator) => (await press.locator("xpath=ancestor::tr[1]").textContent()) ?? "";
 
 /** Three entries of one tournament awaiting approval, made again each time: a declined entry is gone, and an approved guest is on the roster. */
-async function threeWaiting(name: string, family: string, stage: { scoringBasis?: string }, entry: Record<string, unknown>) {
-  const m = await makeEvent(club, name, { stages: [stage], players: 1 });
+async function threeWaiting(of: Club, name: string, family: string, stage: { scoringBasis?: string }, entry: Record<string, unknown>) {
+  const m = await makeEvent(of, name, { stages: [stage], players: 1 });
   const people = ["Acorn", "Birch", "Cedar"].map((n) => `${mark} ${n} ${family}`);
   const theirs = { eventId: m.event.id, name: { in: people } };
   return {
@@ -138,7 +154,7 @@ async function threeWaiting(name: string, family: string, stage: { scoringBasis?
     },
     again: async () => {
       await prisma.player.deleteMany({ where: theirs });
-      await prisma.member.deleteMany({ where: { organizationId: club.orgId, name: { in: people } } });
+      await prisma.member.deleteMany({ where: { organizationId: of.orgId, name: { in: people } } });
       for (const [i, person] of people.entries()) {
         await prisma.player.create({ data: { eventId: m.event.id, name: person, email: "", handicap: 9.4 + i, seed: i + 2, status: "pending", ...entry } });
       }
@@ -256,7 +272,7 @@ const ROWS: Row[] = [
     says: "Decline an entry on Players",
     stores: "an entry taken out",
     make: async () => {
-      const three = await threeWaiting("Declined", "Holt", {}, {});
+      const three = await threeWaiting(club, "Declined", "Holt", {}, {});
       return { ...three, presses: (page) => page.getByRole("main").getByRole("button", { name: "Decline", exact: true }), whose: tableLineOf };
     },
   },
@@ -264,11 +280,17 @@ const ROWS: Row[] = [
     key: "guest",
     says: "Approve a guest on Players",
     stores: "a guest approved into the field",
+    next: "Approve",
     make: async () => {
+      // Their own club, whose roster holds one member who is not playing: "Add from the club roster", above the guests on a
+      // phone, is then the same height before and after a guest is approved (see the head of this file).
+      const own = await makeClub(`${mark}-guests`);
+      await prisma.member.create({ data: { organizationId: own.orgId, name: `${mark} Elm Wray`, email: `${mark}-elm@example.invalid`, handicap: 12.4 } });
       // Every round gross: the committee's figure is not asked, so Approve is open beside each guest.
-      const three = await threeWaiting("Guests", "Wray", { scoringBasis: "gross" }, { standing: "guest" });
+      const three = await threeWaiting(own, "Guests", "Wray", { scoringBasis: "gross" }, { standing: "guest" });
       return {
         ...three,
+        club: own,
         presses: (page) => page.getByRole("main").getByTestId("guests-waiting").getByRole("button", { name: "Approve", exact: true }),
         whose: async (press) => (await press.locator("xpath=ancestor::*[@data-testid='guest-waiting-row'][1]").textContent()) ?? "",
       };
@@ -485,12 +507,52 @@ const spotChanged = (page: Page, at: { x: number; y: number }) =>
     { polling: "raf", timeout: 20_000 },
   );
 
+/**
+ * Answers when ANOTHER press that takes a tap, saying `words`, stands on the spot the last tap came down on: not the one
+ * tapped, not the bare line it left behind, not a greyed one. The answer is the moment the page saw it, on this machine's clock.
+ */
+async function nextStands(page: Page, at: { x: number; y: number }, words: string): Promise<number> {
+  const seen = await page
+    .waitForFunction(
+      ({ x, y, words }) => {
+        const w = window as unknown as { zzTapped?: Element | null };
+        const b = document.elementFromPoint(x, y)?.closest("button") ?? null;
+        return b !== null && b !== w.zzTapped && !b.disabled && (b.textContent ?? "").trim() === words ? Date.now() : 0;
+      },
+      { ...at, words },
+      { polling: "raf", timeout: 20_000 },
+    )
+    .catch(() => null);
+  if (!seen) {
+    // Said with what did stand there and where the presses went, so a red names its own cause.
+    const stood = await page
+      .evaluate(
+        ({ x, y, words }) => {
+          const on = document.elementFromPoint(x, y);
+          const b = on?.closest("button") ?? null;
+          const what = b ? `the press "${(b.textContent ?? "").trim()}"${b.disabled ? " (greyed)" : ""}` : `no press ("${(on?.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 60)}")`;
+          const middles = [...document.querySelectorAll("main button")]
+            .filter((el) => (el.textContent ?? "").trim() === words)
+            .map((el) => {
+              const r = el.getBoundingClientRect();
+              return `${Math.round(r.top)} to ${Math.round(r.bottom)}`;
+            });
+          return `the spot (${x}, ${y}) held ${what}; each "${words}" on the screen stood from top to bottom at ${middles.join(", ") || "nowhere"}`;
+        },
+        { ...at, words },
+      )
+      .catch(() => "the page could not be asked what stood there");
+    throw new Error(`CONTROL: 20 s after the first tap no other "${words}" stood on the spot it came down on, so no repeat was made: ${stood}`);
+  }
+  return (await seen.jsonValue()) as number;
+}
+
 for (const row of ROWS) {
   test(`${row.says}: a repeat tap 250 ms after the first, or 250 ms after the line has left, takes nobody else; a tap a second later is taken`, async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(180_000);
     const m = made.get(row.key)!;
     if (m.player) await signInWith(context, baseURL!, m.player, m.event);
-    else await signIn(context, baseURL!, club, m.event);
+    else await signIn(context, baseURL!, m.club ?? club, m.event);
     const saves = savesOf(page);
 
     /** The screen opened on the three, standing still, with its first press found. */
@@ -546,14 +608,21 @@ for (const row of ROWS) {
     const at = await middleOf(take);
     await holdAnswers(page);
     await page.mouse.click(at.x, at.y);
-    await spotChanged(page, at);
-    const left = Date.now();
+    // The next person's press, where the row names it; the line's leaving, where the next press follows it at once.
+    let left = 0;
+    if (row.next) left = await nextStands(page, at, row.next);
+    else {
+      await spotChanged(page, at);
+      left = Date.now();
+    }
     await until(left + GAP_MS);
     await page.mouse.click(at.x, at.y);
+    const after = Date.now() - left;
     await page.waitForTimeout(700);
     await settled(saves, row.says);
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    const second = await note(`the answer held ${ANSWER_HELD_MS} ms, 250 ms after the line left`);
+    const second = await note(`the answer held ${ANSWER_HELD_MS} ms, ${after} ms after ${row.next ? `the next "${row.next}" stood on the spot` : "the line left"}`);
+    if (row.next) expect(after, `CONTROL: the repeat left this machine ${after} ms after the next press stood there, which is no repeat tap: ${second.said}`).toBeLessThan(STILL_A_DOUBLE_TAP_MS);
     expect(second.held, `a repeat tap on the spot where the press stood stored ${row.stores} for somebody who was not tapped: ${second.said}`).toEqual([first]);
 
     // 3. The next one is still offered, and a press on it that is meant is taken.

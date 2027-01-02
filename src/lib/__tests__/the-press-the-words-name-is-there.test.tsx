@@ -91,6 +91,9 @@ describe("the flights panel after a cut made again: the press its words name is 
     expect([times("Press Draw again, or put Fay in one below."), offered()]).toEqual([1, ["Draw again"]]);
     screen.press(screen.button(/Draw again$/));
     await aMoment();
+    expect(club.sent, "one press asks, and draws nothing").toEqual([]);
+    screen.press(screen.button(/Draw every flight again$/));
+    await aMoment();
     expect(club.sent).toEqual(['divideIntoFlights ["random",[3,2]]']);
   });
 
@@ -112,6 +115,9 @@ describe("the flights panel after a cut made again: the press its words name is 
     screen.close();
     screen = await pressable(panel({ press: "draw", criterion: "random", counts: [3, 2] }, whole));
     screen.press(screen.button(/Draw again$/));
+    await aMoment();
+    expect(club.sent, "one press asks, and draws nothing").toEqual([]);
+    screen.press(screen.button(/Draw every flight again$/));
     await aMoment();
     expect(club.sent).toEqual(['divideIntoFlights ["random",[3,2]]']);
   });
