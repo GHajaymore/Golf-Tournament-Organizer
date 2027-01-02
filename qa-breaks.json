@@ -1,0 +1,28 @@
+[
+  {
+    "what": "HS1 the refusal taken out: a share of 1.5 is rounded and stored again (real rows)",
+    "file": "src/app/actions/expenses.ts",
+    "from": "Number.isFinite(s.weight) && !Number.isInteger(s.weight)",
+    "to": "Number.isFinite(s.weight) && !Number.isFinite(s.weight)",
+    "audit": [
+      "src/lib/__tests__/a-part-share-is-refused-not-rounded.audit.test.ts"
+    ]
+  },
+  {
+    "what": "HS2 the refusal taken out: on the Money screen 1.5 saves with no word said (browser)",
+    "file": "src/app/actions/expenses.ts",
+    "from": "Number.isFinite(s.weight) && !Number.isInteger(s.weight)",
+    "to": "Number.isFinite(s.weight) && !Number.isFinite(s.weight)",
+    "spec": "e2e/shared-costs.spec.ts",
+    "grep": "a share of one and a half is refused in words"
+  },
+  {
+    "what": "HS3 the refusal widened: it also refuses a split by percent (5040 and 4960 hundredths), against the percent control",
+    "file": "src/app/actions/expenses.ts",
+    "from": "Number.isFinite(s.weight) && !Number.isInteger(s.weight)",
+    "to": "Number.isFinite(s.weight) && (!Number.isInteger(s.weight) || s.weight > 99)",
+    "audit": [
+      "src/lib/__tests__/a-part-share-is-refused-not-rounded.audit.test.ts"
+    ]
+  }
+]
