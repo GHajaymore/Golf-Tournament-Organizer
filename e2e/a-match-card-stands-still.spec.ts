@@ -26,9 +26,9 @@ import { prisma, makeClub, dropClub, sessionOf, signInWith, type Club } from "./
  * AND WHAT THE CHANGE MOVED, LOOKED AT ONCE (2 Jan 2027; the three points the Principal Engineer's read left for a browser):
  *   5. THE DESK'S LIST AT 320: eight four-balls with names as long as a pair's may be. Every match is reached and pressed, nothing
  *      is wider than the screen, a match is as tall after its first score as before it, and the room held for what a match may
- *      come to say is no more than one empty line. The heights are in the annotations, with a picture.
- *   6. CONFIRM RESULT FROM THE DASHBOARD'S REVIEW AT 320: it stands under the card now. No design says where it must be when the
- *      screen opens, so the rule held here is: in sight as the screen opens, or one plain scroll (a screen's height) brings it there.
+ *      come to say is no more than that, with its words in the middle. The heights are in the annotations, with a picture.
+ *   6. CONFIRM RESULT AT 320: it stands under the card now, where the deciding hole moves nothing. So Review on the Dashboard, and
+ *      a match of the list that says "Awaiting approval", open the screen at it (UI/UX, 2 Jan 2027).
  *   7. SUSPEND PLAY AT 821 AND WIDER: it takes no height, lies over no words and nothing lies over it, in today's frame (the
  *      strip folded) and in the new one (the rail in the strip's place). The stepper is drawn open on the event's home only,
  *      which has no list of matches: Score entry has no open state to walk.
@@ -482,14 +482,18 @@ const listed = (page: Page) =>
       const at = { top: Math.round(r.top + scrollY), height: Math.round(r.height), left: r.left, right: r.right };
       const room = link.querySelector(".keeps-room");
       const words = room?.querySelector(":scope > span:not([data-room])");
-      if (!room || !words) return { ...at, said: 0, held: 0, empty: 0 };
+      if (!room || !words) return { ...at, said: 0, held: 0, empty: 0, above: 0, under: 0, spare: 0 };
       const range = document.createRange();
       range.selectNodeContents(words);
       const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
       const tops = [...new Set(rects.map((rect) => Math.round(rect.top)))].sort((x, y) => x - y);
       const pitch = tops.length > 1 ? tops[1] - tops[0] : parseFloat(getComputedStyle(words).lineHeight) || (rects[0]?.height ?? 0) * 1.2;
       const held = pitch > 0 ? Math.round(room.getBoundingClientRect().height / pitch) : 0;
-      return { ...at, said: tops.length, held, empty: Math.round((held - tops.length) * pitch) };
+      const box = room.getBoundingClientRect();
+      const longest = Math.max(...[...room.querySelectorAll(":scope > [data-room]")].map((el) => el.getBoundingClientRect().height));
+      const above = Math.min(...rects.map((rect) => rect.top)) - box.top;
+      const under = box.bottom - Math.max(...rects.map((rect) => rect.bottom));
+      return { ...at, said: tops.length, held, empty: Math.round((held - tops.length) * pitch), above, under, spare: box.height - longest };
     });
     const box = nav.getBoundingClientRect();
     const first = document.querySelector(".sc-pick-row button")?.getBoundingClientRect();
@@ -564,18 +568,20 @@ test("the desk's list of eight four-balls at 320: every match is reached and pre
 });
 
 /**
- * THE RULE HELD HERE IS THIS ROW'S OWN, since no design gives one: under a match's words, ONE empty line reads as the button's own
- * space, and two or more read as a line that did not load. The room is for "… 10 & 8 · Awaiting approval", which says the
- * winning pair's name a second time, so with long names it is the names that set it.
+ * The room is for "… 10 & 8 · Awaiting approval", which says the winning pair's name a second time. It is kept, so that no match
+ * changes height (UI/UX, 2 Jan 2027); what is asked here is that it is no more than that line needs, and that the words stand in
+ * the middle of it, so the spare room reads as the button's own.
  */
-test("the desk's list at 320 holds no more than one empty line under a match's words", async ({ page, baseURL }, testInfo) => {
+test("the desk's list at 320 holds room for the longest a match can say and no more, and its words stand in the middle of it", async ({ page, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== "small-phone", "the point is a 320px phone's");
   test.setTimeout(120_000);
   const { list } = await eightOpened(page, baseURL!);
   testInfo.annotations.push({ type: "heights", description: `lines said and held, and px empty, match by match: ${list.lines.map((l) => `${l.said}/${l.held} (${l.empty} px)`).join(", ")}` });
   await testInfo.attach("the room held in the desk's list at 320", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
-  const holes = list.lines.flatMap((l, i) => (l.held - l.said > 1 ? [`match ${i + 1}: ${l.said} lines of words in room for ${l.held}, ${l.empty} px empty`] : []));
-  expect(holes, "an empty place in the list that reads as something missing").toEqual([]);
+  expect(Math.max(...list.lines.map((l) => l.empty)), "CONTROL: no match has room to spare, so where its words stand proves nothing").toBeGreaterThan(8);
+  expect(list.lines.filter((l) => Math.abs(l.spare) > 1).map((l) => `${l.spare} px`), "a match holds another height than its longest words need").toEqual([]);
+  const off = list.lines.flatMap((l, i) => (Math.abs(l.above - l.under) > 2 ? [`match ${i + 1}: ${l.above.toFixed(1)} px above its words, ${l.under.toFixed(1)} under`] : []));
+  expect(off, "a match's words do not stand in the middle of their room").toEqual([]);
 });
 
 /* ── 6. Confirm result, from the Dashboard's Review ────────────────────────────────────────────────────────────────── */
@@ -597,7 +603,7 @@ async function inSight(page: Page, button: Locator, name: string) {
   return { top: Math.round(r.y + seen.down), screen: seen.screen, whole: seen.whole, met: seen.met, clear: r.y >= 0 && r.y + r.height <= seen.screen && seen.met.every((w) => w === name) };
 }
 
-test("a result to approve, opened by the Dashboard's Review at 320: Confirm result is in sight, or one plain scroll brings it there", async ({ page, baseURL }, testInfo) => {
+test("a result to approve, opened by the Dashboard's Review or by its line in the list at 320: Confirm result is in sight as the screen opens", async ({ page, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== "small-phone", "the point is a 320px phone's");
   test.setTimeout(180_000);
   const m = made.review;
@@ -620,18 +626,21 @@ test("a result to approve, opened by the Dashboard's Review at 320: Confirm resu
   await page.waitForTimeout(500);
 
   const asOpened = await inSight(page, confirm, "Confirm result");
-  let scrolled = asOpened;
-  if (!asOpened.clear) {
-    await page.evaluate(() => window.scrollBy({ top: innerHeight, behavior: "instant" }));
-    await page.waitForTimeout(250);
-    scrolled = await inSight(page, confirm, "Confirm result");
-  }
   const where =
     `Confirm result starts ${asOpened.top} px down a page of ${asOpened.whole}, ${(asOpened.top / asOpened.screen).toFixed(1)} screens of ${asOpened.screen}; ` +
-    `in sight as the screen opens: ${asOpened.clear ? "yes" : "no"}; after one plain scroll: ${scrolled.clear ? "yes" : `no (a finger there meets ${scrolled.met.join(", ")})`}`;
+    `in sight as the screen opens: ${asOpened.clear ? "yes" : `no (a finger there meets ${asOpened.met.join(", ")})`}`;
   testInfo.annotations.push({ type: "in sight", description: where });
   await testInfo.attach("Score entry as the Dashboard's Review opens it at 320", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
-  expect.soft(scrolled.clear, `Confirm result is neither in sight as the screen opens nor after one plain scroll. ${where}`).toBe(true);
+  expect.soft(asOpened.clear, `Review did not open at Confirm result. ${where}`).toBe(true);
+
+  // The other door: the page opened at its top, and the match that says "Awaiting approval" pressed in the list.
+  await page.goto(`/entry?round=${m.round}`);
+  const line = page.getByRole("main").getByRole("navigation", { name: "Matches in this round" }).getByRole("link").filter({ hasText: "· Awaiting approval" }).first();
+  await live(line);
+  await live(confirm);
+  expect((await inSight(page, confirm, "Confirm result")).clear, "CONTROL: Confirm result was in sight before the line was pressed").toBe(false);
+  await line.click();
+  await expect.poll(async () => (await inSight(page, confirm, "Confirm result")).clear, { timeout: 10_000, message: "the match that waits for approval did not open at Confirm result" }).toBe(true);
 
   // And it is hers to press, wherever it stands: the result is signed off, and the Dashboard stops asking.
   await confirm.click();

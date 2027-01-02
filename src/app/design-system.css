@@ -921,6 +921,8 @@ textarea.input { min-height: 90px; resize: vertical; }
 .keeps-room { display: grid; }
 .keeps-room > * { grid-area: 1 / 1; min-width: 0; }
 .keeps-room > [data-room]::after { content: attr(data-room); visibility: hidden; }
+/* In the desk's list, the spare room reads as the button's own. */
+.tap-round .keeps-room { align-items: center; }
 
 /* The score pad (StrokePad, C2a): eight cells, one press a score. The edge is half the text
    colour because it has to be found in full sun (3:1 at the least; the divider was 1.4), and the

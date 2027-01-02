@@ -63,7 +63,7 @@ export function needsYouNow(input: {
     q.matches > 0 ? n(q.matches, "match result", "match results") : "",
   ].filter(Boolean);
   if (toApprove.length > 0) {
-    items.push({ key: "review", text: `${toApprove.join(" and ")} to approve`, href: "/entry", action: "Review" });
+    items.push({ key: "review", text: `${toApprove.join(" and ")} to approve`, href: q.matches > 0 ? "/entry#sign-off" : "/entry", action: "Review" });
   }
 
   if (q.knockouts > 0) {

@@ -26,6 +26,7 @@ import { Icon } from "./Icon";
  * `seen` is the result it says, as the page read it: one changed since is not signed off, and why is said here.
  *
  * `sides` names the match ("Oaks v Elms") where several stand on one screen: a round in sides kept on cards (19 Dec 2026).
+ * Where one stands alone, under its card, a link to approve it ends `#sign-off` and opens there.
  */
 export function ConfirmMatchResult({ matchId, result, seen, sides }: { matchId: string; result: string; seen: SeenResult; sides?: string }) {
   const router = useRouter();
@@ -52,7 +53,7 @@ export function ConfirmMatchResult({ matchId, result, seen, sides }: { matchId: 
     });
 
   return (
-    <div className="card elev-sm" role="group" aria-label={sides ? `Sign off ${sides}` : "Sign off this result"} style={{ marginTop: 12 }}>
+    <div id={sides ? undefined : "sign-off"} className="card elev-sm" role="group" aria-label={sides ? `Sign off ${sides}` : "Sign off this result"} style={{ marginTop: 12, scrollMarginTop: 96 }}>
       <p style={{ margin: 0, fontWeight: 600, overflowWrap: "anywhere" }}>Awaiting approval: {sides ? `${sides}, ${result}` : result}</p>
       <p className="text-muted" style={{ margin: "4px 0 10px", fontSize: 13.5 }}>
         The match is finished. Confirm the result to make it official, or correct the {sides ? "cards below" : "holes above"} first.

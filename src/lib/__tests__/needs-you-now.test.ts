@@ -28,7 +28,12 @@ describe("the organizer's to-do list on the day", () => {
 
   it("counts cards and match results to approve as one line, worded for both", () => {
     const items = needsYouNow({ reviewing: { ...quiet, cards: 3, matches: 1, total: 4 } });
-    expect(items).toEqual([{ key: "review", text: "3 cards and 1 match result to approve", href: "/entry", action: "Review" }]);
+    expect(items).toEqual([{ key: "review", text: "3 cards and 1 match result to approve", href: "/entry#sign-off", action: "Review" }]);
+  });
+
+  it("opens at the sign-off only when a match result waits: cards are approved elsewhere on the page", () => {
+    expect(needsYouNow({ reviewing: { ...quiet, cards: 3, total: 3 } })[0].href).toBe("/entry");
+    expect(needsYouNow({ reviewing: { ...quiet, matches: 1, total: 1 } })[0].href).toBe("/entry#sign-off");
   });
 
   it("singular and plural read right", () => {

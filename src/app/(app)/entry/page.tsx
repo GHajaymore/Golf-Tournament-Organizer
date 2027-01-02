@@ -546,7 +546,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               return (
                 <Link
                   key={m.id}
-                  href={`/entry?round=${encodeURIComponent(stage.id)}&m=${encodeURIComponent(m.id)}`}
+                  href={`/entry?round=${encodeURIComponent(stage.id)}&m=${encodeURIComponent(m.id)}${signOff.get(m.id)?.waiting ? "#sign-off" : ""}`}
                   className={m.id === row?.id ? "btn btn-primary" : "btn btn-secondary"}
                   aria-current={m.id === row?.id ? "page" : undefined}
                   // Wrapped, not cut off: two pairs' names and the standing are wider than a small phone.
