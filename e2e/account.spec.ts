@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { test, expect, type Browser, type TestInfo } from "./coverage";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 import { CLUB_SETTINGS_LOOKS, openClubStaff } from "./console/clubSettings";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { signedInNow } from "../scripts/session-cookie.mjs";
@@ -82,7 +83,12 @@ test("signing out everywhere ends the sign-in on the device she is not holding",
     expect(new URL(onClubhouse.url()).pathname, "the clubhouse computer could not open the player app to begin with").toBe("/me");
 
     // On the phone in her hand:
-    await onPhone.getByRole("button", { name: "Sign out everywhere" }).click();
+    // It asks first (2 Jan 2027): the press, then its yes once the question is open.
+    const everywhere = onPhone.getByRole("button", { name: "Sign out everywhere", exact: true });
+    await live(everywhere, "Sign out everywhere");
+    await everywhere.click();
+    await expect(onPhone.getByRole("button", { name: "Stay", exact: true }), "Sign out everywhere did not ask first").toBeVisible();
+    await onPhone.getByRole("button", { name: "Yes, sign out everywhere", exact: true }).click();
     await onPhone.waitForURL((url) => url.pathname === "/", { timeout: 20_000 });
 
     // The device she is NOT holding. Its cookie is untouched; the server no longer honours it.

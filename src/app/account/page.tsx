@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { requireSession } from "@/lib/page-helpers";
-import { signOutEverywhereAction } from "@/app/actions/auth";
 import { NOINDEX } from "@/lib/site";
 import { LOGO_SIZE } from "@/components/Logo";
 import { Lockup } from "@/components/Lockup";
@@ -66,9 +65,8 @@ export default async function AccountPage() {
           <SendResetLink email={session.email} />
         </section>
 
-        {/* Signed in somewhere you no longer are (2026-10-11). A plain form, so it
-            works on a page whose script has not arrived. Not a two-press
-            control: nothing is destroyed, and the way back is to sign in. */}
+        {/* Signed in somewhere you no longer are (2026-10-11). It asks first since 2 Jan 2027, as the Sign out
+            at the top does: a press that leads here can stand where it comes up. */}
         <section className="card elev-sm" style={{ gap: 8 }}>
           <h2 className="card-title" style={{ fontSize: 15 }}>Other devices</h2>
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55 }}>
@@ -76,11 +74,7 @@ export default async function AccountPage() {
             on every device, this one included, and turns off your alerts on all of them. Your password stays
             the same, so you can sign straight back in.
           </p>
-          <form action={signOutEverywhereAction}>
-            <button type="submit" className="btn btn-secondary">
-              <Icon name="sign-out" /> Sign out everywhere
-            </button>
-          </form>
+          <AccountSignOut label="Sign out everywhere" everywhere />
         </section>
 
         {/* B41 (decision A9): somebody stuck on their own account has a person to write to,
