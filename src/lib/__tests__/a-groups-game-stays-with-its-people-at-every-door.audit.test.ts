@@ -540,7 +540,23 @@ describe("a second game started under Group 3's name after the redraw", () => {
     const said = await lowNet(stageId, [ids.Eve, ids.Dot]);
     expect(await theLowNet(stageId), "a stake is written for somebody of another agreement only once she has asked").toBeNull();
     expect(await rowsOf(stageId, ids.Dot)).toBe(0);
-    inWords(said);
+    expect(said).toEqual({ ok: false, error: notAskedYet(1) });
+  });
+
+  it("the same two agreements: Eve starts the low net alone and ticks Dot on its list: refused until Dot asks in, and taken then", async () => {
+    const { e, ids, stageId } = await redrawn();
+    await prisma.sideGame.create({ data: { eventId: e.eventId, stageId, kind: "low-gross", groupKey: "Group 3", buyInCents: 500, agreedWith: [ids.Dot, ids.Gus] } });
+    await signIn(e.eventId, e.email("Eve"));
+    expect(await lowNet(stageId, [ids.Eve]), "the game was not started").toMatchObject({ ok: true });
+    const { id } = await prisma.sideGame.findFirstOrThrow({ where: { stageId, kind: "low-net" }, select: { id: true } });
+    expect(await setSideGameEntrants(id, [ids.Eve, ids.Dot])).toEqual({ ok: false, error: notAskedYet(1) });
+    expect(await rowsOf(stageId, ids.Dot), "Dot has a stake nobody asked her about").toBe(0);
+
+    await signIn(e.eventId, e.email("Dot"));
+    expect(await requestSideGameEntry(id, true), "Dot could not ask in").toMatchObject({ ok: true });
+    await signIn(e.eventId, e.email("Eve"));
+    expect(await setSideGameEntrants(id, [ids.Eve, ids.Dot])).toMatchObject({ ok: true });
+    expect((await theLowNet(stageId))?.staked).toEqual([ids.Eve, ids.Dot].sort());
   });
 
   const SECOND_SHEET: ReadonlyArray<readonly [string, Seven, readonly Seven[], number]> = [

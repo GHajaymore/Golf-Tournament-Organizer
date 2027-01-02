@@ -498,7 +498,9 @@ export async function setSideGameEntrants(
    * a row on this game is that player's own word for it. The rule is `consentRefusal`'s, the one copy the start asks too.
    */
   const onSheet = parseTeeSheet(stage?.teeSheet ?? "")?.groups.some((g) => g.name === game.groupKey);
-  if (game.groupKey && !(onSheet && found.group) && !found.isStaff) {
+  // Two agreements under one name ask as the start does: a game written with both is no word of the other's people.
+  const between = onSheet && found.group && (await agreedPeopleUnder(eventId, game.stageId, game.groupKey)).sets <= 1;
+  if (game.groupKey && !between && !found.isStaff) {
     const notAsked = await consentRefusal("side", game.stageId, game.groupKey, game.id, found.playerId, broughtIn);
     if (notAsked) return { ok: false, error: notAsked };
   }
