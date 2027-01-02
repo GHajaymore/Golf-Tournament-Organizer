@@ -5,6 +5,7 @@ import { sessionOrRefusal } from "@/lib/services/shown-event";
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { agreedUnderTheName, groupOfGame } from "../domain/pot-audience";
 import { archiveRefusalFor } from "./club-archive";
+import { LEFT_THE_FIELD } from "../domain/left-the-field";
 import { paysWhen } from "../domain/money-layout";
 import type { SkinsScope } from "../domain/skins-pot";
 import { potScopeOn } from "./skins-pot";
@@ -181,7 +182,7 @@ export async function requirePotAccess(stageId: string, groupKey: string, ask: {
     const named = ask.changes === "stake" ? (whose.held ? [] : null) : ask.changes && (ask.changes.who ?? []);
     if (named && (await gameHasStarted(access.eventId, stageId, [...whose.people, ...named]))) return ask.changes === "stake" ? { ...no(STAKE_IS_SETTLED), changed: whose.held } : no(GAME_HAS_STARTED);
     // A price is agreed by everybody in the game: while a stake of somebody who has left the field is in it, its players change neither the stake nor whether the game stands.
-    const left = ask.changes === "stake" && whose.held ? await prisma.player.findFirst({ where: { id: { in: [...whose.staked] }, status: { in: ["withdrawn", "disqualified"] } }, orderBy: { id: "asc" }, select: { name: true } }) : null;
+    const left = ask.changes === "stake" && whose.held ? await prisma.player.findFirst({ where: { id: { in: [...whose.staked] }, status: { in: LEFT_THE_FIELD } }, orderBy: { id: "asc" }, select: { name: true } }) : null;
     if (left) return { ...no(stakeOfALeaver(left.name)), changed: whose.held };
     access.group = whose.group;
   }

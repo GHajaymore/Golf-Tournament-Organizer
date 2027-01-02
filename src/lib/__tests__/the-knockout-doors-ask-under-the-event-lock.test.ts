@@ -268,6 +268,7 @@ function locksThenWrites(sf: ts.SourceFile, name: string, depth = 0): boolean {
 
 /** Every count of results that is NOT a draw's "may this move", by file and function, with the reason. */
 const COUNTS_THAT_MOVE_NO_DRAW: Record<string, string> = {
+  "src/app/actions/contests.ts requestContestEntry": "ties decided, for whether a player may still take themselves out of an everyone-in contest on the round",
   "src/lib/services/knockout-result.ts knockoutHasBeenPlayed": "THE one answer: results, and the reports waiting beside them",
   "src/lib/services/par-sweep.ts resultRecorded": "the sweep of events nobody played: it counts the reports too, and moves no draw",
   "src/lib/services/playing-history.ts hasPlayingHistory": "one player's ties won, for whether his entry is kept or deleted",
