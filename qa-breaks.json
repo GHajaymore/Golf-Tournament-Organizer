@@ -1,0 +1,42 @@
+[
+ {
+  "what": "e: Your account's Sign out takes one tap again (the resting press answers its own question)",
+  "file": "src/components/ConfirmButton.tsx",
+  "from": "onClick={() => setArmed(true)}",
+  "to": "onClick={() => (label === \"Sign out\" ? onConfirm() : setArmed(true))}",
+  "spec": "e2e/club-home-a-second-tap-as-it-leaves.spec.ts",
+  "grep": "the tap again where each stood meets no Sign out that takes one tap",
+  "project": "phone",
+  "row": "Your account and an event's row: the tap again where each stood meets no Sign out that takes one tap, and she is still signed in"
+ },
+ {
+  "what": "e: Sign out everywhere takes one tap again",
+  "file": "src/components/ConfirmButton.tsx",
+  "from": "onClick={() => setArmed(true)}",
+  "to": "onClick={() => (label === \"Sign out everywhere\" ? onConfirm() : setArmed(true))}",
+  "spec": "e2e/account.spec.ts",
+  "grep": "signing out everywhere ends the sign-in on the device she is not holding",
+  "project": "phone",
+  "row": "signing out everywhere ends the sign-in on the device she is not holding (red at: Sign out everywhere did not ask first)"
+ },
+ {
+  "what": "c: the pots' lines no longer read the link's #side-games, so Winners & money's link lands on shut lines",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "atHash=\"side-games\"",
+  "to": "atHash=\"games\"",
+  "spec": "e2e/prizes-room-owed-rows.spec.ts",
+  "grep": "Winners & money's link to the pots lands on the pots, their lines open",
+  "project": "desktop",
+  "row": "Winners & money's link to the pots lands on the pots, their lines open"
+ },
+ {
+  "what": "d: a refusal behind a shut line is not said on the line",
+  "file": "src/components/setup/SectionFold.tsx",
+  "from": "const behind = refused && !open;",
+  "to": "const behind = refused && open;",
+  "spec": "e2e/prizes-room-owed-rows.spec.ts",
+  "grep": "a pot's refusal given while its line is shut can still be seen",
+  "project": "desktop",
+  "row": "a pot's refusal given while its line is shut can still be seen"
+ }
+]
