@@ -1,0 +1,4 @@
+[
+ { "what": "the desk is told to concede a begun four-ball again", "file": "src/lib/domain/cup-lineup.ts", "from": "const rest = left.filter((m) => !(m.begun && m.alone));", "to": "const rest = left.filter((m) => m.match !== \"\");", "unit": ["src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"] },
+ { "what": "a begun match with nobody left to play on is given the new words", "file": "src/lib/domain/cup-lineup.ts", "from": ".filter((m) => m.begun && m.alone)", "to": ".filter((m) => m.begun)", "unit": ["src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"] }
+]
