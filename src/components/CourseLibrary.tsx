@@ -840,7 +840,7 @@ export function CourseLibrary({
     const answered = check?.courseId === c.id;
     return (
       <div hidden={editing === c.id}>
-        <TeeEditor courseId={c.id} tees={c.tees} canEdit={canEdit} cardPars={c.pars.length > 0 ? c.pars : null} defaultOpen />
+        <TeeEditor courseId={c.id} tees={c.tees} canEdit={canEdit} cardPars={c.pars.length > 0 ? c.pars : null} defaultOpen {...lost} />
         {explainer}
         {c.pars.length > 0 && (
           <p data-card-read="">
@@ -1116,6 +1116,7 @@ export function CourseLibrary({
                       canEdit={canEdit}
                       // The card the tees' strokes are worked from (GP-1a): none until the club has one.
                       cardPars={c.pars.length > 0 ? c.pars : null}
+                      {...lost}
                       /* Unfolded for the course somebody was sent here to fix.
                          Arriving on a deep link to find the thing folded away
                          is the disclosure working against the link. */

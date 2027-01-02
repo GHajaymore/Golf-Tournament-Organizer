@@ -230,7 +230,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/BracketFlights.tsx": 6,
   "src/components/BracketModePicker.tsx": 1,
   "src/components/BracketReports.tsx": 2,
-  "src/components/CardImport.tsx": 1,
   "src/components/CardPhotoReader.tsx": 2,
   "src/components/CasualRoundPanel.tsx": 4,
   "src/components/ClubCalendar.tsx": 1,
@@ -238,9 +237,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/CommitteeCorrection.tsx": 2,
   "src/components/ContestSponsor.tsx": 1,
   "src/components/ContestsClient.tsx": 2,
-  "src/components/CourseCardCamera.tsx": 1,
   "src/components/CoursePicker.tsx": 3,
-  "src/components/CourseSearch.tsx": 4,
   "src/components/CourseSetupPrompt.tsx": 1,
   "src/components/CreateFirstTournament.tsx": 1,
   "src/components/CupOtherPoints.tsx": 3,
@@ -327,7 +324,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/SingleMatchRulePicker.tsx": 3,
   "src/components/TeamMatchesControl.tsx": 1,
   "src/components/TeamsClient.tsx": 3,
-  "src/components/TeeEditor.tsx": 2,
   "src/components/ThemePicker.tsx": 1,
   "src/components/TimeZonePicker.tsx": 1,
   "src/components/TournamentClashNotice.tsx": 1,
@@ -356,7 +352,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 259;
+const STILL_BARE_IN_ALL = 251;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through

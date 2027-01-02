@@ -4,6 +4,7 @@ import { readCourseCardPhoto } from "@/app/actions/card-photo";
 import FieldInfo from "@/components/FieldInfo";
 import { LockedFeature } from "@/components/LockedFeature";
 import { shrinkPhoto } from "@/lib/photo-upload";
+import { inWords } from "@/lib/press-in-words";
 import { Icon } from "./Icon";
 
 /**
@@ -62,7 +63,7 @@ export function CourseCardCamera({
         setError("Couldn't read that image. Try another photo.");
         return;
       }
-      const res = await readCourseCardPhoto(dataUrl, holes);
+      const res: Awaited<ReturnType<typeof readCourseCardPhoto>> = await inWords(() => readCourseCardPhoto(dataUrl, holes), { not: "Not read", nothingTyped: true, anyEventOpen: true });
       if (!res.ok || !res.reading) {
         setError(res.error ?? "Couldn't read the card.");
         return;

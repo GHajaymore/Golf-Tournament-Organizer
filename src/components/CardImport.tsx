@@ -1,6 +1,7 @@
 "use client";
 import { useId, useMemo, useState, useTransition } from "react";
 import { importClubCourseCard } from "@/app/actions/courses";
+import { inWords } from "@/lib/press-in-words";
 import { parseCard, type CardProblem } from "@/lib/domain/scorecard-parse";
 import { CourseCardCamera } from "@/components/CourseCardCamera";
 import { useClubDistanceWords } from "@/components/DistanceUnitProvider";
@@ -119,7 +120,7 @@ export function CardImport({
   const submit = () => {
     setError("");
     startTransition(async () => {
-      const res = await importClubCourseCard({ name, city, pars, yards, strokeIndex, holes, sourceUrl });
+      const res = await inWords(() => importClubCourseCard({ name, city, pars, yards, strokeIndex, holes, sourceUrl }), { not: "Not added", anyEventOpen: true });
       if (!res.ok) {
         setError(res.error ?? "Couldn't add that course.");
         return;

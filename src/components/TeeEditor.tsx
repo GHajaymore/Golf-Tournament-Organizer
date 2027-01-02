@@ -1,6 +1,8 @@
 "use client";
 import { useId, useRef, useState, useTransition } from "react";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { inWords } from "@/lib/press-in-words";
+import type { CourseResult } from "@/lib/domain/course-payload";
 import { saveTee, deleteTee } from "@/app/actions/courses";
 import { courseHandicap, STANDARD_SLOPE } from "@/lib/domain/handicap";
 import { figureOr, readDecimal, readWhole } from "@/lib/domain/decimal-text";
@@ -48,6 +50,7 @@ export function TeeEditor({
   canEdit,
   cardPars,
   defaultOpen = false,
+  anyEventOpen = false,
 }: {
   courseId: string;
   tees: TeeRow[];
@@ -66,6 +69,8 @@ export function TeeEditor({
    * working against the link.
    */
   defaultOpen?: boolean;
+  /** On the club's own screen no event need be open: what a press that got no answer says to somebody signed out (`inWords`). */
+  anyEventOpen?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   // One of these per course on the screen, so each one's boxes need names of their own.
@@ -168,7 +173,7 @@ export function TeeEditor({
     const sends = (box: TeeBox) => !aSetOpened || typedBoxes.current.has(box);
     setNotice("");
     startTransition(async () => {
-      const res = await saveTee(
+      const res: CourseResult = await inWords(() => saveTee(
         courseId,
         {
           name: draft.name,
@@ -180,7 +185,7 @@ export function TeeEditor({
           ...(seenFigures.current ? { saw: seenFigures.current } : {}),
         },
         editing && editing !== "new" ? editing : undefined,
-      );
+      ), { anyEventOpen });
       if (!res.ok && res.changed) seenFigures.current = res.changed;
       if (!res.ok && res.changed) theClubsFiguresInUntypedBoxes(res.changed);
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
@@ -195,7 +200,7 @@ export function TeeEditor({
     setError("");
     setErrorFromSave(false);
     startTransition(async () => {
-      const res = await deleteTee(id);
+      const res = await inWords(() => deleteTee(id), { anyEventOpen, nothingTyped: true });
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
     });
   };

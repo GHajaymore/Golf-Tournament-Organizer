@@ -5,9 +5,11 @@ import {
   searchCourseDirectory,
   importCourseFromDirectory,
   type DirectorySearchHit,
+  type DirectorySearchResult,
 } from "@/app/actions/courses";
 import { DIRECTORY_ATTRIBUTION } from "@/lib/domain/course-directory";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { inWords } from "@/lib/press-in-words";
 import { Icon } from "./Icon";
 import { ImportedTeeFlags, type ImportedTeeFlag } from "./ImportedTeeFlags";
 
@@ -69,6 +71,12 @@ export function CourseSearch({ onImported }: { onImported?: (courseId: string) =
    */
   const seq = useRef(0);
 
+  /** A look-up nobody answered is said like any other that could not be made; typing again asks again. */
+  const ask = async (look: () => Promise<DirectorySearchResult>): Promise<DirectorySearchResult> => {
+    const res = await inWords(look);
+    return "failed" in res ? { ok: false, error: "No answer came from the course list. Check the signal, then type again." } : res;
+  };
+
   const search = (more = false) => {
     const q = query.trim();
     setError("");
@@ -82,7 +90,7 @@ export function CourseSearch({ onImported }: { onImported?: (courseId: string) =
     startTransition(async () => {
       // The catalogue first: free, instant, and it holds the course most of
       // the time.
-      let res = more ? await searchCourseDirectory(q, false, true) : await searchCourseDirectory(q, true);
+      let res = await ask(() => (more ? searchCourseDirectory(q, false, true) : searchCourseDirectory(q, true)));
       if (mine !== seq.current) return;
 
       /**
@@ -99,7 +107,7 @@ export function CourseSearch({ onImported }: { onImported?: (courseId: string) =
        * unanswered question, not one per keystroke.
        */
       if (!more && res.ok && (res.hits ?? []).length === 0) {
-        res = await searchCourseDirectory(q, false);
+        res = await ask(() => searchCourseDirectory(q, false));
         if (mine !== seq.current) return;
       }
 
@@ -144,7 +152,7 @@ export function CourseSearch({ onImported }: { onImported?: (courseId: string) =
     setTeeFlags([]);
     setBusyId(hit.id);
     startTransition(async () => {
-      const res = await importCourseFromDirectory(hit.id);
+      const res = await inWords(() => importCourseFromDirectory(hit.id), { not: "Not added", nothingTyped: true, anyEventOpen: true });
       setBusyId("");
       if (!res.ok) {
         setError(res.error ?? "Couldn't import that course.");
