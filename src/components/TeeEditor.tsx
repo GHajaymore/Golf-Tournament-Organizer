@@ -1,6 +1,8 @@
 "use client";
 import { useId, useRef, useState, useTransition } from "react";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { inWords } from "@/lib/press-in-words";
+import type { CourseResult } from "@/lib/domain/course-payload";
 import { saveTee, deleteTee } from "@/app/actions/courses";
 import { courseHandicap, STANDARD_SLOPE } from "@/lib/domain/handicap";
 import { figureOr, readDecimal, readWhole } from "@/lib/domain/decimal-text";
@@ -25,8 +27,8 @@ export interface TeeRow {
   rated: boolean;
 }
 
-/** The figure boxes of a set, each sent on an edit only when it was typed in. */
-type TeeBox = "courseRating" | "slopeRating" | "par";
+/** The boxes of a set, each sent on an edit only when it was typed in. */
+type TeeBox = "name" | "gender" | "courseRating" | "slopeRating" | "par";
 
 /**
  * The tees a course is played from, and their ratings.
@@ -48,6 +50,7 @@ export function TeeEditor({
   canEdit,
   cardPars,
   defaultOpen = false,
+  anyEventOpen = false,
 }: {
   courseId: string;
   tees: TeeRow[];
@@ -66,6 +69,8 @@ export function TeeEditor({
    * working against the link.
    */
   defaultOpen?: boolean;
+  /** On the club's own screen no event need be open: what a press that got no answer says to somebody signed out (`inWords`). */
+  anyEventOpen?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   // One of these per course on the screen, so each one's boxes need names of their own.
@@ -168,11 +173,12 @@ export function TeeEditor({
     const sends = (box: TeeBox) => !aSetOpened || typedBoxes.current.has(box);
     setNotice("");
     startTransition(async () => {
-      const res = await saveTee(
+      const res: CourseResult = await inWords(() => saveTee(
         courseId,
         {
-          name: draft.name,
-          gender: draft.gender,
+          // The name and who they are rated for as well: unsent, another desk's are kept.
+          ...(sends("name") ? { name: draft.name } : {}),
+          ...(sends("gender") ? { gender: draft.gender } : {}),
           ...(sends("courseRating") ? { courseRating: figureOr(rating, 0) } : {}),
           ...(sends("slopeRating") ? { slopeRating: figureOr(slope, 0) } : {}),
           // The par nobody typed is not sent: on a set with no card it is the set's own figure, and a rename would put it back.
@@ -180,7 +186,7 @@ export function TeeEditor({
           ...(seenFigures.current ? { saw: seenFigures.current } : {}),
         },
         editing && editing !== "new" ? editing : undefined,
-      );
+      ), { anyEventOpen });
       if (!res.ok && res.changed) seenFigures.current = res.changed;
       if (!res.ok && res.changed) theClubsFiguresInUntypedBoxes(res.changed);
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
@@ -195,7 +201,7 @@ export function TeeEditor({
     setError("");
     setErrorFromSave(false);
     startTransition(async () => {
-      const res = await deleteTee(id);
+      const res = await inWords(() => deleteTee(id), { anyEventOpen, nothingTyped: true });
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
     });
   };
@@ -459,8 +465,12 @@ export function TeeEditor({
                 id={`${uid}-name`}
                 className="input"
                 value={draft.name}
+                disabled={pending}
                 placeholder="Blue"
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                onChange={(e) => {
+                  typedBoxes.current.add("name");
+                  setDraft({ ...draft, name: e.target.value });
+                }}
               />
             </div>
             <div className="field" style={{ width: 110 }}>
@@ -469,7 +479,11 @@ export function TeeEditor({
                 id={`${uid}-for`}
                 className="input"
                 value={draft.gender}
-                onChange={(e) => setDraft({ ...draft, gender: e.target.value })}
+                disabled={pending}
+                onChange={(e) => {
+                  typedBoxes.current.add("gender");
+                  setDraft({ ...draft, gender: e.target.value });
+                }}
               >
                 <option value="any">Anyone</option>
                 <option value="men">Men</option>
@@ -483,6 +497,7 @@ export function TeeEditor({
                 className="input"
                 inputMode="decimal"
                 value={draft.courseRating}
+                disabled={pending}
                 placeholder="71.5"
                 onChange={(e) => {
                   typedBoxes.current.add("courseRating");
@@ -497,6 +512,7 @@ export function TeeEditor({
                 className="input"
                 inputMode="numeric"
                 value={draft.slopeRating}
+                disabled={pending}
                 placeholder={String(STANDARD_SLOPE)}
                 onChange={(e) => {
                   typedBoxes.current.add("slopeRating");
@@ -521,6 +537,7 @@ export function TeeEditor({
                   className="input"
                   inputMode="numeric"
                   value={draft.par}
+                  disabled={pending}
                   onChange={(e) => {
                     typedBoxes.current.add("par");
                     setDraft({ ...draft, par: e.target.value });
@@ -555,7 +572,7 @@ export function TeeEditor({
             <button type="button" className="btn btn-primary" disabled={pending} onClick={save}>
               {pending ? "Saving…" : draftQuestion ? "They're right, save" : "Save tees"}
             </button>
-            <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>
+            <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => setEditing(null)}>
               Cancel
             </button>
           </div>

@@ -166,6 +166,8 @@ describe("every path that stores a card uses it", () => {
       "the card comes from fetchDirectoryCourse -> courseFrom -> cardFrom, which runs cardProblems AND implausibleCard and refuses an unusable card outright; the check is one frame down",
     "courses.ts:applySourceCard":
       "same path, and it additionally refuses unless fresh.card.usable — a card the directory could not be trusted for never reaches the update",
+    "courses.ts:verifyCourseCard":
+      "never writes a card: it reads the stored one to compare it with the card on the screen, and stores only who checked it and when",
     "courses.ts:checkCourseAgainstSource":
       "never writes: it reports cardDifferences for a human to act on, by design, so the source can never outrank the club",
     "tournament.ts:saveMatchScorecard":

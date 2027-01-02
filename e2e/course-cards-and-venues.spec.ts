@@ -5,7 +5,7 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
 import { prisma, makeClub, dropClub, makeEvent, memberSession, signIn, signInWith, sessionOf, saidBeside, centre, gotoStages, openRound, openCustomize, NAMES, type Club } from "./rounds-fixture";
 import { live } from "./live";
 import { pageSidewaysPx } from "./overflow";
-import { openCourses, backLink } from "./console/courses";
+import { openCourses, backLink, courseLine, openCourse } from "./console/courses";
 import { COURSE_KEEPER_WORDS } from "../src/lib/domain/course-words";
 import { justScored, playersMatchClosedRound } from "../src/lib/domain/course-after-scores-words";
 import { pressedWhileHeld } from "../src/lib/__tests__/pressed-while-held";
@@ -674,6 +674,8 @@ test.describe("@redesign", () => {
       await context.addCookies([{ name: "ng_session", value: club.session, url: baseURL! }]);
       const library = await openCourses(page);
       expect(new URL(page.url()).pathname, "the screen sent a club with no tournament elsewhere").toBe("/courses");
+      // A club with no course yet: the room says so, with the look-up open and the other two ways under it (page 84, section 5).
+      await expect(library.getByText("No courses yet."), "the empty room does not say so").toBeVisible();
       await expect(library.getByRole("checkbox"), "the club's screen draws a tick to use a course for a tournament").toHaveCount(0);
 
       await library.getByRole("button", { name: "Paste a card" }).click();
@@ -692,9 +694,10 @@ test.describe("@redesign", () => {
       expect(made.verifiedAt, "a pasted card was marked checked").toBeNull();
 
       // Checked there too: the card is marked, and who checked it is kept.
-      const reopened = await openCourses(page);
-      const row = reopened.locator("tbody tr").filter({ hasText: `${mark} Craigmore Links` }).first();
-      await row.getByRole("button", { name: "Verify card" }).click();
+      await openCourses(page);
+      const row = courseLine(page, `${mark} Craigmore Links`);
+      const open = await openCourse(page, `${mark} Craigmore Links`);
+      await open.getByRole("button", { name: "Verify card" }).click();
       await expect
         .poll(async () => !!(await prisma.course.findFirstOrThrow({ where: { id: made.id } })).verifiedAt, { message: "the card was not marked checked", timeout: 20_000 })
         .toBe(true);
@@ -702,7 +705,8 @@ test.describe("@redesign", () => {
       await page.reload();
       await expect(page.locator("h1").first()).toBeVisible();
       await expect(row, "the pasted course is not listed after a reload").toBeVisible({ timeout: 20_000 });
-      await expect(row.getByRole("img", { name: /^Card checked by / }), "the checked mark did not survive a reload").toBeVisible({ timeout: 20_000 });
+      const again = await openCourse(page, `${mark} Craigmore Links`);
+      await expect(again.locator("[data-verified]"), "the check did not survive a reload").toContainText("Verified by", { timeout: 20_000 });
     } finally {
       await dropClub(mark);
     }
@@ -751,7 +755,7 @@ test.describe("@redesign", () => {
       await signInWith(context, baseURL!, sessionOf(user.id), event.id);
       const library = await openCourses(page);
       await expect(page.getByText(COURSE_KEEPER_WORDS), "no read-only sentence").toBeVisible();
-      await expect(library.getByText(`${mark} Rowan Hill`), "the course is not listed to read").toBeVisible();
+      await expect(library.getByText(`${mark} Rowan Hill`, { exact: true }), "the course is not listed to read").toBeVisible();
       await expect(library.getByRole("button", { name: "Add a course" }), "a control the press would refuse").toHaveCount(0);
       await expect(library.getByRole("button", { name: "Paste a card" })).toHaveCount(0);
       await expect(library.getByRole("button", { name: "Verify card" })).toHaveCount(0);

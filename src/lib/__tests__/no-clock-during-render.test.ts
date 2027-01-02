@@ -78,6 +78,10 @@ const ALLOWED: Record<string, { reads: number; why: string }> = {
     reads: 1,
     why: "\"Print the draw\" stamps the day it is printed inside its press handler — runs on a press, never during render",
   },
+  "src/components/CourseLibrary.tsx": {
+    reads: 6,
+    why: "the one-second rest after Change, after Verify card and before Remove the course takes a press: each is read and stamped inside a press handler (openLine, verify, the two presses of Remove), kept in a ref and never drawn — the rest before Remove is ConfirmButton's own armed state, which useJustChanged cannot see from here",
+  },
   "src/components/PaceOfPlay.tsx": {
     reads: 2,
     why: "mount-only state plus its half-minute tick, both inside useEffect; the panel draws nothing until there is a clock, because pace is measured on the committee's own",

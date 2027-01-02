@@ -333,9 +333,8 @@ export interface ClubCourseInput {
  * play time from a full card, so storing halves would make "back nine"
  * meaningless and force the same course to be entered twice.
  */
-/** A course as a screen sends it: an edit may leave out the rows nobody typed in (rule 1); a new course sends all three. */
-export type ClubCourseEdit = Omit<ClubCourseInput, "pars" | "yards" | "strokeIndex"> &
-  Partial<Pick<ClubCourseInput, "pars" | "yards" | "strokeIndex">> & { saw?: Record<string, unknown> };
+/** A course as a screen sends it: an edit may leave out whatever nobody typed in (rule 1); a new course sends its name and all three rows. */
+export type ClubCourseEdit = Partial<ClubCourseInput> & { saw?: Record<string, unknown> };
 
 export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult> {
   // An edit's rows not sent are filled from what is held before anything reads them; a new course's are refused by `courseInputProblem`.
@@ -513,6 +512,12 @@ export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult
   return { ok: true, courseId: added.courseId };
 }
 
+/** A course somebody else has removed: the list is drawn again too, or it goes on offering it. */
+async function goneFromTheLibrary(): Promise<CourseResult> {
+  await refresh();
+  return { ok: false, error: "Course not found." };
+}
+
 /**
  * Remove a course from the library.
  *
@@ -535,7 +540,7 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
   const course = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
-  if (!course) return { ok: false, error: "Course not found." };
+  if (!course) return goneFromTheLibrary();
 
   const actor = (await getSession())?.name || "system";
   const refused = await refusedIfBusy(
@@ -585,7 +590,7 @@ export async function setHomeCourse(courseId: string | null): Promise<CourseResu
   if (courseId && oneId(courseId) === null) return { ok: false, error: "Course not found." };
   if (courseId) {
     const owned = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
-    if (!owned) return { ok: false, error: "Course not found." };
+    if (!owned) return goneFromTheLibrary();
   }
 
   await prisma.organization.update({
@@ -888,11 +893,10 @@ const GENDERS = ["any", "men", "women"] as const;
 const cleanGender = (g: string) => (GENDERS.includes(g as (typeof GENDERS)[number]) ? g : "any");
 
 /**
- * A set of tees as a screen sends it: an edit may leave out the rating, the slope and the par nobody typed in (rule 1; the second
- * read of 23 Dec, B and C1), each filled from what is held; a new set sends all three.
+ * A set of tees as a screen sends it: an edit may leave out every box nobody typed in (rule 1; the second
+ * read of 23 Dec, B and C1), each filled from what is held; a new set sends them all.
  */
-export type TeeEdit = Omit<TeeInput, "courseRating" | "slopeRating" | "par"> &
-  Partial<Pick<TeeInput, "courseRating" | "slopeRating" | "par">> & { saw?: Record<string, unknown> };
+export type TeeEdit = Partial<TeeInput> & { saw?: Record<string, unknown> };
 
 /**
  * A set's rating and slope refused, naming what moved since it was seen (rule 2, in the look-again words: "The slope of White was
@@ -1310,19 +1314,24 @@ export async function setPlayerTee(playerId: string, teeId: string | null, press
  * an imported card is usable but flagged, and this is a person at the club
  * saying they have looked at it.
  */
-export async function verifyCourseCard(courseId: string): Promise<CourseResult> {
+export async function verifyCourseCard(courseId: string, press?: { saw?: Record<string, unknown> }): Promise<CourseResult> {
   courseId = oneId(courseId) ?? "";
   const gate = await requireCourseKeeper("add");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
-  const course = await prisma.course.findFirst({ where: { id: courseId, organizationId }, select: { id: true } });
-  if (!course) return { ok: false, error: "Course not found." };
-
+  const course = await prisma.course.findFirst({ where: { id: courseId, organizationId }, select: { id: true, name: true, pars: true, strokeIndex: true } });
+  if (!course) return goneFromTheLibrary();
+  // What is confirmed is the card on the screen: one changed since is drawn again and said, and the next press is over the card shown.
+  // A press that does not say both halves it saw confirms nothing (a public door: `sawOf` reads it), and is answered the same.
+  const held = { pars: parseHoleArray(course.pars) ?? [], strokeIndex: parseHoleArray(course.strokeIndex) ?? [] };
+  const saw = sawOf(press);
+  const judged = pressAsSeen(CARD_FACTS, held, { saw });
+  const seen = saw?.pars !== undefined && saw.strokeIndex !== undefined && judged.ok && judged.kept.length === 0;
   const session = await getSession();
-  // The one writer of "checked" — shared with the setup questionnaire's card step.
-  await markCourseCardChecked(course.id, organizationId, session?.name ?? "");
+  // The one writer of "checked" — shared with the setup questionnaire's card step. Stored only over the card read above.
+  const marked = seen && (await markCourseCardChecked(course.id, organizationId, session?.name ?? "", course));
   await refresh();
-  return { ok: true };
+  return marked ? { ok: true } : { ok: false, error: changedLookAgain(`The card of ${course.name}`) };
 }
 
 /** Withdraw a confirmation — the card turned out to be wrong after all. */
@@ -1332,7 +1341,7 @@ export async function unverifyCourseCard(courseId: string): Promise<CourseResult
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
   const course = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
-  if (!course) return { ok: false, error: "Course not found." };
+  if (!course) return goneFromTheLibrary();
   await prisma.course.update({
     where: { id: courseId },
     data: { verifiedAt: null, verifiedBy: "" },

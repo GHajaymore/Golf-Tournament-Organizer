@@ -195,7 +195,7 @@ const LIBRARY: Array<{ name: string; kind: "add" | "change"; run: (c: string, t:
   { name: "saveTee (new)", kind: "add", run: (c) => actions.saveTee(c, TEE) },
   { name: "saveTee (edit)", kind: "change", run: (c, t) => actions.saveTee(c, TEE, t) },
   { name: "deleteTee", kind: "change", run: (_c, t) => actions.deleteTee(t) },
-  { name: "verifyCourseCard", kind: "add", run: (c) => actions.verifyCourseCard(c) },
+  { name: "verifyCourseCard", kind: "add", run: (c) => actions.verifyCourseCard(c, { saw: { pars: PARS, strokeIndex: SI } }) },
   { name: "unverifyCourseCard", kind: "change", run: (c) => actions.unverifyCourseCard(c) },
   {
     name: "importClubCourseCard",
@@ -237,7 +237,7 @@ describe("no tournament open: the club's owner or admin keeps its courses", () =
     expect(made1.ok).toBe(true);
     const row = await prisma.course.findUnique({ where: { id: made1.courseId! } });
     expect(row?.organizationId).toBe(f.A);
-    expect((await actions.verifyCourseCard(made1.courseId!)).ok).toBe(true);
+    expect((await actions.verifyCourseCard(made1.courseId!, { saw: { pars: PARS, strokeIndex: SI } })).ok).toBe(true);
     expect((await prisma.course.findUnique({ where: { id: made1.courseId! } }))?.verifiedAt).not.toBeNull();
   });
 
@@ -354,7 +354,7 @@ describe("a tournament open: its admin, and a CHANGE also needs the club", () =>
     expect(away.ok).toBe(true);
     const tee = await actions.saveTee(away.courseId!, TEE);
     expect(tee.ok).toBe(true);
-    expect((await actions.verifyCourseCard(away.courseId!)).ok).toBe(true);
+    expect((await actions.verifyCourseCard(away.courseId!, { saw: { pars: PARS, strokeIndex: SI } })).ok).toBe(true);
   });
 
   it("allowed: the club's own owner, with the tournament open, on a change", async () => {

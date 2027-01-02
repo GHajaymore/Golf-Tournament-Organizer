@@ -255,6 +255,10 @@ export const AREAS = {
       "e2e/entries-room.spec.ts",
       // The Flights room (page 81, section 7): a moved player keeps his line, a draw is asked about before it is made again, tees by flight.
       "e2e/flights-room.spec.ts",
+      // Page 84: the Courses room pressed as a secretary presses it (two taps on Verify card, a removed course's spot, a refused card, 30 courses at 320).
+      "e2e/courses-room.spec.ts",
+      // The same room in a hurry, on a poor signal and by two people: lost answers, a card changed meanwhile.
+      "e2e/courses-room-held.spec.ts",
       "e2e/disqualified-and-reinstated.spec.ts",
       "e2e/organizer-requires-a-phone.spec.ts",
       "e2e/enter-from-the-club-list.spec.ts",
@@ -796,6 +800,8 @@ export const FULL_ONLY = [
   "e2e/the-card-scores-are-entered-on.spec.ts",
   // 1 Jan 2027: a card reopened in "Approve this round": two taps reopen nobody, no other player's press moves, a prize is named first.
   "e2e/reopen-moves-nothing.spec.ts",
+  // Page 84 rows 1 and 2: Verify card tapped twice on one spot, and the spot of a removed course tapped again.
+  "e2e/courses-today.spec.ts",
   // 1 Jan: and the card kept by tapping who won each hole, behind each of its six doors.
   "e2e/a-match-card-stands-still.spec.ts",
   // 1 Jan 2027, the whole class: a second tap on the spot of Mark settled (both screens), of a member removed and of an entry accepted stores nothing for the next person.

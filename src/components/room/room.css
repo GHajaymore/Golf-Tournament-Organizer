@@ -507,6 +507,40 @@
   padding: 12px 14px 0;
   font-size: 15px;
 }
+/* ---------- Courses: one line for a course, and its presses only inside the open one (page 84) ---------- */
+[data-look="card"] .r-courses {
+  width: 100%;
+  table-layout: fixed;
+}
+/* A name of sixty letters goes onto a second line at 320 and pushes nothing sideways. */
+[data-look="card"] .r-courses td {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+[data-look="card"] .r-courses td:last-child:not([colspan]) {
+  width: 104px;
+  text-align: right;
+}
+[data-look="card"] .r-courses [data-owed] {
+  font-weight: 600;
+}
+[data-look="card"] :is(.r-course-presses, .r-course-foot) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 12px;
+}
+[data-look="card"] .r-courses [data-card-read] {
+  margin: 12px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+/* Remove stands last and clear of everything else. */
+[data-look="card"] .r-course-foot {
+  margin-top: 24px;
+}
 /* Two lines are held for who it is going to, so the text box under it stays where it is while a name is picked. */
 [data-look="card"] .r-going {
   min-height: 3em;

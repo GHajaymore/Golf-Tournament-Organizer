@@ -316,6 +316,7 @@ describe("what is next is said once, whichever rooms are on", () => {
     ["/grouping", "players"],
     ["/foursomes", "teeTimes"],
     ["/prizes", "prizes"],
+    ["/courses", "courses"],
   ]);
   /** Home's page draws a Dock too. Nothing is asked of it here: the frame is quiet on Home in either look, and Home's own box says what is next. */
   const HOME = "/dashboard";

@@ -73,7 +73,9 @@ describe("the library is mounted once on each screen, and each says what it pick
     const page = readSource("src", "app", "(app)", "courses", "page.tsx");
     expect(page).toContain('requireOrgScreen("event")');
     expect(page).toMatch(/if \(!shown\.has\("courses"\)\) redirect\(await keepingPreview\("\/event#courses"\)\);/);
-    expect(page).toContain("eventPick={false}");
+    // The page draws the room (page 84), and the room is what mounts the list: for the club, so with no event's tick.
+    expect(page).toMatch(/<CoursesRoom\s/);
+    expect(readSource("src", "components", "club", "CoursesRoom.tsx")).toContain("<CourseLibrary {...list} eventPick={false} room={room} />");
     expect(page).toMatch(/screensShownFor\(session\)/);
   });
 
@@ -96,7 +98,9 @@ describe("the library is mounted once on each screen, and each says what it pick
       }
     };
     walk(join(process.cwd(), "src"));
-    expect(mounts.map((m) => m.split("/").slice(-2).join("/")).sort()).toEqual(["courses/page.tsx", "event/page.tsx"]);
+    expect(mounts.map((m) => m.split("/").slice(-2).join("/")).sort()).toEqual(["club/CoursesRoom.tsx", "event/page.tsx"]);
+    const rooms = readSource("src", "app", "(app)", "courses", "page.tsx").match(/<CoursesRoom\s/g);
+    expect(rooms, "the Courses room is drawn once, by its own page").toHaveLength(1);
   });
 });
 

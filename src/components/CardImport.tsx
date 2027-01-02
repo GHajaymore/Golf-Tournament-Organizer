@@ -1,6 +1,7 @@
 "use client";
 import { useId, useMemo, useState, useTransition } from "react";
 import { importClubCourseCard } from "@/app/actions/courses";
+import { inWords } from "@/lib/press-in-words";
 import { parseCard, type CardProblem } from "@/lib/domain/scorecard-parse";
 import { CourseCardCamera } from "@/components/CourseCardCamera";
 import { useClubDistanceWords } from "@/components/DistanceUnitProvider";
@@ -89,7 +90,8 @@ export function CardImport({
    *  rather than discovered, so the locked state renders before a photo is
    *  taken and uploaded. */
   cardScanAvailable?: boolean;
-  onDone?: () => void;
+  /** The card is in: the name it was added under, for the screen that now shuts this box. */
+  onDone?: (added: string) => void;
 }) {
   const fid = useId();
   const [name, setName] = useState("");
@@ -119,7 +121,7 @@ export function CardImport({
   const submit = () => {
     setError("");
     startTransition(async () => {
-      const res = await importClubCourseCard({ name, city, pars, yards, strokeIndex, holes, sourceUrl });
+      const res = await inWords(() => importClubCourseCard({ name, city, pars, yards, strokeIndex, holes, sourceUrl }), { not: "Not added", anyEventOpen: true });
       if (!res.ok) {
         setError(res.error ?? "Couldn't add that course.");
         return;
@@ -130,7 +132,7 @@ export function CardImport({
       setYards("");
       setStrokeIndex("");
       setSourceUrl("");
-      onDone?.();
+      onDone?.(name.trim());
     });
   };
 

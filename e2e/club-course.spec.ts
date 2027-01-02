@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
-import { openCourses } from "./console/courses";
+import { openCourses, courseLine, openCourse, pressTheFoot, coursesDock, confirmRemove } from "./console/courses";
 import { live } from "./live";
 import { CARD_PARS, centre, dropClub, gotoStages, makeClub, makeEvent, openCustomize, openRound, signIn } from "./rounds-fixture";
 
@@ -182,35 +182,41 @@ test.describe("@redesign", () => {
     test.setTimeout(180_000);
     const errors: string[] = [];
     watchPageErrors(page, errors);
-    let courses = await openCourses(page);
+    // The room (page 84): a line for each course, its presses inside the open one, and one press at the foot.
+    const courses = await openCourses(page);
+    await expect(courseLine(page, PLAYED), "the fixture's course is not listed").toBeVisible();
     await expect(courses.getByRole("checkbox"), "the club's screen draws a tick to use a course for a tournament").toHaveCount(0);
-    await expect(courses.locator("tbody tr").filter({ hasText: PLAYED }).first(), "the fixture's course is not listed").toBeVisible();
 
-    await courses.getByRole("button", { name: "Add a course" }).click();
+    await pressTheFoot(page, "Add a course");
+    await courses.getByRole("button", { name: "Type it in" }).click();
     await box(courses, "Course name").fill(REDESIGNED);
     await box(courses, "City").fill("Linksfield");
     await box(courses, /^Paste the card/).fill(CARD);
     await expect(courses.getByText(/^\s*Read 18 pars and 18 stroke indexes and 18 lengths in yards\./), "a whole card is not said to have been read").toBeVisible();
-    await courses.getByRole("button", { name: "Add course" }).click();
+    await pressTheFoot(page, "Add course");
     await expect.poll(async () => (await storedHere())?.id ?? "", { timeout: 20_000, message: "the course was not stored" }).not.toBe("");
     expect(JSON.parse((await storedHere())!.pars), "the pars stored are not the pars pasted").toEqual(PARS);
+    await expect(coursesDock(page), "the foot does not say the course was added").toContainText(`${REDESIGNED} added.`, { timeout: 20_000 });
 
-    const listed = () => courses.locator("tbody tr").filter({ hasText: REDESIGNED }).first();
+    const listed = () => courseLine(page, REDESIGNED);
     await expect(listed(), "the new course is not in the list").toBeVisible({ timeout: 20_000 });
-    await listed().getByRole("button", { name: "Verify card" }).click();
+    const open = await openCourse(page, REDESIGNED);
+    await open.getByRole("button", { name: "Verify card" }).click();
     await expect.poll(async () => !!(await storedHere())?.verifiedAt, { timeout: 20_000, message: "checking the card was not stored" }).toBe(true);
+    await expect(open.locator("[data-verified]"), "the place of Verify card does not say it is verified").toHaveText("Verified by you", { timeout: 20_000 });
 
     // Looked at again: the course and its checked mark are what the club's library holds after a reload, not only what the screen drew.
     await page.reload();
     await expect(page.locator("h1").first()).toBeVisible();
     await expect(listed(), "the added course is not in the list after a reload").toBeVisible({ timeout: 20_000 });
-    await expect(listed().getByRole("img", { name: /^Card checked by / }), "the checked mark did not survive a reload").toBeVisible({ timeout: 20_000 });
+    const again = await openCourse(page, REDESIGNED);
+    await expect(again.locator("[data-verified]"), "the check did not survive a reload").toContainText("Verified by", { timeout: 20_000 });
 
-    courses = await openCourses(page);
-    await listed().getByRole("button", { name: "Remove", exact: true }).click();
+    await again.getByRole("button", { name: "Remove", exact: true }).click();
     expect(await storedHere(), "one press removed a course without asking").not.toBeNull();
-    await listed().getByRole("button", { name: "Remove the course" }).click();
+    await confirmRemove(page);
     await expect.poll(storedHere, { timeout: 20_000, message: "the course was not removed" }).toBeNull();
+    await expect(listed(), "the removed course does not keep its line").toContainText("Removed", { timeout: 20_000 });
     expect(errors, "a screen threw").toEqual([]);
   });
 });
@@ -465,6 +471,7 @@ test("a club's own course is typed in, checked, given rated tees, used and remov
   // row is written before the action's response lands, and the "Unverified" pill then adds a line (about 24 px)
   // and moves every row below it, so a tap on Add tees at that instant landed 2 px above the moved button.
   await expect(listed().getByRole("button", { name: "Unverify" }), "the screen is still busy after the card was checked").toBeEnabled({ timeout: 20_000 });
+  await page.waitForTimeout(1100); // for a second after the card was checked a second tap there takes nothing
   await listed().getByRole("button", { name: "Unverify" }).click();
   await expect.poll(async () => !!(await stored())?.verifiedAt, { timeout: 20_000, message: "unchecking the card was not stored" }).toBe(false);
   await expect(listed().getByRole("button", { name: "Verify card" }), "the screen does not say the card is unchecked").toBeEnabled({ timeout: 20_000 });
