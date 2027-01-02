@@ -10,6 +10,7 @@ import { Icon } from "./Icon";
 import { OpenMatch } from "./DrawnAgainNote";
 import { ReportAnswered } from "./ReportAnswered";
 import { inWords } from "./useAction";
+import { useSecondTap } from "./useSecondTap";
 
 const HOW = [
   { key: "played", label: "Played" },
@@ -282,6 +283,7 @@ function PlayoffRow({ p, onAnswer }: { p: ThirdPlaceCard; onAnswer: () => void }
   const [said, setSaid] = useState("");
   const [refused, setRefused] = useState("");
   const [armed, setArmed] = useState(false);
+  const unread = useSecondTap(String(armed));
   /** The play-off as it is now, by name, where the last press was refused because it had been drawn again. */
   const [openAs, setOpenAs] = useState("");
   const pair = `${p.a.name} v ${p.b.name}`;
@@ -351,6 +353,7 @@ function PlayoffRow({ p, onAnswer }: { p: ThirdPlaceCard; onAnswer: () => void }
                 className="btn btn-primary"
                 style={BIG}
                 disabled={pending}
+                {...unread}
                 onClick={() => {
                   setArmed(false);
                   act(
