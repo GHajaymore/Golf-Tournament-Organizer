@@ -22,8 +22,9 @@ import { PrismaClient } from "@prisma/client";
  *
  * Rounded, Ann is recorded $6.00 (600 cents) over what was typed and Bea $6.00
  * under. The ruling (QA 101.2): the action REFUSES a share that is not a whole
- * number, in words, and stores nothing. The first row below is that ruling; the
- * three after it are controls that are right today and must stay so.
+ * number, in words, and stores nothing. The first two rows below are that ruling, at
+ * the door that adds a cost and the door that edits one; the three after them
+ * are controls that are right today and must stay so.
  *
  * Every row reads what was STORED (the rows of the ledger themselves) and what
  * each person is then charged, so a red names the fault.
@@ -48,7 +49,7 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
-import { addExpense } from "@/app/actions/expenses";
+import { addExpense, updateExpense } from "@/app/actions/expenses";
 import { moneyFor } from "@/lib/services/expenses";
 
 const prisma = new PrismaClient();
@@ -169,6 +170,45 @@ describe("a $90.00 cost split by shares, 1.5 to Ann and 1 to Bea", () => {
     expect(res.ok, "the action answered that it saved a split nobody typed").toBe(false);
     const words = res.error ?? "";
     expect(words.trim().split(/\s+/).length, `the refusal is said in words; it said: "${words}"`).toBeGreaterThan(2);
+  });
+});
+
+describe("a $90.00 cost already split 2 and 1, edited to 1.5 and 1", () => {
+  /**
+   * BY HAND. Kept as 2 : 1 it is 9000 / 3 = 3000 a share: Ann 6000, Bea 3000. The edit asks for 5400 and 3600, which
+   * whole shares of 1.5 cannot say. Refused, the line stays exactly as it was, and the answer is not "Saved".
+   */
+  it("is refused in words and the line keeps the split it had; 3 and 2, as the words say, is saved", async () => {
+    await signInAnn();
+    const description = "Dinner, edited to a share and a half";
+    const added = await addExpense({
+      description,
+      amountCents: DINNER,
+      paidBy: player.Ann,
+      shares: [
+        { playerId: player.Ann, weight: 2 },
+        { playerId: player.Bea, weight: 1 },
+      ],
+    });
+    expect(added, "CONTROL: the cost to edit was not added").toMatchObject({ ok: true });
+    const line = await prisma.expense.findFirstOrThrow({ where: { eventId, description }, select: { id: true } });
+    const split = (ann: number, bea: number) => [
+      { playerId: player.Ann, weight: ann },
+      { playerId: player.Bea, weight: bea },
+    ];
+    // What her screen was drawn with travels with the press, as the form sends it.
+    const saw = { amountCents: DINNER, paidBy: player.Ann, shares: split(2, 1) };
+    const res = await updateExpense(line.id, { amountCents: DINNER, paidBy: player.Ann, shares: split(1.5, 1), saw });
+    expect(res.ok, "the action answered that it saved a split nobody typed").toBe(false);
+    const words = res.error ?? "";
+    expect(words, `the refusal says what is wrong with the shares; it said: "${words}"`).toMatch(/whole numbers/);
+    expect(await stored(description), "the shares the ledger holds after the refused edit").toBe("Ann weight 2, Bea weight 1");
+    expect(await charged(description), "what each is charged, in cents").toBe("Ann 6000, Bea 3000");
+
+    // CONTROL, and what the refusal tells her to type: 3 + 2 = 5 shares, 9000 / 5 = 1800. Ann 5400, Bea 3600.
+    const again = await updateExpense(line.id, { amountCents: DINNER, paidBy: player.Ann, shares: split(3, 2), saw });
+    expect(again.error ?? "", "3 and 2, typed as the refusal says, was refused").toBe("");
+    expect(await charged(description), "what each is charged after 3 and 2, in cents").toBe("Ann 5400, Bea 3600");
   });
 });
 
