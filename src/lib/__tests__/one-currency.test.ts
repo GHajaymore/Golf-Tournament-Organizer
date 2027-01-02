@@ -211,6 +211,8 @@ describe("nothing reads a skins pot without saying whose it is", () => {
       "which rounds hold net skins somebody is in, the club's or a group's: whether Complete asks about them, and whether an old card with no stroke index may be kept. No pot is read from the answer.",
     "src/lib/services/tournament-facts.ts({ where: { ...inEvents, net: true, ...SOMETHING_TO_PLAY_FOR }, select: { stageId: true } })":
       "which rounds hold net skins with something to play for, the club's or a group's: either one needs the tees rated. No pot is read from the answer.",
+    "src/lib/services/tournament-facts.ts({ where: { eventId, stageId, ...SOMETHING_TO_PLAY_FOR, entrants: { some: { confirmed: true } } }, select: { scope: true, entrants: { where: { confirmed: true }, select: { playerId: true } } } })":
+      "who in a casual round has no score on a hole of any skins game they are in, the whole round's or a named one: the question before it is finished. No stake is read, and nothing is added up or shared out.",
     "src/app/actions/disqualify.ts({ where: { eventId, entrants: { some: { playerId, confirmed: true } } }, select: { stageId: true } })":
       "which rounds a disqualified player has paid into the skins of, the club's or a group's: whether the record says they were worked again. No pot is read from the answer.",
   };

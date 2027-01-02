@@ -29,6 +29,7 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 const NO_NEED: Record<string, { buttons: number; because: string }> = {
   "src/components/AccessClient.tsx": { buttons: 2, because: "both stand in a table that scrolls in its own box, where a button that wraps is squeezed to a column of letters; one says only Cancel or Keep" },
   "src/components/ClubHandicapPanel.tsx": { buttons: 1, because: "stands in a table that scrolls in its own box, as above" },
+  "src/components/RoundCloseAsk.tsx": { buttons: 2, because: "its two answers are fixed words, never a name: \"Close anyway\" and \"Keep it open\", or a casual round's \"Finish anyway\" and \"Not yet\" (CASUAL_ASK)" },
   "src/components/RoundHandicaps.tsx": { buttons: 1, because: "its round is roundLabel, always \"Round 2\", never the organizer's own words" },
   "src/components/RoundReadyCard.tsx": { buttons: 2, because: "a link and a ConfirmButton; their round is roundOrWeekLabel, always \"Round 2\" or \"Week 3\"" },
   "src/components/ThemePicker.tsx": { buttons: 1, because: "names a pair of colours from the app's own list" },
