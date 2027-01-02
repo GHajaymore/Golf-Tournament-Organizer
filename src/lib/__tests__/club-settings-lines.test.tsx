@@ -122,8 +122,8 @@ describe("Club settings as lines, in the room", () => {
 describe("what the Staff & access line says", () => {
   it("the staff count is in the outfit's own word: only a club is told of the club's staff", () => {
     expect(staffLineState(0, 0, 3, orgProfile("club").noun)).toBe("3 on the club's staff");
-    expect(staffLineState(0, 0, 1, orgProfile("community").noun)).toBe("1 on the society's staff");
-    const others = [orgProfile("community"), orgProfile("community", null, "league"), orgProfile("community", null, "association"), orgProfile("personal")];
+    expect(staffLineState(0, 0, 1, orgProfile("community", null, "society").noun)).toBe("1 on the society's staff");
+    const others = [orgProfile("community", null, "society"), orgProfile("community", null, "league"), orgProfile("community", null, "association"), orgProfile("personal")];
     expect(others.map((o) => o.noun)).toEqual(["society", "league", "association", "group"]);
     for (const { noun } of others) {
       const says = staffLineState(0, 0, 2, noun);
