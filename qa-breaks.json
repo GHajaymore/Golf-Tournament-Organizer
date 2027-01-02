@@ -1,0 +1,38 @@
+[
+  {
+    "what": "ON1 the line put back as it was: an open night places every card on its raw total again (real rows)",
+    "file": "src/lib/services/week-view.ts",
+    "from": "  const owed = asPublished ? 1 : holesToWinRound(stage);",
+    "to": "  const owed = stage.closedAt != null && !asPublished ? holesToWinRound(stage) : 1;",
+    "audit": [
+      "src/lib/__tests__/an-open-league-night-places-only-the-cards-that-are-in.audit.test.ts",
+      "src/lib/__tests__/a-short-card-is-judged-by-its-own-format.audit.test.ts"
+    ]
+  },
+  {
+    "what": "ON2 the line put back as it was: on /week the six holes read 1st above the card that is in (browser)",
+    "file": "src/lib/services/week-view.ts",
+    "from": "  const owed = asPublished ? 1 : holesToWinRound(stage);",
+    "to": "  const owed = stage.closedAt != null && !asPublished ? holesToWinRound(stage) : 1;",
+    "spec": "e2e/a-season-with-a-medal-week.spec.ts",
+    "grep": "an open medal night places the card that is in"
+  },
+  {
+    "what": "ON3 the as-published side dropped: a Modified Stableford league completed before the line loses a place it was published on",
+    "file": "src/lib/services/week-view.ts",
+    "from": "  const owed = asPublished ? 1 : holesToWinRound(stage);",
+    "to": "  const owed = asPublished ? holesToWinRound(stage) : holesToWinRound(stage);",
+    "audit": [
+      "src/lib/__tests__/an-open-league-night-places-only-the-cards-that-are-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "ON4 a finished medal league loses the places it was published on for a night never closed",
+    "file": "src/lib/services/week-view.ts",
+    "from": "  const asPublished = nightCards.rules === \"as-published\" && (basis === \"stableford\" || stage.closedAt == null);",
+    "to": "  const asPublished = nightCards.rules === \"as-published\" && basis === \"stableford\";",
+    "audit": [
+      "src/lib/__tests__/an-open-league-night-places-only-the-cards-that-are-in.audit.test.ts"
+    ]
+  }
+]
