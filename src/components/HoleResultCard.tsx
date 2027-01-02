@@ -13,6 +13,7 @@ import { holeAfter, nextHoleToPlay, playOrder } from "@/lib/domain/next-hole";
 import type { HoleResult } from "@/lib/domain/types";
 import type { HoleSync } from "@/lib/domain/pending-card";
 import { HoleSyncMark, HoleSyncWords, holeSyncSaid } from "./HoleSync";
+import { keepsItsRoom } from "@/lib/keeps-its-room";
 
 /**
  * ONE HOLE OF A MATCH, WON OR HALVED — a casual gross match's card
@@ -190,11 +191,13 @@ export function HoleResultCard({
 
   const n = holeNumber(hole, firstHole);
   const shots = shotsOn?.(hole) ?? { a: 0, b: 0 };
+  /** The most shots a side is given on any hole: room for them on every hole, so no answer grows a line. */
+  const most = (side: "a" | "b") => Math.max(...holes.map((_, h) => shotsOn?.(h)[side] ?? 0));
   const gets = (k: number) => (k > 0 ? `, who gets ${k === 1 ? "a shot" : `${k} shots`}` : "");
-  const answers: Array<{ v: "A" | "H" | "B"; label: string; dots: number; cls: string; aria: string }> = [
-    { v: "A", label: aLabel, dots: shots.a, cls: "is-a", aria: `Hole ${n} to ${aName}${gets(shots.a)}` },
-    { v: "H", label: "Halved", dots: 0, cls: "is-h", aria: `Hole ${n} halved` },
-    { v: "B", label: bLabel, dots: shots.b, cls: "is-b", aria: `Hole ${n} to ${bName}${gets(shots.b)}` },
+  const answers: Array<{ v: "A" | "H" | "B"; label: string; dots: number; most: number; cls: string; aria: string }> = [
+    { v: "A", label: aLabel, dots: shots.a, most: most("a"), cls: "is-a", aria: `Hole ${n} to ${aName}${gets(shots.a)}` },
+    { v: "H", label: "Halved", dots: 0, most: 0, cls: "is-h", aria: `Hole ${n} halved` },
+    { v: "B", label: bLabel, dots: shots.b, most: most("b"), cls: "is-b", aria: `Hole ${n} to ${bName}${gets(shots.b)}` },
   ];
 
   return (
@@ -263,11 +266,11 @@ export function HoleResultCard({
           </div>
         </div>
 
-        {/* Where this hole's result is, in words, under its number. */}
-        {sync && <HoleSyncWords sync={sync[hole]} refusal={refusal} />}
-
-        {noteFor && noteFor(hole) && (
-          <p style={{ margin: "10px 0 0", fontSize: 15, fontWeight: 600 }}>{noteFor(hole)}</p>
+        {noteFor && (
+          <div className="keeps-room" style={{ marginTop: 10, fontSize: 15, fontWeight: 600 }}>
+            <p style={{ margin: 0 }}>{noteFor(hole)}</p>
+            {holes.map((_, h) => <span key={h} aria-hidden="true" data-room={noteFor(h)} />)}
+          </div>
         )}
 
         <div className="sc-pick sc-pick-row" role="group" aria-label={`Who won hole ${n}`} style={{ marginTop: 12 }}>
@@ -285,7 +288,12 @@ export function HoleResultCard({
               onClick={() => press(a.v)}
             >
               {a.label}
-              {a.dots > 0 && (
+              {marks && a.most > 0 ? (
+                <span aria-hidden="true" className="keeps-room" style={{ display: "inline-grid", marginLeft: 4, fontWeight: 700 }}>
+                  <span data-room={"•".repeat(a.most)} />
+                  <span>{"•".repeat(a.dots)}</span>
+                </span>
+              ) : a.dots > 0 && (
                 <span aria-hidden="true" style={{ marginLeft: 4, fontWeight: 700 }}>
                   {"•".repeat(a.dots)}
                 </span>
@@ -305,6 +313,8 @@ export function HoleResultCard({
           Next <Icon name="caret-right" />
         </button>
       </div>
+      {/* Where this hole's result is, in words: under every press, because it comes, grows and goes. */}
+      {sync && <div ref={keepsItsRoom()} style={{ display: "flow-root" }}><HoleSyncWords sync={sync[hole]} refusal={refusal} /></div>}
     </div>
   );
 }

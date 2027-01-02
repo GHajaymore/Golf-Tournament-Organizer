@@ -82,7 +82,11 @@ test("a closest to the pin on a round kept on one card per side pays the stakes 
     };
     await withScoreEntry(browser, baseURL!, testInfo, day, async (screen) => {
       const section = await screen.openClose();
-      await screen.closeRound(section);
+      // The fourth side never handed a card in, so the close asks about it once, by name.
+      await screen.closePress(section).click();
+      await expect(screen.question(section)).toContainText("Zz Side 4 has no card for Round 1");
+      await screen.closeAnyway(section).click();
+      await screen.expectClosed(section);
     });
 
     // ── and the stakes are those of the twelve who played ────────────────────
