@@ -568,6 +568,13 @@ describe("setting a named game to everyone in", () => {
     expect(await d.settled()).toEqual(BETWEEN_THE_FOUR);
   });
 
+  it("Group 1's game with everyone in it: Ann's own Money says $20 and 4 in, the four it is between, and never the field of twenty-four", async () => {
+    const d = await day("Group 1", "nobody");
+    await prisma.sideGame.update({ where: { id: d.gameId }, data: { entryMode: "opt-out" } });
+    const line = (await moneyFor(d.e.eventId, d.e.email("Ann"))).sideGames.find((g) => g.id === d.gameId);
+    expect(line && { pot: line.potCents, in: line.entrants, annIsIn: line.youIn }).toEqual({ pot: 2000, in: 4, annIsIn: true });
+  });
+
   it("Group 1's game is given a name of its own while the desk's press for everyone in is on its way: the four ticked in stay the four, $20, and nobody else owes", async () => {
     const d = await day("Group 1", "the four");
     await d.asDesk();

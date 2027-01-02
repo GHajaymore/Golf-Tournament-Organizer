@@ -1950,7 +1950,7 @@ export async function moneyFor(
          */
         const membership = potMembership(
           isPotEntryMode(g.entryMode) ? g.entryMode : "opt-in",
-          moneyFieldIds,
+          potAudience(g, sheetOf.get(g.stageId) ?? "", moneyFieldIds),
           g.entrants,
           moneyStakeholderIds,
           playedOnceOver(g.stageId),
