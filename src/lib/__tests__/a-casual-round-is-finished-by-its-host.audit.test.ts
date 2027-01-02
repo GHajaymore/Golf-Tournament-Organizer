@@ -580,7 +580,7 @@ describe("R20 (QA 100.1; acceptance 5): a casual four-ball kept on stroke cards,
   }, LONG);
 });
 
-describe("R12(QA 97.2, point 4): a casual match level after 18, every hole in, then the press", () => {
+describe("R12 (QA 97.2, point 4): a casual match level after 18, every hole in, then the press", () => {
   it("nobody has a figure before or after it, and the row does not say its pot waits", async () => {
     const holes = "ABABABABABABABABAB";
     const r = await rows.casualMatch({ holes, cards: cardsOf(holes), matchBet: true });
