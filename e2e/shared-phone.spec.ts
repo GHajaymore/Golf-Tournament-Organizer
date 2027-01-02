@@ -2,6 +2,7 @@ import { test, expect, type Page, type BrowserContext } from "./coverage";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
+import { live } from "./live";
 
 /**
  * ONE PHONE, TWO PEOPLE — AND ONE PERSON, TWO TAPS (2026-10-11).
@@ -104,7 +105,12 @@ test.describe("a phone that changes hands", () => {
 
     // The phone is handed over: the player signs out, the organizer signs in.
     await page.goto("/account");
-    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    // Your account's Sign out asks first (2 Jan 2027): the press, then its yes once the question is open.
+    const out = page.getByRole("button", { name: "Sign out", exact: true });
+    await live(out, "Your account's Sign out");
+    await out.click();
+    await expect(page.getByRole("button", { name: "Stay", exact: true }), "Your account's Sign out did not ask first").toBeVisible();
+    await page.getByRole("button", { name: "Yes, sign out", exact: true }).click();
     await page.waitForURL((u) => u.pathname === "/", { timeout: 20_000 });
     await phone.addCookies(cookiesOf("organizer") as never);
     await page.goto("/me");

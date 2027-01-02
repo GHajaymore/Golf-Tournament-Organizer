@@ -6,12 +6,13 @@ import { consoleUrl } from "../src/lib/console-url";
 import { MIDDLE, pressUnder, saidOf, tapAgainWhereItStood, type Part } from "./tap-again-where-it-stood";
 
 /**
- * THE CLUB HOME IN THE NEW LOOK: A SECOND TAP ON A PRESS THAT LEAVES DOES NOT MEET SIGN OUT (page 87's design; QA 93.1, 2 Jan 2027).
+ * THE CLUB HOME IN THE NEW LOOK: A SECOND TAP ON A PRESS THAT LEAVES DOES NOT SIGN HER OUT (page 87's design; QA 93.1, 2 Jan 2027).
  *
  * The rule is QA's, written for the player's screens and owed here too: Sign out does not stand where a press that leaves stood,
  * or it asks first. The club home has two ways out that take one tap and ask nothing (the bar's menu, and "Not you?"), and the
  * screens its presses lead to have their own: `/account` opens with a Sign out at its top right, which is where the menu's
- * "Your account" was tapped.
+ * "Your account" was tapped. That one ASKS FIRST since 2 Jan 2027 (`AccountSignOut`): a repeat that comes down on it opens its
+ * question and answers nothing, and the row below says so.
  *
  *   Your account, in the bar's menu     leads to /account
  *   an event's row                      leads to that event's Home
@@ -41,7 +42,7 @@ async function openHome(page: Page): Promise<Locator> {
 }
 
 test.describe("the club home in the new look: a second tap on a press that leaves", () => {
-  test("Your account and an event's row: the tap again where each stood meets no Sign out, and she is still signed in", async ({ page, context, baseURL }, testInfo) => {
+  test("Your account and an event's row: the tap again where each stood meets no Sign out that takes one tap, and she is still signed in", async ({ page, context, baseURL }, testInfo) => {
     test.skip(!["phone", "small-phone"].includes(testInfo.project.name), "walked at 393 and 320");
     test.setTimeout(300_000);
     const mark = `zz-ch-leaves-${testInfo.project.name}`;
@@ -89,8 +90,9 @@ test.describe("the club home in the new look: a second tap on a press that leave
           const said = `${place.says}, ${saidOf(r, wide)}`;
           testInfo.annotations.push({ type: "tries", description: said });
 
-          // The fault itself first, so a red says it and not a control.
-          expect(r.met, `a repeat tap where the press stood signed her out: nobody chose to. ${said}`).toBeNull();
+          // The fault itself first, so a red says it and not a control. A Sign out may stand on the spot only where it asks first:
+          // the repeat then opened its question ("Stay" is there to press) and the club was told nothing.
+          if (r.met) await expect(page.getByRole("button", { name: "Stay", exact: true }), `a repeat tap where the press stood met a Sign out that asks nothing: nobody chose to leave. ${said}`).toBeVisible({ timeout: 10_000 });
           expect(await signedIn(context), `she is signed out after one tap on a press that leaves. ${said}`).toBe(true);
           expect(r.first, `CONTROL: the first tap did not come down on a press: ${said}`).toMatch(/^the press "/);
           expect(r.arrived, `CONTROL: the press did not leave the club home, so nothing was proved: ${said}`).toBeGreaterThan(0);
