@@ -290,8 +290,8 @@ export function HoleResultCard({
               {a.label}
               {marks && a.most > 0 ? (
                 <span aria-hidden="true" className="keeps-room" style={{ display: "inline-grid", marginLeft: 4, fontWeight: 700 }}>
-                  <span>{"•".repeat(a.dots)}</span>
                   <span data-room={"•".repeat(a.most)} />
+                  <span>{"•".repeat(a.dots)}</span>
                 </span>
               ) : a.dots > 0 && (
                 <span aria-hidden="true" style={{ marginLeft: 4, fontWeight: 700 }}>
