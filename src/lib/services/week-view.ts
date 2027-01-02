@@ -500,10 +500,10 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
   const nightKind = boardKind(stage.format);
   const ranksPlayers = !waits && (nightKind === "standard" || nightKind === "modified-stableford");
   /**
-   * AND A CLOSED WEEK OF STROKE PLAY PLACES ONLY THE CARDS THAT COMPLETED IT
-   * (15 Nov 2026). This table ranks on the raw figure, so twelve holes in 45
-   * read "1st … thru 12" above every card of eighteen, closed or not. Open,
-   * that is a card still in play; closed, it is a round not completed, which
+   * AND A WEEK OF STROKE PLAY PLACES ONLY THE CARDS THAT COMPLETED IT, closed
+   * (15 Nov 2026) or open (2 Jan 2027). This table ranks on the raw figure, so
+   * 25 thru 6 read "1st" above a level 72 thru 18. Open, that is a card still in
+   * play, placed when it is in; closed, it is a round not completed, which
    * holds no place (Rule 3.3c) — asked of `holesToComplete`, the leaderboard's
    * own answer, so the sheet and the board agree. Listed beneath, not dropped:
    * the card is real and the committee may need to see it. Standard Stableford
@@ -514,7 +514,7 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
    */
   // A league completed before the line asked it of strokes alone, and keeps the places it was published on.
   const asPublished = nightCards.rules === "as-published" && basis === "stableford";
-  const owed = stage.closedAt != null && !asPublished ? holesToWinRound(stage) : 1;
+  const owed = asPublished ? 1 : holesToWinRound(stage);
   const ranked: Array<(typeof scored)[number] & { position: number | null }> = ranksPlayers
     ? [
         // Ties share a place, numbered as every board numbers them: two players second, the next fourth.
