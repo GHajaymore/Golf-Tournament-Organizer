@@ -45,8 +45,8 @@ export async function openCourse(page: Page, name: string): Promise<Locator> {
 }
 
 /**
- * Confirms the removal Remove has just asked for in the open course. "Remove the course" comes up where Remove stood, so for a second
- * it takes nothing; a person reads it first, and so does this.
+ * Confirms the removal Remove has just asked for in the open course. "Remove the course" comes up where Remove stood, so it
+ * takes no tap at first; a person reads it, and so does this.
  */
 export async function confirmRemove(page: Page): Promise<void> {
   const sure = library(page).getByRole("button", { name: "Remove the course", exact: true });

@@ -108,6 +108,8 @@ async function removeTheFirstAndTapAgain(page: Page, saves: Saves): Promise<{ re
   await page.mouse.click(bin.x, bin.y);
   const sure = library(page).getByRole("button", { name: "Remove the course", exact: true });
   await expect(sure, "CONTROL: Remove did not ask before removing").toHaveCount(1);
+  // It has come up under the finger, so it takes no tap for 0.6 s (useSecondTap): read first, as a person does.
+  await expect(sure, "CONTROL: the confirmation never takes a press").not.toHaveAttribute("aria-disabled", "true");
   const spot = await middleOf(sure);
   await page.mouse.click(spot.x, spot.y);
   await expect.poll(kept, { timeout: 20_000, message: "CONTROL: the first course was not removed" }).toEqual(three.filter((c) => c !== first));

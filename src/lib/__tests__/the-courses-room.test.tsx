@@ -193,7 +193,7 @@ describe("what could move under a finger (section 6)", () => {
     await press(change("zz Ash Vale"));
     await press(button("Remove", openCourse()));
     expect(doorsKnocked(), "one press removed a course without asking").toEqual([]);
-    // Read first: the confirmation takes nothing for a second (PE 4, below).
+    // Read first: the confirmation takes no tap as it comes up (PE 4, below).
     await overASecond();
     await press(button("Remove the course"));
     expect(club.doors).toEqual([["deleteClubCourse", ASH.id]]);
@@ -256,12 +256,11 @@ describe("what could move under a finger (section 6)", () => {
     await draw(room());
     await press(change("zz Ash Vale"));
     await press(button("Remove", openCourse()));
-    // The second tap of the two, on "Remove the course" where Remove stood.
-    await press(button("Remove the course"));
-    expect(club.doors, "two taps on Remove removed the course").toEqual([]);
-    expect(lineOf("zz Ash Vale").textContent, "the course is said to be removed").not.toContain("Removed");
-    await press(button("Remove", openCourse()));
+    // "Remove the course" has come up where Remove stood: the app's one hold (useSecondTap) lets no finger through, and the question stays.
+    expect(button("Remove the course").props["aria-disabled"], "the second tap of the two would remove the course").toBe(true);
+    expect(club.doors, "one press removed a course without asking").toEqual([]);
     await overASecond();
+    expect(button("Remove the course").props["aria-disabled"], "the confirmation never takes a press").toBeUndefined();
     await press(button("Remove the course"));
     expect(club.doors).toEqual([["deleteClubCourse", ASH.id]]);
   });
