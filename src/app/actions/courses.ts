@@ -512,6 +512,12 @@ export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult
   return { ok: true, courseId: added.courseId };
 }
 
+/** A course somebody else has removed: the list is drawn again too, or it goes on offering it. */
+async function goneFromTheLibrary(): Promise<CourseResult> {
+  await refresh();
+  return { ok: false, error: "Course not found." };
+}
+
 /**
  * Remove a course from the library.
  *
@@ -534,7 +540,7 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
   const course = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
-  if (!course) return { ok: false, error: "Course not found." };
+  if (!course) return goneFromTheLibrary();
 
   const actor = (await getSession())?.name || "system";
   const refused = await refusedIfBusy(
@@ -584,7 +590,7 @@ export async function setHomeCourse(courseId: string | null): Promise<CourseResu
   if (courseId && oneId(courseId) === null) return { ok: false, error: "Course not found." };
   if (courseId) {
     const owned = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
-    if (!owned) return { ok: false, error: "Course not found." };
+    if (!owned) return goneFromTheLibrary();
   }
 
   await prisma.organization.update({
@@ -1314,7 +1320,7 @@ export async function verifyCourseCard(courseId: string, press?: { saw?: Record<
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
   const course = await prisma.course.findFirst({ where: { id: courseId, organizationId }, select: { id: true, name: true, pars: true, strokeIndex: true } });
-  if (!course) return { ok: false, error: "Course not found." };
+  if (!course) return goneFromTheLibrary();
   // What is confirmed is the card on the screen: one changed since is drawn again and said, and the next press is over the card shown.
   const held = { pars: parseHoleArray(course.pars) ?? [], strokeIndex: parseHoleArray(course.strokeIndex) ?? [] };
   const judged = pressAsSeen(CARD_FACTS, held, { saw: press?.saw });
@@ -1337,7 +1343,7 @@ export async function unverifyCourseCard(courseId: string): Promise<CourseResult
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
   const course = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
-  if (!course) return { ok: false, error: "Course not found." };
+  if (!course) return goneFromTheLibrary();
   await prisma.course.update({
     where: { id: courseId },
     data: { verifiedAt: null, verifiedBy: "" },
