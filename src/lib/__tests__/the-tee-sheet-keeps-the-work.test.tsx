@@ -59,6 +59,46 @@ describe("today's screen", () => {
     expect(server.save).toHaveBeenCalledTimes(2);
   });
 
+  it("no answer at Save changes: the moves made by hand stay, the reason is said, and the same press sends the same moves", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    server.move.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    screen = await pressable(maker({ ...STORED, canMove: true }));
+    const asStored = order(screen);
+    screen.press(screen.button("Move Group 1 later"));
+    const mine = order(screen);
+    expect(mine, "CONTROL: the group did not move on the screen").not.toBe(asStored);
+    screen.press(screen.button(/Save changes/));
+    await settle();
+    expect(server.move, "CONTROL: the press never left the screen").toHaveBeenCalledTimes(1);
+    expect(screen.text()).toContain("No answer came back");
+    expect(screen.text(), "her move went with the signal").toContain("1 change not saved yet.");
+    expect(order(screen), "the groups went back to the stored ones").toBe(mine);
+    screen.press(screen.button(/Save changes/));
+    await settle();
+    expect(server.move).toHaveBeenCalledTimes(2);
+    expect(server.move.mock.calls[0].slice(0, 2)).toEqual(["s1", STORED.savedAt]);
+    expect(server.move.mock.calls[0][2], "CONTROL: one move was made").toHaveLength(1);
+    expect(server.move.mock.calls[1], "the second press sent something else").toEqual(server.move.mock.calls[0]);
+    expect(screen.text(), "stored, and still called not saved").not.toContain("not saved yet.");
+  });
+
+  it("no answer at Publish: the saved sheet stays, the reason is said, and it is published by pressing again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    server.show.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    screen = await pressable(maker(STORED));
+    const mine = order(screen);
+    expect(mine, "CONTROL: the stored sheet is not on the screen").toContain("ABCDEFGH");
+    for (const answered of [false, true]) {
+      screen.press(screen.button(/Publish this sheet/));
+      screen.press(screen.button(/Publish the tee sheet/));
+      await settle();
+      expect(screen.text().includes("No answer came back"), `answered: ${answered}`).toBe(!answered);
+      expect(order(screen), `answered: ${answered}`).toBe(mine);
+    }
+    expect(server.show.mock.calls).toEqual([["s1", true], ["s1", true]]);
+    expect(() => screen.button(/Publish this sheet/), "published, and still offered").toThrow();
+  });
+
   it("a draft says whether players could see the sheet she was reading, so the club can refuse one that would now hide it", async () => {
     for (const published of [false, true]) {
       server.save.mockClear();

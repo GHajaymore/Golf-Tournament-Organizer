@@ -12,6 +12,9 @@ import { withTeeTimesAs, type TeeTimesPage } from "./console/teeTimes";
  *   1. By hand → empty groups → four names and Put, twice → two change places → Publish → a late entry starts a group of their own,
  *      at the sheet's next time, and she is told they are alone
  *   2. no signal at the press: it says so, nothing is lost, Try again stores it; somebody taken out stays out after a reload; 320px
+ *   3. a DRAWN sheet (QA 82.2, 2 Jan 2027): the press is cut on its way at Save sheet, and again at Save changes over a move made by
+ *      hand. Each time the groups on the screen stay as she left them, the foot says the answer never came back, nothing is stored,
+ *      and the same press with the signal back stores the groups that are on the screen
  *
  * Every press is read back from the stored sheet. The round is tomorrow at a club on UTC, so no group has gone off. Names are the
  * fixture's. Service workers blocked (`withTeeTimesAs`). Memory: one browser context and one page, about 150 MB.
@@ -149,5 +152,83 @@ test.describe("@redesign groups made by hand", () => {
       await expect(page.locator("#group-1")).not.toContainText(players[0].name);
       await expect(screen.foot()).toContainText("place 7 players on the tee sheet");
     }, { width: 320, height: 640 });
+  });
+});
+
+test.describe("@redesign a drawn sheet and a move by hand when the press is cut", () => {
+  /** Who is in each group on the screen, by id, in the groups' own order. The lists that move a player name other players, so they are left out. */
+  const onScreen = async (page: Page, players: { id: string; name: string }[]) => {
+    const named = await page.evaluate(
+      (names) =>
+        [...document.querySelectorAll('[id^="group-"]')].map((group) => {
+          const card = group.cloneNode(true) as HTMLElement;
+          card.querySelectorAll("select").forEach((list) => list.remove());
+          return names.filter((name) => (card.textContent ?? "").includes(name));
+        }),
+      players.map((p) => p.name),
+    );
+    return named.map((group) => group.map((name) => players.find((p) => p.name === name)!.id).sort());
+  };
+  /** The same of the stored sheet. A round nobody has drawn holds no groups at all. */
+  const stored = async (stageId: string) => {
+    const row = await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { teeSheet: true } });
+    const groups: { playerIds: string[] }[] = JSON.parse(row.teeSheet || "{}").groups ?? [];
+    return groups.map((g) => [...g.playerIds].sort());
+  };
+
+  test("cut at Save sheet and at Save changes: the draw and the move stay on the screen, the foot says so, and pressing again stores what is there", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(240_000);
+    await eightToPlay("cut", browser, baseURL!, testInfo, async ({ screen, page, stageId, players }) => {
+      const draw = await screen.openSection("draw");
+      const lost = screen.foot().getByRole("alert").filter({ hasText: "The connection dropped before the answer came back, so this may already have gone through." });
+      const lostScreen = page.getByRole("heading", { name: "This screen didn’t load" });
+      let signal = true;
+      await page.route("**/foursomes**", (r) => (r.request().method() === "POST" && !signal ? r.abort() : r.continue()));
+
+      // Her own draw: dealt again, so it is not the one the screen would make by itself.
+      const reshuffle = draw.getByRole("button", { name: "Reshuffle", exact: true });
+      await live(reshuffle);
+      await reshuffle.click();
+      const drawn = await onScreen(page, players);
+      expect(drawn.map((g) => g.length), "CONTROL: the fixture's eight are not drawn in two fours").toEqual([4, 4]);
+      expect(await stored(stageId), "CONTROL: the fixture's round already has a sheet").toEqual([]);
+
+      signal = false;
+      await (await ready(screen, "Save sheet")).click();
+      await expect(lost, "Save sheet: nothing was said in the foot").toBeVisible({ timeout: 25_000 });
+      await expect(lost).toContainText("What you entered is still on this screen.");
+      await expect(lostScreen, "Save sheet: the whole screen was lost").toHaveCount(0);
+      expect(await onScreen(page, players), "the draw went with the signal").toEqual(drawn);
+      expect(await stored(stageId), "CONTROL: the press reached the club, so nothing here was tried").toEqual([]);
+
+      signal = true;
+      await (await ready(screen, "Save sheet")).click();
+      await expect.poll(() => stored(stageId), { timeout: 20_000, message: "the same press with the signal back did not store the draw on the screen" }).toEqual(drawn);
+      await expect(lost, "stored, and the foot still says nobody can tell").toHaveCount(0);
+      await savedBeforeReload(screen.foot());
+
+      // A move by hand over the saved sheet: both groups are full, so two change places.
+      const name = (id: string) => players.find((p) => p.id === id)!.name;
+      const [ann, bo] = [drawn[0][0], drawn[1][0]];
+      await screen.openGroup("Group 1");
+      const moveAnn = draw.getByLabel(`Move ${name(ann)} to`, { exact: true });
+      await live(moveAnn);
+      await moveAnn.selectOption({ label: name(bo) });
+      await expect(screen.foot()).toContainText("1 change not saved yet.", { timeout: 20_000 });
+      const moved = await onScreen(page, players);
+      expect(moved, "CONTROL: the two did not change places on the screen").toEqual([drawn[0].map((id) => (id === ann ? bo : id)).sort(), drawn[1].map((id) => (id === bo ? ann : id)).sort()]);
+
+      signal = false;
+      await (await ready(screen, "Save changes")).click();
+      await expect(lost, "Save changes: nothing was said in the foot").toBeVisible({ timeout: 25_000 });
+      await expect(lostScreen, "Save changes: the whole screen was lost").toHaveCount(0);
+      expect(await onScreen(page, players), "the move went with the signal").toEqual(moved);
+      expect(await stored(stageId), "CONTROL: the press reached the club, so nothing here was tried").toEqual(drawn);
+
+      signal = true;
+      await (await ready(screen, "Save changes")).click();
+      await expect.poll(() => stored(stageId), { timeout: 20_000, message: "the same press with the signal back did not store the move on the screen" }).toEqual(moved);
+      expect((await storedSheet(stageId)).shown, "players were shown a sheet she had not published").toBe(false);
+    });
   });
 });
