@@ -393,27 +393,33 @@ test.describe("@redesign players", () => {
       // The briefed press: a placed player is MOVED between flights here (Entries only places an unplaced one).
       const mover = players[0];
       expect(mover.groupId, "the fixture did not put the first player in Flight A").toBe(flights[0].id);
-      await live(page.getByRole("combobox", { name: `Move ${mover.name} to another flight` }));
+      // Each flight is shut until its own Change is pressed: its moves and its name are inside.
+      const a = room.flight(0);
+      const change = a.getByRole("button", { name: /^Change / });
+      await live(change);
+      await change.click();
       await page.getByRole("combobox", { name: `Move ${mover.name} to another flight` }).selectOption({ label: "Flight B" });
       await expect
         .poll(async () => (await rounds.player.findUniqueOrThrow({ where: { id: mover.id } })).groupId, { message: "the player was not moved to Flight B" })
         .toBe(flights[1].id);
-      await expect(flightCard(page, "Flight B"), "the player is not under Flight B before the reload").toContainText(mover.name);
+      // While his old flight is open he keeps his line there, and it says where he went.
+      await expect(a, "the moved player's line does not say where he went").toContainText("In Flight B");
       await page.reload();
       await expect(room.current()).toHaveText("Flights");
-      await expect(flightCard(page, "Flight B"), "after a reload the player is not under Flight B").toContainText(mover.name);
-      await expect(flightCard(page, "Flight A")).not.toContainText(mover.name);
-      await page.getByRole("button", { name: "Rename Flight A" }).click();
-      const box = page.getByRole("textbox", { name: "Rename Flight A" });
+      await expect(room.flight(1), "after a reload the player is not under Flight B").toContainText(mover.name);
+      await expect(a).not.toContainText(mover.name);
+      await live(change);
+      await change.click();
+      const box = a.getByRole("textbox");
       await box.fill("Championship");
       await box.press("Enter");
       await expect
         .poll(async () => (await rounds.group.findUniqueOrThrow({ where: { id: flights[0].id } })).name, { message: "the flight's new name was not stored" })
         .toBe("Championship");
-      await expect(flightCard(page, "Championship"), "the board does not show the name before the reload").toBeVisible();
+      await expect(change, "the board does not show the name before the reload").toHaveAccessibleName("Change Championship");
       await page.reload();
       await expect(room.current()).toHaveText("Flights");
-      await expect(flightCard(page, "Championship"), "the board lost the name after a reload").toBeVisible();
+      await expect(change, "the board lost the name after a reload").toHaveAccessibleName("Change Championship");
     } finally {
       await dropClub(mark);
     }
