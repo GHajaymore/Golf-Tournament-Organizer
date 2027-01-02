@@ -1,0 +1,52 @@
+[
+  {
+    "what": "Row 6: the golf words chosen in the room are shown as saved, and the club's row keeps the old ones",
+    "file": "src/components/GolfTermsPicker.tsx",
+    "from": "const res = await saveOrganizationGolfTerms(next);",
+    "to": "const res = await saveOrganizationGolfTerms(terms ?? \"\");",
+    "spec": "e2e/club-settings-room.spec.ts",
+    "project": "desktop",
+    "grep": "each subject saved is read back after a reload and from the club's row: the name, the golf words",
+    "row": "the golf words were not stored"
+  },
+  {
+    "what": "Row 12 with 6.6: an uploaded logo is on the screen and is not sent with Save changes, so it never reaches the club's row (both looks)",
+    "file": "src/components/OrganizationClient.tsx",
+    "from": "saveOrganizationBranding(name, shortName, logoUrl,",
+    "to": "saveOrganizationBranding(name, shortName, uploaded ? \"\" : logoUrl,",
+    "spec": "e2e/club-settings-room.spec.ts",
+    "project": "phone",
+    "grep": "a logo uploaded, and the spot where Upload an image stood tapped again",
+    "row": "the logo is not in the club's stored row"
+  },
+  {
+    "what": "CS5 the room's switch draws the tabs, and today's look draws the lines",
+    "file": "src/components/SettingsTabs.tsx",
+    "from": "if (!folds) return <Tabs {...tabs} />;",
+    "to": "if (folds) return <Tabs {...tabs} />;",
+    "unit": [
+      "src/lib/__tests__/club-settings-lines.test.tsx"
+    ],
+    "row": "the room draws a row of tabs where its lines should be"
+  },
+  {
+    "what": "W1 a question that opens moves the rows under it, and they take a tap at once (the hold is told only who is listed)",
+    "file": "src/components/OrganizationAccess.tsx",
+    "from": "(a) => a.id).concat(Object.keys(asking)));",
+    "to": "(a) => a.id));",
+    "unit": [
+      "src/lib/__tests__/club-staff-rows-stand-still.test.tsx"
+    ],
+    "row": "took a tap 250 ms after the rows moved"
+  },
+  {
+    "what": "W2 in the room Add as Admin gives at once, so no question opens and the browser row's CONTROL must say so",
+    "file": "src/components/OrganizationAccess.tsx",
+    "from": "onClick={() => room && (grant[ask.id] ?? \"admin\") === \"admin\" ? askFirst(ask.id, true)",
+    "to": "onClick={() => room && (grant[ask.id] ?? \"admin\") === \"nobody\" ? askFirst(ask.id, true)",
+    "spec": "e2e/club-settings-room.spec.ts",
+    "project": "small-phone",
+    "grep": "the spot where the second's press stood, tapped 250 ms after, adds nobody",
+    "row": "CONTROL: Add as Admin did not ask first"
+  }
+]
