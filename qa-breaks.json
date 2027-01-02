@@ -1,0 +1,180 @@
+[
+  {
+    "what": "W1 the Messages rule broken, way 1",
+    "file": "src/lib/services/messaging.ts",
+    "from": "  const keyed = mayWriteTo(ctx, field).map(",
+    "to": "  const keyed = field.map(",
+    "spec": "e2e/a-player-writes-to-the-others-playing.spec.ts",
+    "project": "phone",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-player-writes-to-the-others-playing.audit.test.ts"
+    ]
+  },
+  {
+    "what": "W2 the Messages rule broken, way 2",
+    "file": "src/lib/services/messaging.ts",
+    "from": "  if (mayWriteTo(ctx, players).length !== wanted.length) {",
+    "to": "  if (players.length !== wanted.length) {",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-player-writes-to-the-others-playing.audit.test.ts"
+    ]
+  },
+  {
+    "what": "W3 the Messages rule broken, way 3",
+    "file": "src/lib/services/messaging.ts",
+    "from": "  if (notYet) return { ok: false, error: notYet };",
+    "to": "  if (notYet && \"\") return { ok: false, error: notYet };",
+    "spec": "e2e/a-player-writes-to-the-others-playing.spec.ts",
+    "project": "phone",
+    "audit": [
+      "src/lib/__tests__/a-player-writes-to-the-others-playing.audit.test.ts"
+    ]
+  },
+  {
+    "what": "W4 the Messages rule broken, way 4",
+    "file": "src/lib/domain/messaging.ts",
+    "from": "  return writer.playerId ? entries.filter((e) => e.status === \"confirmed\") : [];",
+    "to": "  return entries.filter((e) => e.status === \"confirmed\" && (writer.playerId || true));",
+    "spec": "e2e/a-player-writes-to-the-others-playing.spec.ts",
+    "project": "phone",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-player-writes-to-the-others-playing.audit.test.ts"
+    ]
+  },
+  {
+    "what": "W5 the Messages rule broken, way 5",
+    "file": "src/lib/domain/messaging.ts",
+    "from": "  if (writer.role !== \"player\") return entries;",
+    "to": "  if (writer.role !== \"player\" || writer.playerId) return entries;",
+    "spec": "e2e/a-player-writes-to-the-others-playing.spec.ts",
+    "project": "phone",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-player-writes-to-the-others-playing.audit.test.ts"
+    ]
+  },
+  {
+    "what": "W6 the Messages rule broken, way 6",
+    "file": "src/lib/domain/messaging.ts",
+    "from": "(writer.role !== \"player\")",
+    "to": "(writer.role !== \"player\" && writer.playerId === \"never\")",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-player-writes-to-the-others-playing.audit.test.ts"
+    ]
+  },
+  {
+    "what": "W7 the Messages rule broken, way 7",
+    "file": "src/lib/services/messaging.ts",
+    "from": "status: { in: LEFT_THE_FIELD } }, select: { id: true } }),",
+    "to": "status: { not: \"confirmed\" } }, select: { id: true } }),",
+    "spec": "e2e/a-player-writes-to-the-others-playing.spec.ts",
+    "project": "phone",
+    "audit": [
+      "src/lib/__tests__/a-player-writes-to-the-others-playing.audit.test.ts"
+    ]
+  },
+  {
+    "what": "W8 the Messages rule broken, way 8",
+    "file": "src/app/(player)/me/messages/page.tsx",
+    "from": "cannotWriteWords(ctx) ||",
+    "to": "(cannotWriteWords(ctx) && \"\") ||",
+    "spec": "e2e/a-player-writes-to-the-others-playing.spec.ts",
+    "project": "phone",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ]
+  },
+  {
+    "what": "W9 the Messages rule broken, way 9",
+    "file": "src/lib/domain/messaging.ts",
+    "from": "  return ctx.leftPlayerId ? LEFT_THE_FIELD_WORDS : WRITE_ONCE_CONFIRMED_WORDS;",
+    "to": "  return ctx.leftPlayerId ? LEFT_THE_FIELD_WORDS : `${WRITE_ONCE_CONFIRMED_WORDS} You can message the organizer now.`;",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-player-writes-to-the-others-playing.audit.test.ts"
+    ]
+  },
+  {
+    "what": "W10 the Messages rule broken, way 10",
+    "file": "src/app/(app)/messages/page.tsx",
+    "from": "cannotWriteWords(ctx) ||",
+    "to": "(cannotWriteWords(ctx) && \"\") ||",
+    "spec": "e2e/a-player-writes-to-the-others-playing.spec.ts",
+    "project": "phone",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ]
+  },
+  {
+    "what": "W11 the Messages rule broken, way 11",
+    "file": "src/app/(player)/me/messages/page.tsx",
+    "from": "cannotWriteWords(ctx) ||",
+    "to": "(!ctx.leftPlayerId && cannotWriteWords(ctx)) ||",
+    "spec": "e2e/a-player-writes-to-the-others-playing.spec.ts",
+    "project": "phone",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ]
+  },
+  {
+    "what": "W12 the Messages rule broken, way 12",
+    "file": "src/app/(app)/messages/page.tsx",
+    "from": "cannotWriteWords(ctx) ||",
+    "to": "(!ctx.leftPlayerId && cannotWriteWords(ctx)) ||",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ]
+  },
+  {
+    "what": "W13 the Messages rule broken, way 13",
+    "file": "src/components/MessagesClient.tsx",
+    "from": "const canStart = composable.length > 0 || people.length > 0;",
+    "to": "const canStart = composable.length >= 0 || people.length > 0;",
+    "spec": "e2e/a-player-writes-to-the-others-playing.spec.ts",
+    "project": "phone",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ]
+  },
+  {
+    "what": "W14 the Messages rule broken, way 14",
+    "file": "src/components/MessagesClient.tsx",
+    "from": "No conversations yet{canStart ? \" — start one above.\" : \".\"}",
+    "to": "No conversations yet{\" — start one above.\"}",
+    "spec": "e2e/a-player-writes-to-the-others-playing.spec.ts",
+    "project": "phone",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ]
+  },
+  {
+    "what": "W15 the Messages rule broken, way 15",
+    "file": "src/lib/domain/messaging.ts",
+    "from": "\"You can write to other players once you have a confirmed entry in this event.\"",
+    "to": "\"You can write to other players once your entry is confirmed.\"",
+    "spec": "e2e/a-player-writes-to-the-others-playing.spec.ts",
+    "project": "phone",
+    "unit": [
+      "src/lib/domain/__tests__/a-player-writes-to-the-others-playing.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-player-writes-to-the-others-playing.audit.test.ts"
+    ]
+  }
+]
