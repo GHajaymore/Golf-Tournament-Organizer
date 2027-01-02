@@ -1,0 +1,58 @@
+[
+ {
+  "what": "what stands under the card may grow shorter: phone",
+  "file": "src/lib/keeps-its-room.ts",
+  "from": "  if (el) el.style.minHeight = `${Math.ceil(el.getBoundingClientRect().height)}px`;",
+  "to": "  if (el) el.style.minHeight = `0px`;",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "what stands under the card may grow shorter: desktop",
+  "file": "src/lib/keeps-its-room.ts",
+  "from": "  if (el) el.style.minHeight = `${Math.ceil(el.getBoundingClientRect().height)}px`;",
+  "to": "  if (el) el.style.minHeight = `0px`;",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "no room is kept for the longest line: phone",
+  "file": "src/app/design-system.css",
+  "from": ".keeps-room > [data-room]::after { content: attr(data-room); visibility: hidden; }",
+  "to": ".keeps-room > [data-room]::after { content: none; visibility: hidden; }",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "no room is kept for the longest line: desktop",
+  "file": "src/app/design-system.css",
+  "from": ".keeps-room > [data-room]::after { content: attr(data-room); visibility: hidden; }",
+  "to": ".keeps-room > [data-room]::after { content: none; visibility: hidden; }",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "Suspend play comes up over the card on a desktop",
+  "file": "src/components/play-status-control.css",
+  "from": "  #club-theme .app-main:has(.tap-round) :is(.suspend-compact),",
+  "to": "  #club-theme .app-main:has(.tap-rounds) :is(.suspend-compact),",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "the shots line has room only for its own hole",
+  "file": "src/components/HoleResultCard.tsx",
+  "from": "            {holes.map((_, h) => <span key={h} aria-hidden=\"true\" data-room={noteFor(h)} />)}",
+  "to": "            {holes.slice(0, 0).map((_, h) => <span key={h} aria-hidden=\"true\" data-room={noteFor(h)} />)}",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "the shot dots have room only on a hole with shots",
+  "file": "src/components/HoleResultCard.tsx",
+  "from": "              {marks && a.most > 0 ? (",
+  "to": "              {marks && a.dots > 0 ? (",
+  "spec": "e2e/a-match-card-stands-still.spec.ts",
+  "project": "phone"
+ }
+]
