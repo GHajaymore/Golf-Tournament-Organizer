@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page, TestInfo } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
@@ -188,6 +188,158 @@ test("a four-ball medal's money waits for the secretary to close the round", asy
     await expect(pots, "Ann is paid on the card Dot corrected").not.toContainText("$60.00");
 
     expect(errors, "a screen threw").toEqual([]);
+  } finally {
+    for (const context of contexts) await context.close();
+    await dropClub(mark);
+    await prisma.$disconnect();
+  }
+});
+
+/**
+ * WHAT WAITS IS WHAT IS STILL HELD (Treasurer and Golf Product Lead, 2 Jan 2027; written before the build), on a player's own
+ * Money, at phone and small-phone size. Four in a group's own skins pot at $10.00 a head; one card has its 18th still to come,
+ * so the pot is not final and pays nothing. The second of them has recorded paying the first $10.00 for it a minute ago.
+ *
+ * Money waits only while it is still held: the two people's payments are read in the order recorded. One from the payee to
+ * the payer adds to what is held; one the other way does not come off it, but after it no more is held than was still owed on
+ * the line (what was owed when it was recorded, less the payment). What waits is the lesser of the line and what is held.
+ *
+ *   the $30 and the ten   a $60.00 dinner paid by the second for the two, $30.00 each. The first owes 40: the ten waits and 30
+ *                         is asked, with its press. She presses it. She owed 40 and has paid 30, so 10 was still owed after
+ *                         it: all of the ten is still held. Her Money asks no amount of her and offers no press. Fits at 320
+ *   the ten handed back   the first handed the ten back when 10 was owed (a row of the fixture: the door takes no hand-back
+ *                         while the game waits), so nothing is held. A $20.00 dinner, $10.00 each: "You owe" $10.00 with its
+ *                         press. She presses it, it is recorded, and she is square
+ *
+ * Its own zz-marked club each, invented names, `@example.invalid`, dropped in the `finally`. No press, screen or read is added
+ * to a budget.
+ */
+const HELD_WALKED = ["phone", "small-phone"];
+const MONEY_LEADS = /^You owe$|^You(’|')re owed$|^You(’|')re square$/;
+
+/** What a player's Money leads with: the words and the figure under them, in cents. Null where it leads with a sentence. */
+async function leadsWith(page: Page): Promise<[string, number] | null> {
+  const lines = (await page.getByRole("main").innerText()).split("\n").map((l) => l.trim()).filter(Boolean);
+  const at = lines.findIndex((l) => MONEY_LEADS.test(l));
+  if (at < 0) return null;
+  const figure = /^\$(\d+)\.(\d\d)$/.exec(lines[at + 1] ?? "");
+  return [lines[at].replace("’", "'"), figure ? Number(figure[1]) * 100 + Number(figure[2]) : -1];
+}
+
+/** The four, the pot that is not final, the second's $10.00 to the first on record, and the first signed in on her phone. */
+async function theFirstOnHerPhone(browser: Browser, baseURL: string | undefined, testInfo: TestInfo, mark: string, contexts: BrowserContext[]) {
+  const club = await makeClub(mark, { timeZone: "UTC" });
+  const made = await makeEvent(club, "Medal", { status: "live", stages: [{ format: "Stroke Play", scoringBasis: "gross" }], players: 4, event: { moneyMode: "split" } });
+  const eventId = made.event.id;
+  const [round] = made.stages;
+  const [first, second] = made.players;
+  for (const p of made.players) {
+    const strokes = p.id === second.id ? [...CARD_PARS.slice(0, 17), null] : CARD_PARS;
+    await prisma.scorecard.create({ data: { eventId, stageId: round.id, playerId: p.id, strokes: JSON.stringify(strokes), status: "certified" } });
+  }
+  await prisma.skinsPot.create({
+    data: { eventId, stageId: round.id, net: false, scope: "full", groupKey: "Our four", buyInCents: STAKE, entrants: { create: made.players.map((p) => ({ playerId: p.id, confirmed: true })) } },
+  });
+  await prisma.settlement.create({ data: { eventId, fromPlayerId: second.id, toPlayerId: first.id, cents: 1000, recordedBy: "zz", settledAt: new Date(Date.now() - 60_000) } });
+
+  const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  contexts.push(context);
+  await signInWith(context, baseURL!, (await memberSession(eventId, first.email, first.name)).session, eventId);
+  const page = await context.newPage();
+  const errors: string[] = [];
+  watchPageErrors(page, errors, first.name);
+  const main = page.getByRole("main");
+  return {
+    eventId,
+    first,
+    second,
+    page,
+    main,
+    errors,
+    /** A dinner the second paid for the two of them, split evenly. */
+    dinner: (amountCents: number) =>
+      prisma.expense.create({
+        data: { eventId, paidBy: second.id, description: `${mark} dinner`, amountCents, createdBy: "zz", shares: { create: [{ playerId: first.id }, { playerId: second.id }] } },
+      }),
+    opensMoney: async () => {
+      await page.goto(`/me/money?bust=${Date.now()}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Money", exact: true }), "her Money has not drawn").toBeVisible({ timeout: 30_000 });
+    },
+    /** What the first has recorded paying the second, oldest first: the cents, and what was owed when each was recorded. */
+    herPayments: async () =>
+      (await prisma.settlement.findMany({ where: { eventId, fromPlayerId: first.id, toPlayerId: second.id }, orderBy: { settledAt: "asc" } })).map((p) => [p.cents, p.owedCents]),
+    payments: () => prisma.settlement.count({ where: { eventId } }),
+  };
+}
+
+test("a player's Money: once she has recorded what is asked, the ten still held waits, with no amount asked of her and no press", async ({ browser, baseURL }, testInfo) => {
+  test.skip(!HELD_WALKED.includes(testInfo.project.name), "walked at phone and small-phone size");
+  test.setTimeout(180_000);
+  const mark = `zz-heldten-${testInfo.project.name}`;
+  const contexts: BrowserContext[] = [];
+  try {
+    const w = await theFirstOnHerPhone(browser, baseURL, testInfo, mark, contexts);
+    await w.dinner(6000);
+
+    // By hand: she holds the second's ten (-10.00) and owes 30.00 of the dinner: 40.00 on the line. The ten waits; 30.00 is asked.
+    await w.opensMoney();
+    await expect.poll(() => leadsWith(w.page), { timeout: 20_000, message: "her Money does not lead with the $30.00 asked today" }).toEqual(["You owe", 3000]);
+    await expect(w.main.getByText("$10.00 more waits for a game that is not final yet.").first(), "CONTROL: the ten is not said to wait beside what is asked").toBeVisible();
+    const press = w.main.getByRole("button", { name: "Mark settled" });
+    await expect(press, "the one line of hers has one press").toHaveCount(1);
+    await live(press, "Mark settled");
+    await press.click();
+    await expect.poll(w.herPayments, { timeout: 30_000, message: "the $30.00 was not recorded against the $40.00 owed" }).toEqual([[3000, 4000]]);
+
+    // By hand: she owed 40.00 and has paid 30.00, so 10.00 was still owed after it: all of the second's ten is still held.
+    const waits = w.main.getByText(/has paid you \$10\.00, and a game you are both in is not final yet\. Nothing to hand back now\. It is worked out when the game is final\./);
+    await expect(waits, "once the $30.00 is recorded she is not told that the ten waits for the game").toBeVisible({ timeout: 30_000 });
+    await expect(waits, "the sentence does not name who paid her").toContainText(w.second.name);
+
+    // Opened afresh, as she would find it later.
+    await w.opensMoney();
+    await expect(waits, "opened again, her Money does not say the ten waits").toBeVisible({ timeout: 20_000 });
+    await expect(w.main.getByText("Waits for a game that is not final yet.", { exact: true }), "the line does not say that it waits").toBeVisible();
+    expect(await leadsWith(w.page), "an amount is asked of her while all of the line waits").toBeNull();
+    await expect(w.main.getByRole("button", { name: "Mark settled" }), "a line that waits has a press").toHaveCount(0);
+    expect(await w.payments(), "the second's ten and her $30.00").toBe(2);
+    await expectFitsAt320(w.page, w.main, "her Money, the ten waiting", [waits]);
+
+    expect(w.errors, "a screen threw").toEqual([]);
+  } finally {
+    for (const context of contexts) await context.close();
+    await dropClub(mark);
+    await prisma.$disconnect();
+  }
+});
+
+test("a player's Money: the ten handed back, a later $10.00 for dinner is asked today with its press, and is recorded", async ({ browser, baseURL }, testInfo) => {
+  test.skip(!HELD_WALKED.includes(testInfo.project.name), "walked at phone and small-phone size");
+  test.setTimeout(180_000);
+  const mark = `zz-handback-${testInfo.project.name}`;
+  const contexts: BrowserContext[] = [];
+  try {
+    const w = await theFirstOnHerPhone(browser, baseURL, testInfo, mark, contexts);
+    // The hand-back: recorded when 10.00 was owed, after the second's payment and more than the door's 15 seconds ago.
+    await prisma.settlement.create({
+      data: { eventId: w.eventId, fromPlayerId: w.first.id, toPlayerId: w.second.id, cents: 1000, owedCents: 1000, recordedBy: "zz", settledAt: new Date(Date.now() - 30_000) },
+    });
+    await w.dinner(2000);
+
+    // By hand: the two payments leave them level, and nothing was still owed after hers: nothing is held. The dinner is 10.00 each.
+    await w.opensMoney();
+    await expect.poll(() => leadsWith(w.page), { timeout: 20_000, message: "her Money does not lead with the $10.00 for dinner" }).toEqual(["You owe", 1000]);
+    await expect(w.main.getByText(/waits for a game/i), "the dinner is said to wait for a game").toHaveCount(0);
+    const press = w.main.getByRole("button", { name: "Mark settled" });
+    await expect(press, "the $10.00 for dinner has no press").toHaveCount(1);
+    await live(press, "Mark settled");
+    await press.click();
+    await expect.poll(w.herPayments, { timeout: 30_000, message: "the $10.00 for dinner was not recorded" }).toEqual([[1000, 1000], [1000, 1000]]);
+    await expect.poll(() => leadsWith(w.page), { timeout: 30_000, message: "with the dinner paid she is not square" }).toEqual(["You're square", 0]);
+    await expect(w.main.getByRole("button", { name: "Mark settled" }), "a press is left with nothing owed").toHaveCount(0);
+    expect(await w.payments(), "the second's ten, the hand-back and the dinner").toBe(3);
+
+    expect(w.errors, "a screen threw").toEqual([]);
   } finally {
     for (const context of contexts) await context.close();
     await dropClub(mark);
