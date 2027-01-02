@@ -700,6 +700,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Tap the sign-out button, top right.",
       "Open Your account.",
       "Tap [[Sign out everywhere]].",
+      "It asks first. Tap Yes, sign out everywhere.",
       "Every device is signed out, this one too.",
       "Sign back in with the same password.",
     ],
