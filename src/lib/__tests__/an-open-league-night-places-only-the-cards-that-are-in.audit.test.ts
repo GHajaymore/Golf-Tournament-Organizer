@@ -159,6 +159,7 @@ let openStableford: Night;
 let closedGross: Night;
 let completedNeverClosed: Night;
 let publishedModified: Night;
+let publishedOpenGross: Night;
 
 beforeAll(async () => {
   await cleanup();
@@ -203,6 +204,12 @@ beforeAll(async () => {
     "published modified",
     { format: "Modified Stableford", scoringBasis: "net", closed: true, completedAt: new Date(BOARD_RULES_FROM.getTime() - 86_400_000) },
     [annIn72, calIn74, { who: "Bea", handicap: 0, card: firstHoles([5, 5, 5, 5, 5, 5]) }],
+  );
+  // And a medal league completed that same day, its night never closed.
+  publishedOpenGross = await night(
+    "published open gross",
+    { ...medal, completedAt: new Date(BOARD_RULES_FROM.getTime() - 86_400_000) },
+    [annIn72, beaSixIn25],
   );
 }, 180_000);
 
@@ -335,6 +342,19 @@ describe("an event completed with its night never closed", () => {
       await printed(completedNeverClosed, "gross", "gross"),
       "the completed event's open night, as printed (Ann 72 is in; Bea's six holes are not a round)",
     ).toEqual(["Ann place 1, 72 thru 18", "Bea no place, 25 thru 6"]);
+  });
+});
+
+describe("a medal league completed before the boards' rules were corrected, its night never closed", () => {
+  /**
+   * NOT GOLF, BUT WHAT WAS PUBLISHED (the golf lead, 2 Jan 2027). The sheet placed an open night on the raw total:
+   * Bea's 25 over six holes, then Ann's 72. Members have read those places, and a finished league keeps them.
+   */
+  it("keeps the places it was published on: 25 thru 6 is still listed 1st", async () => {
+    expect(
+      await printed(publishedOpenGross, "gross", "gross"),
+      "the old medal league's places, as printed (published on the raw totals)",
+    ).toEqual(["Bea place 1, 25 thru 6", "Ann place 2, 72 thru 18"]);
   });
 });
 

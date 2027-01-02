@@ -512,8 +512,8 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
    * a blank (0) would beat a bogey. One answer, `holesToWinRound` (B65), which
    * the round's winner asks too.
    */
-  // A league completed before the line asked it of strokes alone, and keeps the places it was published on.
-  const asPublished = nightCards.rules === "as-published" && basis === "stableford";
+  // A league completed before the line asked it of a closed week of strokes alone, and keeps the places it was published on.
+  const asPublished = nightCards.rules === "as-published" && (basis === "stableford" || stage.closedAt == null);
   const owed = asPublished ? 1 : holesToWinRound(stage);
   const ranked: Array<(typeof scored)[number] & { position: number | null }> = ranksPlayers
     ? [
