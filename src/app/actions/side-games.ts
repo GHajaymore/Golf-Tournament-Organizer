@@ -26,6 +26,7 @@ import { oneId } from "@/lib/domain/one-id";
 import { isMatch } from "@/lib/tournament-shape";
 import { currencyForEvent } from "@/lib/services/organization";
 import { enteredCardCount } from "@/lib/services/round-cards";
+import { gameHasStarted } from "@/lib/services/playing-history";
 import { GAME_HAS_STARTED } from "@/lib/domain/pot-entry";
 
 /**
@@ -635,7 +636,8 @@ export async function requestSideGameEntry(
    * `requestContestEntry`.
    */
   if (game.entryMode === "opt-out") {
-    const started = session.role === "player" && (await enteredCardCount(session.eventId, game.stageId)) > 0;
+    // A named game starts with the first score of one of its own people (`gameHasStarted`); the field's, with the round's first.
+    const started = session.role === "player" && (game.groupKey ? await gameHasStarted(session.eventId, game.stageId, audience) : (await enteredCardCount(session.eventId, game.stageId)) > 0);
     if (join) {
       if (existing?.excluded) {
         if (started) return { ok: false, error: GAME_HAS_STARTED };
