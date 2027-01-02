@@ -403,7 +403,7 @@ test.describe("@redesign players", () => {
         .poll(async () => (await rounds.player.findUniqueOrThrow({ where: { id: mover.id } })).groupId, { message: "the player was not moved to Flight B" })
         .toBe(flights[1].id);
       // While his old flight is open he keeps his line there, and it says where he went.
-      await expect(a, "the moved player's line does not say where he went").toContainText("In Flight B");
+      await expect(a, "the player is not under Flight B before the reload").toContainText("In Flight B");
       await page.reload();
       await expect(room.current()).toHaveText("Flights");
       await expect(room.flight(1), "after a reload the player is not under Flight B").toContainText(mover.name);
